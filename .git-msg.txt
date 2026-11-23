@@ -1,5 +1,0 @@
-feat: O01 轻量层——能力探测表声明化 + route-check 钉住探测与降级说明
-
-/api/config 的 capabilities 由 HOST_CAPABILITIES 表遍历产生（sessionQuery / webServer / logger，
-各有 probe() 与缺位说明）。新增宿主依赖时声明处与面板降级提示是同一份数据。harness fixture 同步成
-宿主真实形状；无头抽屉场景改为按文件名选行，不再依赖排序第一行（跨会话分组断言此前会偶发空组）。
