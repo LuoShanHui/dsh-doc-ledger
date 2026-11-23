@@ -26,7 +26,7 @@ the issue ids (#n / Oxx) are quoted per item.
 
 ## Verification
 
-- `npm test`: **270 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
+- `npm test`: **278 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
   operation-history route suite and the favourites / notes assertions.
 - `npm run check:ui`: thirteen user-visible contracts, including "the drawer groups by session" and
   "a star appears and the condition bar agrees".

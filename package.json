@@ -38,7 +38,8 @@
     "check:ui": "node tools/harness/headless-check.mjs",
     "build:client": "node tools/build-client.mjs",
     "report": "node tools/report.mjs",
-    "harness": "node tools/harness/server.mjs"
+    "harness": "node tools/harness/server.mjs",
+    "acceptance:auto": "node tools/acceptance-auto.mjs"
   },
   "exports": {
     ".": {

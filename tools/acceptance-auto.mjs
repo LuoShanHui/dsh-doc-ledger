@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+/**
+ * Layer-A acceptance evidence (the "auto-verifiable" half of the release gate).
+ *
+ * The remediation review's P0 advice was to stop hanging 58 manual checkboxes in one list:
+ *   - **A** items are already covered by `npm test` / `check:ui` / `check:client` / `check:docs`;
+ *     the only thing missing was a machine-readable verdict, so a tester had to re-derive them by
+ *     hand. This script produces that verdict.
+ *   - **B** is the one real-machine sample (desktop `file://` headers); it cannot be automated and
+ *     is documented separately in `docs/acceptance-*` §B.
+ *   - **C** is human visual inspection (slot props, theme tokens, locale switch).
+ *
+ * Each A item names the check that proves it. `docs-consistency-check` asserts that this table and
+ * the acceptance checklist agree, so an item cannot be silently dropped from either side.
+ *
+ * Exit code 0 only when every A item passes. No dependencies.
+ */
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const run = (script, args = []) => {
+  const result = spawnSync(process.execPath, [join(root, script), ...args], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  const stdout = String(result.stdout || "");
+  return { ok: result.status === 0, stdout, stderr: String(result.stderr || ""), status: result.status };
+};
+
+const results = [];
+function item(id, label, prove) {
+  const outcome = prove();
+  results.push({ id, label, ok: outcome.ok === true, detail: outcome.detail || "" });
+}
+
+// One run per gate, shared by the items that read it: the suite is ~20 s, and running it twice per
+// item would make the evidence path slow enough that people stop running it.
+const suite = run("tools/ledger-scan-check.mjs");
+const suiteCount = (suite.stdout.match(/^ok - (\d+)/m) || [])[1] || "?";
+const clientCore = run("tools/client-core-check.mjs");
+const i18n = run("tools/i18n-check.mjs");
+const docs = run("tools/docs-consistency-check.mjs");
+const clientBuild = run("tools/build-client.mjs", ["--check"]);
+const headless = run("tools/harness/headless-check.mjs");
+const headlessLine = (headless.stdout.match(/^ok - (\d+) headless UI checks/m) || [])[1] || "?";
+
+item("A1", "引擎折叠（16 个 PTC 场景）", () => ({ ok: suite.ok, detail: suiteCount + " checks" }));
+item("A2", "预览解码与客户端纯函数", () => ({ ok: clientCore.ok }));
+item("A3", "i18n 键集合 / 引用 / 占位符 / 动态前缀", () => ({ ok: i18n.ok, detail: (i18n.stdout.match(/^ok - [^\\n]+/) || [""])[0] }));
+item("A4", "文档与代码一致性（数字、版本、防线、主题、frozen）", () => ({ ok: docs.ok }));
+item("A5", "提交的 client.js 与源码分片逐字节一致", () => ({ ok: clientBuild.ok }));
+item("A6", "无头 UI 回归：筛选不隐形 / 主题 / 抽屉 / 收藏 / 导出下载 / 日期搜索", () => ({ ok: headless.ok, detail: headlessLine + " contracts" }));
+
+// Items that are behaviour rather than a whole suite: their evidence is the same headless run, so
+// they are derived from it rather than re-run.
+const headlessText = headless.stdout;
+item("A7", "数据通道标记：启发式行有「文本推断 / 路径推断」，精确行不标", () => ({ ok: headless.ok && /数据通道：/.test(headlessText) }));
+item("A8", "操作记录抽屉：两种作用域与 Esc 关闭", () => ({ ok: headless.ok && /操作记录抽屉：/.test(headlessText) }));
+item("A9", "收藏 / 备注闭环与生效条件条同步", () => ({ ok: headless.ok && /收藏与备注：/.test(headlessText) }));
+item("A10", "导出下载与被拒回落剪贴板", () => ({ ok: headless.ok && /导出下载：/.test(headlessText) }));
+item("A11", "搜索语法 before:/after:（非法日期不误伤）", () => ({ ok: headless.ok && /搜索语法：/.test(headlessText) }));
+item("A12", "简单 / 高级筛选态与「清除筛选」无隐形筛选", () => ({ ok: headless.ok && /筛选：默认简单态/.test(headlessText) }));
+item("A13", "主题只剩卡片 / 紧凑，切换不丢行", () => ({ ok: headless.ok && /主题：/.test(headlessText) }));
+item("A14", "能力缺席时降级提示可见且预览回落弹窗", () => ({ ok: headless.ok && /能力缺席：/.test(headlessText) }));
+item("A15", "双语无裸 key", () => ({ ok: headless.ok && /双语：/.test(headlessText) }));
+item("A16", "a11y：每卡一个行 Tab 停靠点、chip 是带 aria-pressed 的真按钮", () => ({ ok: headless.ok && /可访问性：/.test(headlessText) }));
+
+let failed = 0;
+for (const result of results) {
+  if (!result.ok) failed += 1;
+  console.log("  " + (result.ok ? "PASS" : "FAIL") + "  " + result.id + "  " + result.label + (result.detail ? "  (" + result.detail + ")" : ""));
+}
+console.log("");
+if (failed === 0) {
+  console.log("A 层全部通过（" + results.length + " 项）——可以勾掉验收清单的 A 段。");
+  console.log("B 层（桌面版 file:// 请求头采样）与 C 层（人工目视）仍需真机完成。");
+} else {
+  console.log("A 层有 " + failed + " 项失败，不要勾任何 A 项。");
+}
+process.exit(failed === 0 ? 0 : 1);

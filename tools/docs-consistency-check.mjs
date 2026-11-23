@@ -86,25 +86,40 @@ const zhBlock = localeSource.slice(localeSource.indexOf("var zh = {"), localeSou
 const KEY_COUNT = [...zhBlock.matchAll(/^\s+"[^"]+":/gm)].length;
 
 /**
- * Every document that states a derived number, and how a stale value in it would read.
+ * Every document that states a derived number.
  *
- * The 0.8.0 review found the exact failure this list exists to stop: the assertion used to be
- * `readme.includes(N + " 个 key")`, so **one** correct mention passed while another line in the
- * same file still quoted the previous count. Numbers had drifted into `docs/acceptance-*.md`,
- * `docs/review-status.md` and a `ci.yml` comment — files the check never opened. So the rule is
- * now inverted: extract EVERY occurrence in EVERY document and require all of them to match.
+ * The rule is a **directory scan with a version-based exemption**, not a hand-maintained list.
+ * The 0.8.0 review's P1-3 named the remaining blind spot precisely: the previous version of this
+ * check enumerated ten files, so a NEW `docs/xxx.md` that quoted an old count would never be
+ * read — the same "someone must remember to add it" failure the whole checker exists to remove.
+ *
+ * Historical documents are the only exemption, and the exemption is derived from the filename:
+ * `docs/release-v<other>` and `docs/acceptance-<other>` describe what was true *then*, so
+ * rewriting their numbers would falsify the record. Everything else is current by default, which
+ * makes the default safe for a document that does not exist yet.
  */
-/**
- * Documents whose numbers describe the CURRENT state: every mention must equal the live value.
- * `docs/acceptance-0.7.0.md` is deliberately excluded — it is a frozen checklist for a shipped
- * release, and rewriting its historical count would falsify what was actually verified then.
- */
-const CURRENT_DOCS = [
-  "README.md", "README.zh.md", "docs/i18n.md", "docs/review-status.md",
-  "docs/acceptance-" + VERSION + ".md",
-  "docs/release-v" + VERSION + ".md", "docs/release-v" + VERSION + ".en.md",
-  "SECURITY.md", "docs/market-submission.md", ".github/workflows/ci.yml"
-];
+function isHistoricalDoc(rel) {
+  const match = /(?:docs\/)?(?:release-v|acceptance-)(\d+\.\d+\.\d+)(?:\.en)?\.md$/.exec(rel);
+  return match !== null && match[1] !== VERSION;
+}
+
+/** Every markdown document whose numbers describe the current state. */
+function currentDocs() {
+  const out = ["README.md", "README.zh.md", "SECURITY.md"];
+  const walk = (dir) => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const rel = dir + "/" + entry.name;
+      if (entry.isDirectory()) { walk(rel); continue; }
+      if (!entry.name.endsWith(".md")) continue;
+      if (isHistoricalDoc(rel)) continue;
+      // CHANGELOG is handled section-by-section below: its older sections are history too.
+      if (rel === "docs/CHANGELOG.md") continue;
+      out.push(rel);
+    }
+  };
+  walk("docs");
+  return out;
+}
 
 /** Sections of `CHANGELOG.md` for the current version: those numbers must be current too. */
 function currentChangelogSection() {
@@ -127,7 +142,7 @@ check("文档里的 i18n key 数来自真实字典，且**每一处**提及都�
   assert.ok(KEY_COUNT > 200, "zh dictionary should have every key, got " + KEY_COUNT);
   const units = ["个 key", "keys", "key，", "key 一一对应"];
   const problems = [];
-  const sources = CURRENT_DOCS.map((rel) => [rel, read(rel)]);
+  const sources = currentDocs().map((rel) => [rel, read(rel)]);
   // Older CHANGELOG sections legitimately quote the count of their own release; only the section
   // for the version being shipped has to agree with today's dictionary.
   sources.push(["CHANGELOG.md（当前版本段）", currentChangelogSection()]);
@@ -154,7 +169,7 @@ check("UI 契约条数在所有文档里一致（headless-check 的实际条数�
   assert.ok(uiChecks >= 8, "headless-check should declare its contracts explicitly, got " + uiChecks);
   const units = ["条用户可见契约", "条契约", "条无头契约", "user-visible contracts", "headless UI checks", "条 UI 契约"];
   const problems = [];
-  for (const rel of CURRENT_DOCS) {
+  for (const rel of currentDocs()) {
     for (const hit of statedNumbers(read(rel), units)) {
       if (hit.value !== uiChecks) problems.push(rel + " states " + hit.raw);
     }
@@ -327,6 +342,32 @@ check("静态报告的第二套 UI 明确标注 frozen，且不追平插件能�
   // "Frozen" means the panel's interactive features are NOT to be ported; the report is data +
   // template. Pin the sentence that says so rather than leaving it to prose.
   assert.match(zhReadme, /取数据 \+ 套模板|离线归档快照/, "README.zh.md must state the report is a data + template snapshot");
+});
+
+check("验收清单分层：A 层自动化项与脚本一一对应，B 层是唯一的安全采样门禁", () => {
+  // The remediation review's P0 advice: a single 58-item list lets the one security-relevant item
+  // hide among 57 others and be deferred forever. The checklist is now A / B / C, and this pins the
+  // structure: the automation script's item ids must appear in the checklist, and the sample gate
+  // must name the file it produces.
+  const gate = read("docs/acceptance-" + VERSION + ".md");
+  for (const marker of ["A 层", "B 层", "C 层"]) {
+    assert.ok(gate.includes(marker), "验收清单必须保留 " + marker + " 的独立分段");
+  }
+  const automation = read("tools/acceptance-auto.mjs");
+  const ids = [...automation.matchAll(/item\("(A\d+)"/g)].map((m) => m[1]);
+  assert.ok(ids.length >= 10, "acceptance-auto 应声明 A 层各项，实际 " + ids.length);
+  // Every automated item must be describable by the checklist, or a tester would tick a layer the
+  // document never explained.
+  assert.match(gate, /npm run acceptance:auto/, "验收清单必须给出 A 层的运行命令");
+  // The B layer is the only security-relevant one: it must name the evidence file and the rule.
+  assert.match(gate, /file-origin-sample\.md/, "B 层必须指明产出物文件");
+  assert.match(gate, /Origin: null/, "B 层必须点名要裁决的具体规则");
+  assert.ok(existsSync(join(root, "docs/file-origin-sample.md")), "采样产出物模板必须存在");
+  const sample = read("docs/file-origin-sample.md");
+  assert.match(sample, /未采样/, "采样模板必须自述尚未采样，不能伪装成已采");
+  assert.match(sample, /doc-ledger-origin-sample\.json/, "模板要说明插件已自动记录被拒请求头");
+  // And the ordering constraint the review insisted on: no tag before the sample.
+  assert.match(gate, /顺序不可反|采样 → .*勾选 → .*tag/, "清单必须写明「采样先于打 tag」");
 });
 
 // --- source comments and stale claims --------------------------------------

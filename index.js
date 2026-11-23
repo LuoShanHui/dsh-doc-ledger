@@ -272,6 +272,77 @@ export function cacheGraphProblems() {
 }
 
 /**
+ * The desktop `file://` request-header sample (the one security-relevant unknown).
+ *
+ * The origin rule rejects `Origin: null`, which a `file://` page may well send. Whether that
+ * blocks the desktop build entirely is unknowable without one real sample, and the optimization
+ * review is explicit: **do not change the rule before sampling**. So the plugin records the shape
+ * of every request the guard rejects. A tester opens the panel on a real machine, gets a 403 (or
+ * not), and the exact headers are already on disk — no DevTools, no proxy, no manual transcription.
+ *
+ * Bounded and best effort on purpose: at most `ORIGIN_SAMPLE_MAX` distinct shapes per process,
+ * 200 chars per value, and a failure to write must never affect the response.
+ */
+const ORIGIN_SAMPLE_FILE = join(homedir(), ".dsh", "doc-ledger-origin-sample.json");
+const ORIGIN_SAMPLE_MAX = 5;
+
+/** The header fields that decide an origin verdict, with long values truncated. */
+export function originHeaderSample(req, reason) {
+  const headers = req?.headers ?? {};
+  const pick = (name) => {
+    const value = headers[name];
+    if (value === undefined || value === null) return null;
+    return String(value).slice(0, 200);
+  };
+  return {
+    reason,
+    method: typeof req?.method === "string" ? req.method : null,
+    host: pick("host"),
+    origin: pick("origin"),
+    referer: pick("referer"),
+    "sec-fetch-site": pick("sec-fetch-site"),
+    "sec-fetch-mode": pick("sec-fetch-mode"),
+    "sec-fetch-dest": pick("sec-fetch-dest"),
+    "user-agent": pick("user-agent"),
+    hasAcceptEncoding: headers["accept-encoding"] !== undefined
+  };
+}
+
+/**
+ * Record one rejected request shape, merging with what is already on disk.
+ *
+ * Exported with an explicit `dir` so `route-check` can prove the bounded merge against a
+ * temporary directory instead of writing into the real `~/.dsh`.
+ */
+export function recordOriginSample(req, reason, options = {}) {
+  const dir = options.dir ?? join(homedir(), ".dsh");
+  const file = join(dir, "doc-ledger-origin-sample.json");
+  const seen = options.seen ?? new Set();
+  const sample = originHeaderSample(req, reason);
+  const signature = JSON.stringify([sample.reason, sample.host, sample.origin, sample.referer, sample["sec-fetch-site"]]);
+  if (seen.has(signature)) return null;
+  seen.add(signature);
+  let document = { note: "doc-ledger: shapes the origin guard rejected; paste into docs/file-origin-sample.md", samples: [] };
+  try {
+    if (existsSync(file)) {
+      const parsed = JSON.parse(readFileSync(file, "utf8"));
+      if (parsed !== null && typeof parsed === "object" && Array.isArray(parsed.samples)) document = parsed;
+    }
+  } catch {
+    /* a corrupt file is replaced, not repaired */
+  }
+  document.samples.push(sample);
+  if (document.samples.length > ORIGIN_SAMPLE_MAX) document.samples = document.samples.slice(-ORIGIN_SAMPLE_MAX);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify(document, null, 2) + "\n", "utf8");
+  } catch {
+    return null;
+  }
+  return sample;
+}
+
+/**
  * Remove cache files that earlier versions wrote and nothing reads now.
  *
  * `doc-ledger-snapshot.json.gz` cached the whole `/api/all` response before per-session
@@ -2344,6 +2415,9 @@ export function apply(ctx, config = {}) {
     return () => clearTimeout(timer);
   });
 
+  /** Signatures already written for this process, so a probe loop cannot fill the file. */
+  const originSampleSeen = new Set();
+
   ctx.effect(() => ctx.webServer.register({
     kind: "prefix",
     path: base,
@@ -2351,6 +2425,13 @@ export function apply(ctx, config = {}) {
       const url = new URL(req.url ?? base, "http://127.0.0.1");
       const blocked = originProblem(req);
       if (blocked !== "") {
+        // The desktop `file://` shape that might be blocked by mistake is exactly what gets
+        // recorded here (bounded, best effort). The rule does NOT change; the evidence does exist.
+        try {
+          recordOriginSample(req, blocked, { seen: originSampleSeen });
+        } catch {
+          /* evidence collection must never break the rejection path */
+        }
         sendJson(res, 403, { ok: false, error: "跨站请求被拒绝（" + blocked + "）" });
         return undefined;
       }

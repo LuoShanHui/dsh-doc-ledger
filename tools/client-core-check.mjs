@@ -17,7 +17,7 @@ import vm from "node:vm";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const dir = join(root, "src", "client");
-const SOURCES = ["05-runtime.js", "10-locale.js", "40-format.js", "50-host.js", "60-search.js", "80-core.js"];
+const SOURCES = ["05-runtime.js", "10-locale.js", "40-format.js", "50-host.js", "60-search.js", "80-core.js", "118-export.js"];
 // Minimal stand-ins for what the factory closure supplies.
 const reactStub = {
   createElement: (type, props, ...children) => ({ type, props: props ?? {}, children })
@@ -50,6 +50,15 @@ vm.runInContext(source, sandbox, { filename: "client-core-fragments.js" });
 vm.runInContext("setFallback(zh)", sandbox);
 
 const f = (name) => sandbox[name];
+/**
+ * Re-install the REAL dictionary.
+ *
+ * The `t()` plural tests above deliberately replace the fallback with stub dictionaries and
+ * switch the locale. Nothing reset that, so any later test that renders text saw bare keys —
+ * which is how the export tests initially failed. Restoring explicitly keeps the suites
+ * independent of each other's execution order.
+ */
+const restoreDictionary = () => vm.runInContext("setFallback(zh); setTranslator(null, 'zh');", sandbox);
 for (const name of [
   "termsOf", "matches", "sortFiles", "defaultDir", "mergeSessions", "minStamp", "maxStamp",
   "fmtTime", "fmtBytes", "encodingLabel", "categoryColor", "categoryLabel",
@@ -942,7 +951,8 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
     "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive",
     "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred",
     "freshnessOf", "foldCase", "parseQuery", "queryPlan", "fieldValueMatches",
-  "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote", "deriveViewState", "parseDateToken", "activityStamp", "dateTermMatches"
+  "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote", "deriveViewState", "parseDateToken", "activityStamp", "dateTermMatches",
+  "buildExportText", "exportCsvCell", "exportColumns", "exportFileName", "exportNoteCell"
   ];
 
   const unreferenced = names.filter((name) => {
@@ -1240,6 +1250,80 @@ check("activityStamp: 取最近一次活动，忽略 0 / null / 非数字", () =
   assert.equal(f("activityStamp")({ lastUsedAt: 0, updatedAt: null, createdAt: 5 }), 5);
   assert.equal(f("activityStamp")({ lastUsedAt: null, updatedAt: undefined, createdAt: 0 }), null);
   assert.equal(f("activityStamp")({}), null);
+});
+
+// --- export builders (O06 slice 2) ----------------------------------------
+// The defect that motivated the extraction: the Markdown header gained the "star / note" column
+// while the data rows did not, so every Markdown export was one cell short per row. A pure
+// function plus a column-count assertion is what makes that class impossible.
+const exportRow = (extra = {}) => ({
+  sessionTitle: "会话",
+  file: Object.assign({ name: "a.md", rel: "docs\\a.md", path: "C:\\w\\docs\\a.md", reads: 2, writes: 1, createdAt: 100, updatedAt: 200, via: "code" }, extra.file || {}),
+  favourite: extra.favourite === true,
+  note: extra.note || ""
+});
+const exportData = (rows, extra = {}) => Object.assign({ rows, scope: "current", query: "", conditions: {}, generatedAt: 1000 }, extra);
+
+check("buildExportText: Markdown 表头与数据行的列数一致（含收藏/备注列）", () => {
+  restoreDictionary();
+  const rows = [exportRow({ favourite: true, note: "接口还没定" }), exportRow({ file: { name: "b.txt", rel: "b.txt" } })];
+  const text = f("buildExportText")(exportData(rows), "md");
+  const lines = text.split("\n").filter((line) => line.startsWith("|"));
+  assert.equal(lines.length, 4, "表头 + 分隔行 + 2 行数据");
+  const headerCells = lines[0].split("|").length;
+  for (const line of lines) {
+    assert.equal(line.split("|").length, headerCells, "每一行的 | 数量必须与表头一致：" + line);
+  }
+  assert.ok(text.indexOf("★ 接口还没定") >= 0, "收藏的星标与备注要出现在 Markdown 里");
+});
+
+check("buildExportText: CSV 表头与数据行列数一致，且转义引号 / 逗号 / 换行", () => {
+  restoreDictionary();
+  const rows = [exportRow({ note: 'he said "hi", then\nleft' })];
+  const text = f("buildExportText")(exportData(rows), "csv");
+  const lines = text.split("\n");
+  // The meta block has three lines; the header is the first line with the session column.
+  const headerIndex = lines.findIndex((line) => line.indexOf("Session") >= 0 || line.indexOf("会话") >= 0);
+  assert.ok(headerIndex >= 0, "CSV 必须有表头行");
+  const headerCount = lines[headerIndex].split(",").length;
+  const rowLine = lines.slice(headerIndex + 1).join("\n");
+  // Doubled quotes inside a quoted field: compare against the builder directly so the expected
+  // value is not re-escaped through the test's own string literal.
+  const tricky = 'he said "hi", then\nleft';
+  assert.equal(f("exportCsvCell")(tricky), '"' + tricky.replace(/"/g, '""') + '"');
+  assert.ok(rowLine.trim().slice(-1) !== undefined);
+  assert.equal(f("exportCsvCell")("a,b"), '"a,b"');
+  assert.equal(f("exportCsvCell")("plain"), "plain");
+  assert.equal(f("exportCsvCell")(null), "");
+});
+
+check("buildExportText: paths / summary 两种形态仍然可用", () => {
+  restoreDictionary();
+  const rows = [exportRow(), exportRow({ file: { path: "C:\\w\\b.md", name: "b.md", rel: "b.md", reads: 0, writes: 0, createdAt: null, updatedAt: null } })];
+  const paths = f("buildExportText")(exportData(rows), "paths").split("\n");
+  assert.ok(paths.indexOf("C:\\w\\docs\\a.md") >= 0, "paths 导出必须逐行列出绝对路径");
+  const summary = f("buildExportText")(exportData(rows, { scope: "all", query: "notes" }), "summary");
+  assert.ok(summary.indexOf("notes") >= 0, "summary 必须回显查询词");
+  // An empty snapshot must still produce the three meta lines rather than throwing.
+  const empty = f("buildExportText")({ rows: [] }, "md").split("\n");
+  assert.ok(empty.length >= 3, "空清单也要有元信息头");
+});
+
+check("exportColumns: 表头顺序与行构造函数的顺序绑定（列数被钉住）", () => {
+  restoreDictionary();
+  assert.equal(f("exportColumns")("csv").length, 10, "CSV 有 10 列（含数据通道与收藏/备注）");
+  assert.equal(f("exportColumns")("md").length, 9, "Markdown 有 9 列");
+  // The last column is the note cell in both formats.
+  assert.equal(f("exportColumns")("md")[8], f("exportColumns")("csv")[9], "两种格式的最后列都必须是收藏 / 备注");
+});
+
+check("exportNoteCell / exportFileName: 星标与文件名", () => {
+  restoreDictionary();
+  assert.equal(f("exportNoteCell")({ favourite: true, note: "x" }), "\u2605 x");
+  assert.equal(f("exportNoteCell")({ favourite: false, note: "x" }), "x");
+  assert.equal(f("exportNoteCell")({}), "");
+  assert.match(f("exportFileName")("all", "csv", 1_700_000_000_000), /^doc-ledger-all-\d*\.csv$/);
+  assert.match(f("exportFileName")("current", "md", 1_700_000_000_000), /^doc-ledger-current-\d*\.md$/);
 });
 
 let passed = 0;

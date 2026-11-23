@@ -166,7 +166,7 @@
 4. **启动程序必须是 POST**：`/api/open` 拒绝 GET，`<img src=...>`、链接、预取都不能把程序拉起来。
 
 插件路由**不经过** GUI 的登录态（宿主只保护 `/`），上面四条就是它自己的全部防线。
-`tools/route-check.mjs` 用 35 项断言（含 rebinding 矩阵与「请求头缺失 / 畸形」矩阵）在 CI 里守着它们；
+`tools/route-check.mjs` 用 37 项断言（含 rebinding 矩阵与「请求头缺失 / 畸形」矩阵）在 CI 里守着它们；
 断言数由 `tools/docs-consistency-check.mjs` 从实际输出派生，摆在这里的数字不可能再单独漂移。
 
 ## 已知限制
@@ -774,7 +774,7 @@ PTC 会话的日志里没有逐个 `read`/`write` 的 `tool/call`，只有一段
 ```
 index.js             host 插件：路由、快照与缓存、注册表枚举、图标抽取
 client.js            客户端插件：Sidebar tab（由 src/client/*.js 拼接生成，勿直接编辑）
-src/client/*.js      客户端源码分片（16 个，按职责切分；改这里再 npm run build:client）
+src/client/*.js      客户端源码分片（17 个，按职责切分；改这里再 npm run build:client）
 lib/ledger.js        引擎：事件折叠 -> 文件台账（纯函数，无依赖）
 lib/ui.js            仅静态报告用：把数据拼成自包含 HTML
 lib/ui.css           仅静态报告用
@@ -789,13 +789,14 @@ tools/report.mjs     静态报告生成器（复用同一引擎）
 tools/ledger-scan-check.mjs    引擎回归：16 个 PTC 场景
 tools/preview-decode-check.mjs 解码回归：10 个编码场景
 tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合成台账（npm run harness）
-tools/route-check.mjs          宿主路由与安全回归：35 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
+tools/route-check.mjs          宿主路由与安全回归：37 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
 tools/file-uses-check.mjs      操作记录路由回归：14 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404）
 tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分：18 项
-tools/client-core-check.mjs    客户端纯函数回归：96 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
+tools/client-core-check.mjs    客户端纯函数回归：101 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
 tools/theme-check.mjs          主题工厂回归：10 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token）
 tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳，按分区选择；文件大小后缀）
 tools/readme-check.mjs         双语 README 一致性：小节、互链、锚点、图片存在性、语言前缀、npm files 覆盖
+tools/acceptance-auto.mjs     发布门禁 A 层：跑四个门禁并打印可勾选的 PASS 表（npm run acceptance:auto）
 tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18n key 数、CI 矩阵、防线数、版本 / os / 主题数全部从单一真源派生
 tools/harness/headless-check.mjs 无头 UI 回归：13 条用户可见契约（npm run check:ui，CI 里先告警一个版本）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
@@ -803,7 +804,7 @@ tools/registry-check.mjs       市场条目：图标路径真实存在、awesome
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 35 + 操作记录 14 + 缓存 18 + 客户端 96 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 14 = **270 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
+`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 37 + 操作记录 14 + 缓存 18 + 客户端 101 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 15 = **278 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，

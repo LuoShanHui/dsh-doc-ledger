@@ -12,11 +12,11 @@
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { apply } from "../index.js";
+import { apply, recordOriginSample } from "../index.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const PNG = join(root, "docs", "overview.png");
@@ -298,6 +298,63 @@ check("file:// 形状（Origin: null）仍被 403——桌面版请求头形态�
   // real-machine sample before any rule change. The check pins today's decision.
   const r = await call("/api/config", { headers: { origin: "null" } });
   assert.equal(r.status, 403);
+});
+
+// --- origin-sample capture (the desktop file:// evidence path) --------------
+// The optimization review says "do not change the rule before sampling", and the remediation
+// review called the missing sample the one security-relevant gap. The plugin therefore records
+// the shape of every REJECTED request locally, so a real desktop run produces the evidence
+// without DevTools. These assertions pin the recording rules: bounded, deduped, values truncated.
+check("origin 采样：被拒绝的请求形态写进本机文件，且去重 / 截断 / 有上限", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "doc-ledger-origin-"));
+  try {
+    const seen = new Set();
+    const file = join(dir, "doc-ledger-origin-sample.json");
+    // A file:// desktop shape: Origin: null is exactly the case that could be blocked by mistake.
+    const desktop = recordOriginSample({ method: "GET", headers: { host: "127.0.0.1:60580", origin: "null", "sec-fetch-site": "none", "sec-fetch-mode": "cors" } }, "Origin: null", { dir, seen });
+    assert.ok(desktop !== null, "第一次拒绝必须写一条样本");
+    assert.equal(desktop.origin, "null", "必须原样记录 Origin");
+    assert.equal(desktop["sec-fetch-site"], "none");
+    const document = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(document.samples.length, 1);
+    assert.match(document.note, /file-origin-sample\.md/, "文件里要写明把它贴到哪里");
+    // The same shape again is not recorded twice (a probe loop must not grow the file).
+    assert.equal(recordOriginSample({ method: "GET", headers: { host: "127.0.0.1:60580", origin: "null", "sec-fetch-site": "none" } }, "Origin: null", { dir, seen }), null);
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).samples.length, 1, "重复形态只记一次");
+    // A different shape is recorded, and long values are truncated.
+    const long = "x".repeat(500);
+    const second = recordOriginSample({ method: "GET", headers: { host: "evil.example", origin: "http://evil.example", "user-agent": long } }, "Host: evil.example", { dir, seen });
+    assert.ok(second !== null, "不同形态必须再记一条");
+    assert.equal(second["user-agent"].length, 200, "超长值截断到 200 字符");
+    // Bounded: never more than ORIGIN_SAMPLE_MAX entries.
+    for (let i = 0; i < 12; i += 1) {
+      recordOriginSample({ method: "GET", headers: { host: "host" + i + ".test", origin: "http://host" + i + ".test" } }, "Host: host" + i, { dir: dir, seen: new Set() });
+    }
+    const bounded = JSON.parse(readFileSync(file, "utf8"));
+    assert.ok(bounded.samples.length <= 5, "样本文件必须有上限，实际 " + bounded.samples.length);
+    assert.ok(bounded.samples.length > 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+check("origin 采样：真实的被拒请求会落到磁盘（end-to-end，结束后恢复现场）", async () => {
+  // The unit above pins the recorder; this proves the guard actually calls it — otherwise the
+  // desktop evidence path would be dead code. The real file is used because the path is resolved
+  // at import time; it is restored afterwards so a developer's `~/.dsh` is not polluted by a test.
+  const samplePath = join(homedir(), ".dsh", "doc-ledger-origin-sample.json");
+  const previous = existsSync(samplePath) ? readFileSync(samplePath, "utf8") : null;
+  try {
+    const r = await callRaw("attacker.test", "/api/all", { origin: "http://attacker.test" });
+    assert.equal(r.status, 403);
+    assert.ok(existsSync(samplePath), "被拒绝的真实请求必须留下样本文件：" + samplePath);
+    const document = JSON.parse(readFileSync(samplePath, "utf8"));
+    assert.ok(Array.isArray(document.samples) && document.samples.length > 0);
+    assert.ok(document.samples.some((sample) => sample.reason && sample.reason.indexOf("Host") >= 0), "样本要带拒绝原因");
+  } finally {
+    if (previous === null) rmSync(samplePath, { force: true });
+    else writeFileSync(samplePath, previous, "utf8");
+  }
 });
 
 // --- /api/config: what the panel is allowed to promise -----------------------

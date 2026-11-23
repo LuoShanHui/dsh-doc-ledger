@@ -21,8 +21,8 @@ const dir = join(root, "src", "client");
 const names = [
   "00-head.js", "05-runtime.js", "10-locale.js", "20-assets.js", "30-network.js",
   "40-format.js", "50-host.js", "60-search.js", "70-styles.js", "80-core.js",
-  "90-widgets.js", "100-sections.js", "110-frame.js", "115-overlays.js", "120-frame-inner.js",
-  "130-apply.js"
+  "90-widgets.js", "100-sections.js", "110-frame.js", "115-overlays.js", "118-export.js",
+  "120-frame-inner.js", "130-apply.js"
 ];
 
 // Evaluate only the locale fragment to get the two objects.
@@ -95,12 +95,38 @@ const categoryText = readFileSync(join(dir, "40-format.js"), "utf8");
 for (const m of categoryText.matchAll(/"(category\.\w+)"/g)) referenced.add(m[1]);
 const sectionsText = readFileSync(join(dir, "100-sections.js"), "utf8");
 for (const m of sectionsText.matchAll(/label: "(sort\.\w+)"/g)) referenced.add(m[1]);
-// A key prefix joined with a variable at runtime (e.g. t("theme." + theme)) is not a
-// literal key; record its concrete children instead.
+// A key prefix joined with a variable at runtime (e.g. t("theme." + theme)) is not a literal
+// key. The previous version expanded such a prefix to EVERY dictionary key with that prefix,
+// which made the "unused key" assertion powerless: a dead `theme.timeline` would have been
+// marked referenced by the expansion itself. The 2026-11-23 remediation review named that as the
+// remaining hole (P2-8). Now each dynamic prefix must declare the exact ids it can take, and the
+// ids are read from the source that owns them (THEME_ORDER), so the list cannot drift.
+const DYNAMIC_PREFIX = new Map([
+  // `t("theme." + theme)`: the ids come from the style factory's own order table.
+  ["theme.", (() => {
+    const styles = readFileSync(join(dir, "70-styles.js"), "utf8");
+    const order = styles.match(/var THEME_ORDER = \[([^\]]+)\]/);
+    assert.ok(order !== null, "70-styles.js must declare THEME_ORDER for the theme.<id> keys");
+    return order[1].split(",").map((v) => v.replace(/["'\s]/g, "")).filter(Boolean);
+  })()]
+]);
 for (const key of [...referenced]) {
   if (!key.endsWith(".")) continue;
   referenced.delete(key);
-  for (const full of zhKeys) if (full.startsWith(key)) referenced.add(full);
+  const ids = DYNAMIC_PREFIX.get(key);
+  assert.ok(ids !== undefined,
+    "动态前缀 " + key + " 没有在 DYNAMIC_PREFIX 里声明可取的 id —— 无条件展开会让死 key 检测失效");
+  for (const id of ids) {
+    assert.ok(zhKeys.includes(key + id), "动态前缀 " + key + " 的 id " + id + " 在字典里不存在");
+    referenced.add(key + id);
+  }
+  // Any dictionary key under this prefix that the owner table does NOT list, and that no literal
+  // `t("theme.next")`-style call site reaches either, is dead weight: nothing can ever display it.
+  // (Sibling keys such as `theme.title` are fine — they have their own literal call sites.)
+  const leftovers = zhKeys.filter((full) => full.startsWith(key)
+    && !ids.includes(full.slice(key.length))
+    && !referenced.has(full));
+  assert.deepEqual(leftovers, [], "这些键在动态前缀下永远不会被取到：" + leftovers.join(", "));
 }
 
 // Plural variants (`key_one`, `key_other`, ...) are reached through the base key by t().

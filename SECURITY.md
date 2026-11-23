@@ -33,7 +33,7 @@
 
 ## 这些防线由什么守着
 
-`tools/route-check.mjs` 用 **35 项断言**在 CI 里守着它们：回环 Host、rebinding 矩阵、同源 /
+`tools/route-check.mjs` 用 **37 项断言**在 CI 里守着它们：回环 Host、rebinding 矩阵、同源 /
 Fetch Metadata / Origin / Referer 的「头缺失与畸形」矩阵、白名单先于 stat、不暴露路径存在性、
 POST-only、400/404/405，以及 `/api/config` 只报告进程真正能证明的能力。
 

@@ -3770,6 +3770,141 @@ window.__ModuleLoader__.load({
         closeUses: function () { setUses(null); }
       };
     }
+    /**
+     * Export text builders (extracted from FrameInner: O06 slice 2).
+     *
+     * These were inside the component as five closures whose only state was `exportRef.current`,
+     * which made them untestable — and that is exactly where a real defect lived: the Markdown
+     * table's header gained the "star / note" column while its data rows did not, so every
+     * Markdown export produced a table one cell short per row. A pure function plus an assertion
+     * on column counts is what makes that impossible now.
+     *
+     * Everything here is pure: it reads the export snapshot object it is handed and returns a
+     * string. The component keeps the small wrapper that reads its ref.
+     */
+
+    /** CSV field escaping: quote only when needed, and double the embedded quotes. */
+    function exportCsvCell(value) {
+      var text = String(value === null || value === undefined ? "" : value);
+      return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    }
+
+    /**
+     * The plain-language filter summary carried by every export format.
+     *
+     * #12's zero-cost half: the exported text must say which conditions produced it and that the
+     * ledger is inferred, or a pasted Markdown table becomes a number nobody can reproduce.
+     */
+    function exportFilterSummary(conditions) {
+      var cond = conditions || {};
+      var parts = [];
+      if (cond.query) parts.push(t("export.metaQuery", { q: cond.query }));
+      var families = cond.typeSet ? Object.keys(cond.typeSet).filter(function (key) { return cond.typeSet[key] === true; }) : [];
+      var exts = [];
+      var extSet = cond.extSet || {};
+      Object.keys(extSet).forEach(function (family) {
+        Object.keys(extSet[family] || {}).forEach(function (ext) {
+          if (extSet[family][ext] === true) exts.push(ext === "" ? t("filter.noExt") : ext);
+        });
+      });
+      var types = families.map(categoryLabel).concat(exts);
+      if (types.length > 0) parts.push(t("export.metaTypes", { types: types.join(" / ") }));
+      if (cond.deletedOnly === true) parts.push(t("export.metaDeleted"));
+      if (cond.inferredOnly === true) parts.push(t("export.metaInferred"));
+      if (cond.favouriteOnly === true) parts.push(t("export.metaFavourite"));
+      return parts.length === 0 ? t("export.metaNone") : parts.join(" · ");
+    }
+
+    /** Generation time, scope, the active filters and the coverage disclaimer. */
+    function exportMetaLines(data) {
+      var scopeLabel = data.scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent");
+      return [
+        t("export.metaHeader", { scope: scopeLabel, time: fmtTime(data.generatedAt) }),
+        t("export.metaFilters", { filters: exportFilterSummary(data.conditions) }),
+        t("export.metaCoverage")
+      ];
+    }
+
+    /**
+     * The column headers, in the exact order the row builders below emit values.
+     *
+     * Literal t() calls with full keys rather than a table of key strings, on purpose: the i18n checker proves every
+     * dictionary key is referenced by scanning literals, and a table of strings would either fail
+     * that scan or need a permanent exemption. Literal calls cost a few lines and keep the check
+     * meaningful.
+     */
+    function exportColumns(format) {
+      if (format === "csv") {
+        return [
+          t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"),
+          t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated"),
+          t("export.colVia"), t("export.colNote")
+        ];
+      }
+      return [
+        t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"),
+        t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified"),
+        t("export.colVia"), t("export.colNote")
+      ];
+    }
+
+    /** The star marker plus the note, as one cell: "#13: a note travels with the export". */
+    function exportNoteCell(row) {
+      return (row && row.favourite === true ? "\u2605 " : "") + String((row && row.note) || "");
+    }
+
+    /**
+     * One export, as text.
+     *
+     * @param data   `{ rows: [{ sessionTitle, file, favourite, note }], scope, query, conditions, generatedAt }`
+     * @param format `md` | `csv` | `paths` | `summary`
+     */
+    function buildExportText(data, format) {
+      var snapshot = data || { rows: [] };
+      var rows = snapshot.rows || [];
+      var meta = exportMetaLines(snapshot);
+      if (format === "paths") return meta.concat(rows.map(function (row) { return row.file.path; })).join("\n");
+      if (format === "summary") {
+        var used = rows.filter(function (row) { return (row.file.reads || 0) > 0; }).length;
+        var createdRows = rows.filter(function (row) { return row.file.created === "confirmed" || row.file.created === "inferred"; }).length;
+        return meta.concat([
+          t("export.titlePrefix") + (snapshot.scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent")) +
+            (snapshot.query ? t("export.query", { q: snapshot.query }) : "") +
+            t("export.lines", { lines: rows.length, used: used, created: createdRows })
+        ]).join("\n");
+      }
+      var header = exportColumns(format);
+      if (format === "csv") {
+        return meta.concat([header.map(exportCsvCell).join(",")], rows.map(function (row) {
+          return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0,
+            fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt), row.file.via || "", exportNoteCell(row)].map(exportCsvCell).join(",");
+        })).join("\n");
+      }
+      var lines = meta.concat(["| " + header.join(" | ") + " |", "|" + header.map(function () { return " --- "; }).join("|") + "|"]);
+      rows.forEach(function (row) {
+        // Same column count as the header, in the same order — the bug this function replaced
+        // dropped the note cell from the Markdown rows only.
+        lines.push("| " + [
+          row.sessionTitle.replace(/\|/g, "\\|"),
+          row.file.name.replace(/\|/g, "\\|"),
+          String(row.file.rel || "").replace(/\|/g, "\\|"),
+          row.file.reads || 0,
+          row.file.writes || 0,
+          fmtTime(row.file.createdAt),
+          fmtTime(row.file.updatedAt),
+          row.file.via || "",
+          exportNoteCell(row).replace(/\|/g, "\\|")
+        ].join(" | ") + " |");
+      });
+      return lines.join("\n");
+    }
+
+    /** The file name a download gets: scope + minute stamp, so two exports cannot overwrite. */
+    function exportFileName(scope, format, now) {
+      var stamp = fmtTime(now || Date.now()).replace(/[^0-9]/g, "");
+      var ext = format === "csv" ? "csv" : format === "md" ? "md" : "txt";
+      return "doc-ledger-" + (scope === "all" ? "all" : "current") + "-" + (stamp || "export") + "." + ext;
+    }
     function FrameInner(props) {
       var h = react.createElement;
       // Subscribe to the style theme: setStyleTheme swaps S, and this hook re-renders
@@ -3852,7 +3987,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-23 14:32";
+      var BUILD_TAG = "2026-11-23 15:26";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -4099,11 +4234,9 @@ window.__ModuleLoader__.load({
        * A Blob + `<a download>` is the only dependency-free way to produce a file from a plugin
        * page, and it is not guaranteed under a desktop `file://` origin. So the failure path is
        * not an error dialog: it falls back to the clipboard, which always works, and says so.
-       * The filename carries the scope and the timestamp so two exports cannot overwrite silently.
        */
       var downloadText = function (text, format) {
-        var stamp = fmtTime(Date.now()).replace(/[^0-9]/g, "");
-        var name = "doc-ledger-" + (exportRef.current && exportRef.current.scope === "all" ? "all" : "current") + "-" + (stamp || "export") + "." + (format === "csv" ? "csv" : format === "md" ? "md" : "txt");
+        var name = exportFileName(exportRef.current && exportRef.current.scope, format);
         var blob = null;
         try {
           blob = new Blob([text], { type: format === "csv" ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8" });
@@ -4137,81 +4270,10 @@ window.__ModuleLoader__.load({
         }
       };
 
-      var csvCell = function (value) {
-        var text = String(value === null || value === undefined ? "" : value);
-        return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-      };
-
-      /**
-       * The plain-language filter summary carried by every export format.
-       *
-       * #12's zero-cost half: the exported text must say which conditions produced it and that the
-       * ledger is inferred, or a pasted Markdown table becomes a number nobody can reproduce.
-       */
-      var exportFilters = function (data) {
-        var cond = data.conditions || {};
-        var parts = [];
-        if (cond.query) parts.push(t("export.metaQuery", { q: cond.query }));
-        var families = cond.typeSet ? Object.keys(cond.typeSet).filter(function (key) { return cond.typeSet[key] === true; }) : [];
-        var exts = [];
-        var extSet = cond.extSet || {};
-        Object.keys(extSet).forEach(function (family) {
-          Object.keys(extSet[family] || {}).forEach(function (ext) {
-            if (extSet[family][ext] === true) exts.push(ext === "" ? t("filter.noExt") : ext);
-          });
-        });
-        var types = families.map(categoryLabel).concat(exts);
-        if (types.length > 0) parts.push(t("export.metaTypes", { types: types.join(" / ") }));
-        if (cond.deletedOnly === true) parts.push(t("export.metaDeleted"));
-        if (cond.inferredOnly === true) parts.push(t("export.metaInferred"));
-        if (cond.favouriteOnly === true) parts.push(t("export.metaFavourite"));
-        return parts.length === 0 ? t("export.metaNone") : parts.join(" · ");
-      };
-      var exportMeta = function (data) {
-        var scopeLabel = data.scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent");
-        return [
-          t("export.metaHeader", { scope: scopeLabel, time: fmtTime(data.generatedAt) }),
-          t("export.metaFilters", { filters: exportFilters(data) }),
-          t("export.metaCoverage")
-        ];
-      };
-
+      /** The export builders are pure functions in 118-export.js; this wrapper only supplies the
+       *  current snapshot, which is the one piece of state they used to close over. */
       var buildExport = function (format) {
-        var data = exportRef.current || { rows: [] };
-        var rows = data.rows || [];
-        var meta = exportMeta(data);
-        if (format === "paths") return meta.concat(rows.map(function (row) { return row.file.path; })).join("\n");
-        if (format === "summary") {
-          var used = rows.filter(function (row) { return (row.file.reads || 0) > 0; }).length;
-          var createdRows = rows.filter(function (row) { return row.file.created === "confirmed" || row.file.created === "inferred"; }).length;
-          return meta.concat([
-            t("export.titlePrefix") + (data.scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent")) +
-              (data.query ? t("export.query", { q: data.query }) : "") +
-              t("export.lines", { lines: rows.length, used: used, created: createdRows })
-          ]).join("\n");
-        }
-        var header = format === "csv"
-          ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated"), t("export.colVia"), t("export.colNote")]
-          : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified"), t("export.colVia"), t("export.colNote")];
-        if (format === "csv") {
-          return meta.concat([header.map(csvCell).join(",")], rows.map(function (row) {
-            return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt), row.file.via || "", (row.favourite === true ? "* " : "") + (row.note || "")].map(csvCell).join(",");
-          })).join("\n");
-        }
-        var lines = meta.concat(["| " + header.join(" | ") + " |", "|" + header.map(function () { return " --- "; }).join("|") + "|"]);
-        rows.forEach(function (row) {
-          lines.push("| " + [
-            row.sessionTitle.replace(/\|/g, "\\|"),
-            row.file.name.replace(/\|/g, "\\|"),
-            String(row.file.rel || "").replace(/\|/g, "\\|"),
-            row.file.reads || 0,
-            row.file.writes || 0,
-            fmtTime(row.file.createdAt),
-            fmtTime(row.file.updatedAt),
-            row.file.via || ""
-          ].join(" | ") + " |");
-        });
-        return lines.join("\n");
+        return buildExportText(exportRef.current || { rows: [] }, format);
       };
 
       /**
