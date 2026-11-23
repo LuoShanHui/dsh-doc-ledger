@@ -216,7 +216,7 @@ one of them. That assertion count is derived from the script's real output by
 - **`exists` is cached for 20 seconds**: a file deleted on disk shows as "Deleted" up to 20 seconds later.
   "Re-check existence" in the row menu sends `force=1`, which **also clears that stat cache** and re-checks
   immediately (the inconsistency fixed in 0.7.0).
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (307 keys) and
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (312 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -309,6 +309,7 @@ to replay to rebuild it). 0.8.0 gave that data two outputs:
   `localStorage` keyed by absolute path (never in the ledger or its cache) and survive a refresh, a session
   switch and a restart. Rows show a star and a "note" marker, the filter row gains a "Favourites" count and an
   "only favourites" view, and the active-conditions bar and export header name the term.
+- **Export as a file**: the export menu also offers "Download as a Markdown / CSV file" (Blob + `<a download>`), with the same content and header as the copy actions. A sandboxed `file://` origin that refuses the download degrades to the clipboard instead of failing. Exports carry the star and the note as a column (#12 / #13).
 - **Operation drawer**: "Operation history" in the row menu lists every read / write / edit / delete /
   present this session made to that file, with time, turn and `seq`. The button next to the title switches to
   "across sessions", which groups the timeline by session and names each one (that is the default view for a
@@ -869,7 +870,7 @@ tools/release-notes-check.mjs  release-note parity: English twin, structure, tag
 tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon for awesome-lint
 tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 7 user-visible contracts (npm run check:ui; advisory in CI for one release)
+tools/harness/headless-check.mjs headless UI regression: 12 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
 `npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 32 + operation history 14 + cache 16 + client 88 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 10 = **253 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 307 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).

@@ -284,6 +284,7 @@ window.__ModuleLoader__.load({
       "export.colCreated": "创建时间",
       "export.colUpdated": "修改时间",
       "export.colVia": "数据通道",
+      "export.colNote": "收藏 / 备注",
       "export.colCreatedShort": "创建",
       "export.colModified": "修改",
 
@@ -507,6 +508,10 @@ window.__ModuleLoader__.load({
       "export.metaNone": "无（全部）",
       "export.metaInferred": "仅推断行",
       "export.metaFavourite": "仅收藏",
+      "export.downloadMd": "下载为 Markdown 文件",
+      "export.downloadCsv": "下载为 CSV 文件",
+      "toast.downloaded": "已下载 ",
+      "toast.copiedText": "下载被拒绝，已改为复制到剪贴板",
       "export.metaDeleted": "仅已删除",
       "export.metaTypes": "类型 {types}",
       "preview.modeHint": "原文视图 · 非宿主渲染 · 最多 200 KB",
@@ -622,6 +627,7 @@ window.__ModuleLoader__.load({
       "export.colCreated": "Created",
       "export.colUpdated": "Updated",
       "export.colVia": "Channel",
+      "export.colNote": "Star / note",
       "export.colCreatedShort": "Created",
       "export.colModified": "Modified",
       "export.currentListWithCount": "Export current list ({n} rows)",
@@ -834,6 +840,10 @@ window.__ModuleLoader__.load({
       "export.metaNone": "none (everything)",
       "export.metaInferred": "inferred rows only",
       "export.metaFavourite": "favourites only",
+      "export.downloadMd": "Download as a Markdown file",
+      "export.downloadCsv": "Download as a CSV file",
+      "toast.downloaded": "Saved ",
+      "toast.copiedText": "The download was refused; copied to the clipboard instead",
       "export.metaDeleted": "deleted only",
       "export.metaTypes": "types {types}",
       "preview.modeHint": "Raw text view · not host-rendered · first 200 KB only",
@@ -3450,7 +3460,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-23 11:11";
+      var BUILD_TAG = "2026-11-23 11:30";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -3695,6 +3705,50 @@ window.__ModuleLoader__.load({
         fallbackCopy(text, note);
       };
 
+      /**
+       * Save one export as a file (#12's "download instead of copy" half).
+       *
+       * A Blob + `<a download>` is the only dependency-free way to produce a file from a plugin
+       * page, and it is not guaranteed under a desktop `file://` origin. So the failure path is
+       * not an error dialog: it falls back to the clipboard, which always works, and says so.
+       * The filename carries the scope and the timestamp so two exports cannot overwrite silently.
+       */
+      var downloadText = function (text, format) {
+        var stamp = fmtTime(Date.now()).replace(/[^0-9]/g, "");
+        var name = "doc-ledger-" + (exportRef.current && exportRef.current.scope === "all" ? "all" : "current") + "-" + (stamp || "export") + "." + (format === "csv" ? "csv" : format === "md" ? "md" : "txt");
+        var blob = null;
+        try {
+          blob = new Blob([text], { type: format === "csv" ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8" });
+        } catch (error) {
+          blob = null;
+        }
+        if (blob === null || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+          copyText(text, t("toast.copiedText"));
+          return;
+        }
+        var url = "";
+        try {
+          url = URL.createObjectURL(blob);
+          var link = document.createElement("a");
+          link.href = url;
+          link.download = name;
+          link.style.display = "none";
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          notify(t("toast.downloaded") + name);
+        } catch (error) {
+          // A sandboxed origin refuses the download; the content is still worth having.
+          copyText(text, t("toast.copiedText"));
+        } finally {
+          if (url !== "") {
+            setTimeout(function () {
+              try { URL.revokeObjectURL(url); } catch (error) { /* already gone */ }
+            }, 4000);
+          }
+        }
+      };
+
       var csvCell = function (value) {
         var text = String(value === null || value === undefined ? "" : value);
         return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
@@ -3749,11 +3803,11 @@ window.__ModuleLoader__.load({
           ]).join("\n");
         }
         var header = format === "csv"
-          ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated"), t("export.colVia")]
-          : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified"), t("export.colVia")];
+          ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated"), t("export.colVia"), t("export.colNote")]
+          : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified"), t("export.colVia"), t("export.colNote")];
         if (format === "csv") {
           return meta.concat([header.map(csvCell).join(",")], rows.map(function (row) {
-            return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt), row.file.via || ""].map(csvCell).join(",");
+            return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt), row.file.via || "", (row.favourite === true ? "* " : "") + (row.note || "")].map(csvCell).join(",");
           })).join("\n");
         }
         var lines = meta.concat(["| " + header.join(" | ") + " |", "|" + header.map(function () { return " --- "; }).join("|") + "|"]);
@@ -3816,7 +3870,12 @@ window.__ModuleLoader__.load({
             { label: t("export.csv"), action: { kind: "copyText", format: "csv" } },
             { label: t("export.paths"), action: { kind: "copyText", format: "paths" } },
             { sep: true },
-            { label: t("export.summary"), action: { kind: "copyText", format: "summary" } }
+            { label: t("export.summary"), action: { kind: "copyText", format: "summary" } },
+            { sep: true },
+            // #12: the same content as a file. Copy is the default because it works everywhere;
+            // this is for "keep it", and it degrades to copy when the origin refuses a download.
+            { label: t("export.downloadMd"), action: { kind: "download", format: "md" } },
+            { label: t("export.downloadCsv"), action: { kind: "download", format: "csv" } }
           ]
         });
       };
@@ -3911,6 +3970,10 @@ window.__ModuleLoader__.load({
             setTheme(action.theme);
             savePref("styleTheme", action.theme);
           }
+          return;
+        }
+        if (action.kind === "download") {
+          downloadText(buildExport(action.format), action.format);
           return;
         }
         if (action.kind === "copyText") {
@@ -4764,7 +4827,14 @@ window.__ModuleLoader__.load({
         (session.files || []).forEach(function (file) {
           if (!passesFilters(file)) return;
           if (!((file.reads || 0) > 0 || file.firstUsedAt || file.createdAt || (file.writes || 0) > 0)) return;
-          exportRows.push({ sessionTitle: session.title || session.sessionId, file: file });
+          exportRows.push({
+            sessionTitle: session.title || session.sessionId,
+            file: file,
+            // #13: a note travels with the export (that is the point of writing one), and the star
+            // travels as a column so a reader can see which rows were marked.
+            favourite: isFavourite(favourites, file.path) === true,
+            note: noteOf(notes, file.path)
+          });
         });
       });
       // Keep the last good export content while a new payload is loading.

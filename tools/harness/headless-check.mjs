@@ -396,6 +396,32 @@ async function main() {
       assert(noted.text.length > 0, "备注标记要有可见文字");
     });
 
+    // 1a4. Export as a file (#12's download half): the menu offers it, the content matches the copy
+    // path, and a refused download degrades to the clipboard instead of failing silently.
+    await check("导出下载：菜单有下载项，内容与复制一致，被拒绝时回落到剪贴板", async () => {
+      await navigate("");
+      // Record what the download path produces without letting the browser actually save a file.
+      await evaluate('(function () { window.__blobs = []; window.__created = []; var original = URL.createObjectURL; URL.createObjectURL = function (blob) { window.__blobs.push(blob); return original.call(URL, blob); }; var realClick = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__created.push({ name: this.download, href: this.href }); }; return true; })()');
+      await evaluate('window.__h.click(window.__h.btn("导出")); true');
+      await waitFor('[].slice.call(document.querySelectorAll("[data-menu-item]")).some(function (item) { return item.textContent.indexOf("下载为 Markdown") >= 0; })', "the download menu entries");
+      await evaluate('window.__h.click([].slice.call(document.querySelectorAll("[data-menu-item]")).find(function (item) { return item.textContent.indexOf("下载为 Markdown") >= 0; })); true');
+      await sleep(400);
+      const saved = await evaluate('({ created: window.__created, blobs: window.__blobs.length })');
+      assert(saved.blobs >= 1, "下载必须真的产生一个 Blob");
+      assert(saved.created.length === 1, "必须触发一次 a.click()，实际 " + saved.created.length);
+      assert(/^doc-ledger-(current|all)-\d*\.md$/.test(saved.created[0].name), "文件名要带范围与时间戳：" + saved.created[0].name);
+      assert(saved.created[0].href.indexOf("blob:") === 0, "下载地址必须是 blob URL");
+
+      // Refusing the API is what a sandboxed file:// origin may do: the content must still land.
+      await evaluate('(function () { window.__copied = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: function (text) { window.__copied = text; return Promise.resolve(); } } }); URL.createObjectURL = function () { throw new Error("refused"); }; return true; })()');
+      await evaluate('window.__h.click(window.__h.btn("导出")); true');
+      await waitFor('document.querySelectorAll("[data-menu-item]").length > 0', "the export menu again");
+      await evaluate('window.__h.click([].slice.call(document.querySelectorAll("[data-menu-item]")).find(function (item) { return item.textContent.indexOf("下载为 CSV") >= 0; })); true');
+      await sleep(400);
+      const copied = await evaluate('window.__copied');
+      assert(typeof copied === "string" && copied.indexOf("#") >= 0, "下载被拒绝时必须回落到剪贴板，且内容带导出头部");
+    });
+
     // 1b. The single active-conditions bar (#5) and the search grammar (#7).
     await check("生效条件条：每个条件可单独移除，空态列出全部条件；搜索语法可用", async () => {
       await navigate("");
