@@ -40,6 +40,7 @@ const manifest = [
   "90-widgets.js",       // AppIcon, useHandlers, SearchBox, focus helpers, onActivate
   "100-sections.js",     // Section, Menu, panelRect, labelOf, Frame
   "110-frame.js",        // PREF_PREFIX, loadPref, savePref
+  "114-data.js",         // useLedgerData: snapshot fetching, view caches, revision skip, poll loop
   "115-overlays.js",     // useAnnotations / useUsesDrawer: state extracted from FrameInner (O06 slice)
   "116-filter.js",       // useFilterState: type filter, ext expansion, the three view toggles
   "117-prefs.js",        // useViewPreferences: the three sort keys + two layout switches

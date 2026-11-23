@@ -154,10 +154,6 @@
       var sectionOpen = sectionOpenState[0];
       var setSectionOpen = sectionOpenState[1];
 
-      var dataState = react.useState({ status: "loading" });
-      var data = dataState[0];
-      var setData = dataState[1];
-
       // The quick-look dialog (state, loaders, focus trap, whole tree) lives in 119-preview.js
       // (O06 slice 4). It needs the panel's dispatcher and clipboard helper; both are late-bound
       // through wrappers because `act` and `copyText` are defined further down this function and
@@ -544,105 +540,37 @@
         });
       };
 
-      // The "全部会话" payload is heavy, so it is fetched only when the view needs it.
-      var allDataState = react.useState({ status: "idle", payload: null });
-      var allData = allDataState[0];
-      var setAllData = allDataState[1];
-      var scopeRef = react.useRef(scope);
-      scopeRef.current = scope;
+      // The snapshot data layer (fetching, the two view caches, the revision skip and the poll
+      // loop) lives in 114-data.js (O06 slice 7). The panel passes the pieces it owns: the active
+      // session, the view scope, the page size, and the refs that gate polling.
+      var ledgerData = useLedgerData({
+        sessionId: sessionId,
+        scope: scope,
+        sessionLimit: sessionLimit,
+        previewRef: previewModal.previewRef,
+        previewWasOpen: previewModal.previewWasOpen,
+        autoRef: autoRef
+      });
+      var data = ledgerData.data;
+      var allData = ledgerData.allData;
+      var offline = ledgerData.offline;
+      var setOffline = ledgerData.setOffline;
+      var fetchScope = ledgerData.fetchScope;
+      var scopeRef = ledgerData.scopeRef;
+      var revRef = ledgerData.revRef;
 
-      // Last revision per view: a poll that brings the same revision must not re-render
-      // the list.
-      var revRef = react.useRef({});
-      // Fingerprint of the data-channel column only (see index.js channelRev): kept apart from
-      // revRef so "a row became exact" does not look like "the whole table changed".
-      var channelRevRef = react.useRef({});
-      var offlineState = react.useState(null);
-      var offline = offlineState[0];
-      var setOffline = offlineState[1];
-
-      /**
-       * options.silent: keep the current payload on screen while the new one arrives.
-       * Polling must always be silent — a spinner every 8 s would unmount the list
-       * (and the preview modal) and throw away the scroll position.
-       */
-      var fetchScope = function (target, alive, options) {
-        var opts = options || {};
-        var query = target === "current" && sessionId
-          ? "?scope=current&session=" + encodeURIComponent(sessionId)
-          : "?scope=all";
-        var limit = opts.limit !== undefined ? opts.limit : sessionLimit;
-        if (target === "all" && limit > 0) query += "&limit=" + encodeURIComponent(limit);
-        if (opts.force === true) query += "&force=1";
-        var setter = target === "all" ? setAllData : setData;
-        if (opts.silent !== true) {
-          setter(function (previous) { return { status: "loading", payload: previous ? previous.payload : null }; });
-        }
-        getJson("/api/all" + query).then(function (payload) {
-          if (!alive()) return;
-          setOffline(null);
-          var unchanged = payload.rev !== undefined && payload.rev === revRef.current[target];
-          var channelUnchanged = payload.channelRev === undefined || payload.channelRev === channelRevRef.current[target];
-          if (unchanged === true && opts.silent === true) {
-            // Nothing changed: keep the existing element tree untouched.
-            report("data", "unchanged " + target);
-            // ...except the data channel, which has its own fingerprint precisely so it does not
-            // have to drag the whole table through a re-render. A via-only change replaces the
-            // payload (rows are memoised per file object, so only affected cards repaint) but
-            // never the rev, which stays the "did the table change" contract.
-            if (channelUnchanged === false) {
-              channelRevRef.current[target] = payload.channelRev;
-              setter({ status: "ok", payload: payload });
-              report("data", "channel-only " + target);
-            }
-            return;
-          }
-          revRef.current[target] = payload.rev;
-          channelRevRef.current[target] = payload.channelRev;
-          setter({ status: "ok", payload: payload });
-          report("data", target + " ok sessions=" + (payload.sessions || []).length + " partial=" + (payload.partial === true) + " rev=" + payload.rev);
-        }).catch(function (error) {
-          if (!alive()) return;
-          // A failed background refresh keeps the last good payload; the summary line says
-          // so instead of silently showing stale data.
-          if (opts.silent === true) {
-            setOffline((error && error.message) || String(error));
-            report("data-error", "silent: " + ((error && error.stack) || error));
-            return;
-          }
-          setter({ status: "error", message: (error && error.message) || String(error) });
-          report("data-error", (error && error.stack) || error);
-        });
-      };
-
-      react.useEffect(function () {
-        var live = true;
-        var alive = function () { return live; };
-        setAllData({ status: "idle", payload: null });
-        fetchScope("current", alive, {});
-        // Poll the cheap scope only, never while hidden, never while a preview is open,
-        // and not at all when the user turned auto-refresh off.
-        var timer = setInterval(function () {
-          if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-          if (scopeRef.current !== "current") return;
-          if (previewRef.current !== null) return;
-          if (autoRef.current !== true) return;
-          fetchScope("current", alive, { silent: true });
-        }, 8000);
-        return function () { live = false; clearInterval(timer); };
-      }, [sessionId]);
-
+      // The all-sessions payload is only fetched when the view asks for it.
       react.useEffect(function () {
         if (scope !== "all" || allData.status !== "idle") return;
         fetchScope("all", function () { return true; }, {});
       }, [scope, allData.status]);
 
-      // Closing the preview catches up on whatever was skipped while it was open.
+      // Closing the preview catches up on whatever the poll skipped while it was open.
       react.useEffect(function () {
-        if (preview !== null) { previewWasOpen.current = true; return; }
-        if (previewWasOpen.current !== true) return;
-        previewWasOpen.current = false;
-        fetchScope(scopeRef.current, function () { return true; }, { silent: true });
+        if (preview !== null) { previewModal.previewWasOpen.current = true; return; }
+        if (previewModal.previewWasOpen.current !== true) return;
+        previewModal.previewWasOpen.current = false;
+        fetchScope(ledgerData.scopeRef.current, function () { return true; }, { silent: true });
       }, [preview]);
 
       react.useEffect(function () {

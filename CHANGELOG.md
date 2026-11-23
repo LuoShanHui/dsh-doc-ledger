@@ -77,6 +77,11 @@
 
 ### Changed
 
+- **O06 第七次切片：快照数据层整体移出**：新增 `114-data.js`（`useLedgerData`）——抓取、两套视图缓存、
+  `rev` / `channelRev` 跳过规则、静默轮询与「预览关闭后补一次」全部收进一处。
+  切片时发现并修掉一个检查器脆弱点：`cache-check` 原来按固定文件 grep，代码一搬家就失败；
+  现在它 Follow 代码位置（断言形状而不是路径），并额外断言「第二部分不得回到 FrameInner」。
+  `120-frame-inner.js` 1667 → **1595 行**、`useState` 19 → **16**；分片 22 个。
 - **O06 第六次切片：类型筛选与三个视图开关进 hook**：新增 `116-filter.js`（`useFilterState`），
   把两级类型筛选、扩展名展开态与「已删除 / 仅推断 / 仅收藏」三个开关及各自的变更函数收进一处；
   「清除筛选」改走 `clearTypes()` + `filters.clearViews()`，不再由五个 setter 各自为政

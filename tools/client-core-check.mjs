@@ -1010,8 +1010,16 @@ check("O06 切片：抽屉与收藏 / 备注的状态已移出 FrameInner，且�
   const filterFragment = readFileSync(join(dir, "116-filter.js"), "utf8");
   assert.ok(filterFragment.includes("function useFilterState"));
   assert.ok(filterFragment.includes("withFamilyToggled"), "筛选不变式必须继续由 80-core 的纯函数维护");
+  // Slice 7 (114-data) moved the snapshot data layer out: fetching, both view caches, the
+  // revision skip and the poll loop. FrameInner keeps only the render decisions.
+  assert.ok(frame.includes("useLedgerData("), "FrameInner 必须使用 useLedgerData()");
+  assert.equal(/var dataState = react\.useState/.test(frame), false, "数据状态不得回到 FrameInner");
+  assert.equal(/var allDataState = react\.useState/.test(frame), false, "全部会话缓存不得回到 FrameInner");
+  const dataLayer = readFileSync(join(dir, "114-data.js"), "utf8");
+  assert.ok(dataLayer.includes("function useLedgerData"));
+  assert.ok(dataLayer.includes("setInterval"), "轮询循环必须跟着数据层一起搬走");
   const useStateCount = (frame.match(/react\.useState/g) || []).length;
-  assert.ok(useStateCount <= 19, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 19）");
+  assert.ok(useStateCount <= 16, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 16）");
 });
 
 check("渲染接线：高亮必须从 conditions 取查询词，不能有第二条通道", () => {

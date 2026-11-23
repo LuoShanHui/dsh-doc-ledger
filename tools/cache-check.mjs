@@ -156,14 +156,24 @@ check("快照 rev 不含数据通道，通道有自己的指纹（保住轮询 0
 });
 
 check("客户端按 channelRev 只补通道变化，不改 rev", () => {
-  const frame = readFileSync(fileURLToPath(new URL("../src/client/120-frame-inner.js", import.meta.url)), "utf8");
-  assert.match(frame, /channelRevRef/, "客户端必须有独立的 channelRev ref");
-  assert.match(frame, /channelUnchanged/, "静默轮询要比较 channelRev");
+  // The data layer moved to `114-data.js` (O06 slice 7). Follow the code instead of grepping a
+  // fixed file: the assertion is about the SHAPE of the skip rule, not about which file holds it —
+  // and a checker that pins a path would silently pass once the code moved (or fail uselessly).
+  const read = (rel) => readFileSync(fileURLToPath(new URL("../src/client/" + rel, import.meta.url)), "utf8");
+  const dataLayer = read("114-data.js");
+  assert.match(dataLayer, /channelRevRef/, "客户端必须有独立的 channelRev ref");
+  assert.match(dataLayer, /channelUnchanged/, "静默轮询要比较 channelRev");
   // The critical shape: rev unchanged must NOT return before the channel check, or the badge
   // would freeze forever.
-  const block = frame.slice(frame.indexOf("if (unchanged === true && opts.silent === true)"), frame.indexOf("if (unchanged === true && opts.silent === true)") + 1400);
+  const marker = "if (unchanged === true && settings.silent === true)";
+  const at = dataLayer.indexOf(marker);
+  assert.ok(at > 0, "静默轮询的跳过分支必须存在");
+  const block = dataLayer.slice(at, at + 1600);
   assert.ok(block.indexOf("channelUnchanged") > 0, "rev 未变时仍要检查 channelRev，否则通道标记永远不更新");
-  assert.equal(/revRef\.current\[target\] = payload\.channelRev/.test(frame), false, "通道指纹不能写进 revRef");
+  assert.equal(/revRef\.current\[target\] = payload\.channelRev/.test(dataLayer), false, "通道指纹不能写进 revRef");
+  // ...and the frame must not have grown a second copy of the rule.
+  const frame = read("120-frame-inner.js");
+  assert.equal(/channelRevRef/.test(frame), false, "第二部分缓存逻辑不得回到 FrameInner");
 });
 
 // --- obsolete-file cleanup -------------------------------------------------
