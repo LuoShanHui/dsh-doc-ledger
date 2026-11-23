@@ -1,0 +1,5 @@
+feat: O05 缓存失效依赖图——声明化 CACHE_GRAPH + 单一 invalidate(reason) 入口 + 不变式断言
+
+9 个缓存的介质 / 依赖 / 失效原因声明在一处；断言钉的是「一个缓存必须被它依赖的每一个原因清掉」
+这条不变式，而不是 TTL 列表。force=1 改走 invalidate("disk")，不再手写 existsCache.clear()。
+cache 13 → 16 项。

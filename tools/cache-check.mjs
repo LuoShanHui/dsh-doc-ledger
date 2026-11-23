@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { ENGINE_FINGERPRINT, ENGINE_RULES, ENGINE_SOURCE_HASH, LEDGER_ENGINE, cleanObsoleteFiles, ledgerReusable, normalizeRecords } from "../index.js";
+import { CACHE_GRAPH, ENGINE_FINGERPRINT, ENGINE_RULES, ENGINE_SOURCE_HASH, LEDGER_ENGINE, cacheGraphProblems, cachesInvalidatedBy, cleanObsoleteFiles, ledgerReusable, normalizeRecords } from "../index.js";
 import { categoryOf } from "../lib/ledger.js";
 
 const NOW = 1_000_000;
@@ -95,6 +95,43 @@ check("指纹覆盖扫描规则，而不只是分类表", () => {
     .digest("hex")
     .slice(0, 12);
   assert.equal(ENGINE_FINGERPRINT, recomposed, "指纹必须由引擎号 + 规则表 + 源码哈希共同决定");
+});
+
+// --- cache invalidation graph (O05) ---------------------------------------
+// The review counted six caches cleared by hand at five sites, with two releases paying for a
+// forgotten one. These assertions pin the graph invariant rather than a list of TTLs: a cache
+// must be invalidated by every reason that invalidates anything it is derived from.
+check("缓存失效图自洽：依赖闭包完整、无未知依赖", () => {
+  assert.deepEqual(cacheGraphProblems(), [], "缓存失效图不自洽：" + cacheGraphProblems().join("; "));
+  for (const name of Object.keys(CACHE_GRAPH)) {
+    const entry = CACHE_GRAPH[name];
+    assert.ok(typeof entry.medium === "string" && entry.medium !== "", name + " 必须声明落盘介质");
+    assert.ok(Array.isArray(entry.derivedFrom), name + " 必须声明 derivedFrom");
+    assert.ok(Array.isArray(entry.clearedBy), name + " 必须声明 clearedBy");
+  }
+});
+
+check("缓存失效图：快照必须被它依赖的每一个原因清掉（0.5 / 0.6 两次事故的根因）", () => {
+  // The specific failure mode: snapshot is built from ledgers + stats + titles, so a disk or
+  // title change must drop it. It used to be cleared only by TTL, which is why "re-check
+  // existence" showed the same stale exists value it had just asked to refresh.
+  const snapshot = CACHE_GRAPH.snapshot;
+  assert.ok(snapshot.derivedFrom.includes("exists"), "快照依赖 stat");
+  assert.ok(snapshot.clearedBy.includes("disk"), "磁盘变化必须清快照");
+  assert.ok(snapshot.clearedBy.includes("engine"), "引擎变化必须清快照");
+  assert.ok(snapshot.clearedBy.includes("log"), "日志变化必须清快照");
+  assert.ok(snapshot.clearedBy.includes("titles"), "标题变化必须清快照");
+  // And the reverse direction is checked through the helper the code actually calls.
+  assert.deepEqual(cachesInvalidatedBy("disk").sort(), ["exists", "snapshot"].sort());
+  assert.ok(cachesInvalidatedBy("engine").includes("ledger"));
+  assert.ok(cachesInvalidatedBy("engine").includes("snapshot"));
+  assert.ok(cachesInvalidatedBy("engine").includes("uses"), "引擎变化必须清抽屉缓存");
+  assert.deepEqual(cachesInvalidatedBy("unknown-reason"), [], "未知原因不误伤任何缓存");
+});
+
+check("缓存失效图：注册表缓存不随任何原因清空（一次枚举十几个 reg.exe）", () => {
+  assert.deepEqual(CACHE_GRAPH.registry.clearedBy, [], "注册表在进程生命周期内不该被重读");
+  assert.equal(CACHE_GRAPH.icons.clearedBy.includes("registry"), true, "关联程序变了要重抽图标");
 });
 
 // --- obsolete-file cleanup -------------------------------------------------

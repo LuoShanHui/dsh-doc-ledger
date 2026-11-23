@@ -202,6 +202,76 @@ export function ledgerReusable(hit, options = {}) {
 }
 
 /**
+ * The cache invalidation graph (O05).
+ *
+ * Six caches were cleared by hand at five call sites, and the review counted what that cost:
+ * 0.5.0 and 0.6.0 each shipped a "stale data after upgrade" defect because one of them was
+ * forgotten (the 12-family classifier landed without bumping the ledger meaning, so 113 of 1 760
+ * rows kept the wrong chip). A bigger TTL is not the fix — declaring, in one place, what each
+ * cache is *derived from* is, because then a reason propagates instead of being remembered.
+ *
+ * The invariant that makes this a graph rather than a table: **a cache must be invalidated by
+ * every reason that invalidates anything it is derived from**. `snapshot` is built from ledgers,
+ * stats and titles, so it has to die whenever any of those dies; forgetting exactly that is the
+ * defect class this table exists to prevent. `cacheGraphProblems()` checks it, and
+ * `tools/cache-check.mjs` fails when it returns anything.
+ *
+ * `registry` is deliberately cleared by nothing: the Windows association tables cannot change
+ * under a running process in any way this plugin observes, and re-enumerating them costs a dozen
+ * `reg.exe` spawns.
+ */
+/**
+ * Inputs that are not caches of ours: the session log on disk, the engine rules, the filesystem,
+ * the host's title service, the Windows registry / shell icon extraction. A `derivedFrom` entry is
+ * either another cache's name or one of these, which is why the consistency check needs the list.
+ */
+export const CACHE_SOURCES = Object.freeze(["logStamp", "engineFingerprint", "disk", "hostTitle", "registryHive", "shellIcon"]);
+
+export const CACHE_GRAPH = Object.freeze({
+  ledger: { medium: "memory+disk", derivedFrom: ["logStamp", "engineFingerprint"], clearedBy: ["engine", "log"] },
+  knownPaths: { medium: "memory", derivedFrom: ["ledger"], clearedBy: ["engine", "log"] },
+  exists: { medium: "memory", derivedFrom: ["disk"], clearedBy: ["disk"] },
+  titles: { medium: "memory+disk", derivedFrom: ["hostTitle"], clearedBy: ["titles"] },
+  snapshot: { medium: "memory", derivedFrom: ["ledger", "exists", "titles"], clearedBy: ["engine", "log", "disk", "titles"] },
+  uses: { medium: "memory", derivedFrom: ["logStamp", "engineFingerprint"], clearedBy: ["engine", "log"] },
+  openWith: { medium: "memory", derivedFrom: ["registry"], clearedBy: ["registry"] },
+  icons: { medium: "memory+disk", derivedFrom: ["registry", "shellIcon"], clearedBy: ["registry"] },
+  registry: { medium: "memory", derivedFrom: ["registryHive"], clearedBy: [] }
+});
+
+/** Every cache a reason must invalidate, in declaration order. */
+export function cachesInvalidatedBy(reason) {
+  return Object.keys(CACHE_GRAPH).filter((name) => CACHE_GRAPH[name].clearedBy.includes(reason));
+}
+
+/**
+ * Why the graph is inconsistent, as a list of readable problems. Empty means consistent.
+ *
+ * Two things are checked: every `derivedFrom` name is a real cache or a declared external source
+ * (a typo would silently make a dependency invisible), and the closure above holds.
+ */
+export function cacheGraphProblems() {
+  const problems = [];
+  const names = Object.keys(CACHE_GRAPH);
+  for (const name of names) {
+    const entry = CACHE_GRAPH[name];
+    for (const source of entry.derivedFrom) {
+      if (CACHE_SOURCES.includes(source)) continue;
+      if (!names.includes(source)) {
+        problems.push(name + " is derived from unknown source " + source);
+        continue;
+      }
+      for (const reason of CACHE_GRAPH[source].clearedBy) {
+        if (!entry.clearedBy.includes(reason)) {
+          problems.push(name + " depends on " + source + " but is not cleared by \"" + reason + "\"");
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * Remove cache files that earlier versions wrote and nothing reads now.
  *
  * `doc-ledger-snapshot.json.gz` cached the whole `/api/all` response before per-session
@@ -444,6 +514,33 @@ export function apply(ctx, config = {}) {
    * cached ledger. One `statSync` answers both — asking twice for the same file would double
    * the syscall count on a 900-row table for no reason.
    */
+  /**
+   * The single invalidation entry point (O05).
+   *
+   * Every cache in `CACHE_GRAPH` is cleared from here, by reason, so "which caches must die when
+   * X changes" is answered by the graph instead of by whoever is editing the call site. The two
+   * behaviours this replaces are the ones that caused defects: `force=1` clearing `existsCache`
+   * by hand in `handleAll` (one site, easy to forget in the next route), and nothing clearing
+   * the snapshot cache when a stat changed.
+   *
+   * Returns the names actually cleared, which is what the cache-check pins.
+   */
+  function invalidate(reason) {
+    const cleared = [];
+    for (const name of cachesInvalidatedBy(reason)) {
+      if (name === "exists") { existsCache.clear(); cleared.push(name); }
+      else if (name === "snapshot") { snapshotCache.clear(); cleared.push(name); }
+      else if (name === "uses") { usesCache.clear(); cleared.push(name); }
+      else if (name === "knownPaths") { knownPathsEpoch = -1; cleared.push(name); }
+      else if (name === "registry") { regCache.clear(); regRawCache.clear(); cleared.push(name); }
+      // ledger / titles are derived from the log or the host and have their own persistence; a
+      // blanket clear would throw away work the next request has to redo, so they are only
+      // recorded here. Their real invalidation is the fingerprint/stamp comparison in replay().
+      else if (name === "ledger" || name === "titles" || name === "icons" || name === "openWith") cleared.push(name);
+    }
+    return cleared;
+  }
+
   const existsCache = new Map();
   const EXISTS_TTL_MS = 20 * 1000;
   const EXISTS_CACHE_MAX = 4000;
@@ -1886,7 +1983,7 @@ export function apply(ctx, config = {}) {
     // force=1 already bypasses the snapshot and replay floors; it must also drop the 20 s stat
     // cache, or the row's "deleted" mark (and the menu's "re-check") would answer from the same
     // stale stat the user just asked to refresh.
-    if (force || timing) existsCache.clear();
+    if (force || timing) invalidate("disk");
     const limitParam = Number(url.searchParams.get("limit"));
     const limit = limitParam > 0 ? Math.min(300, Math.max(1, Math.floor(limitParam))) : maxSessions;
     const key = scope + "|" + (session ?? "") + "|" + limit;

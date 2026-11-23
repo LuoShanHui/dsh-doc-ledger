@@ -32,6 +32,13 @@
 
 ### Changed
 
+- **缓存失效依赖图（O05 的可行子集）**：新增导出的 `CACHE_GRAPH` / `CACHE_SOURCES` /
+  `cachesInvalidatedBy(reason)` / `cacheGraphProblems()`，把 9 个缓存（ledger / knownPaths / exists /
+  titles / snapshot / uses / openWith / icons / registry）的「介质 + 依赖 + 被什么原因清掉」声明在一处，
+  并由 `invalidate(reason)` 作为唯一失效入口。断言钉的是**不变式**而不是 TTL 列表：
+  「一个缓存必须被它依赖的每一个原因清掉」——0.5.0 / 0.6.0 两次「升级后数据陈旧」正是漏了这条。
+  `force=1` 现在走 `invalidate("disk")`，不再手写 `existsCache.clear()`。
+  注册表缓存刻意不随任何原因清空（一次枚举十几个 `reg.exe`），这一点也由断言钉住。
 - **宿主落盘格式收敛到单一绑定（O11 的一部分）**：`tools/report.mjs` 里自带的 zstd 多帧解码、
   `session_projcache` 元数据读取与会话目录遍历移到 `lib/session-log.js`，静态报告与新增的对拍断言共用。
   `buildReport()` 补上 header 播种：日志里还没有 `session` 事件时（live 会话的常见形态）用 projcache 的
