@@ -511,64 +511,20 @@
           bounds: { w: panel.width, h: panel.height },
           returnFocus: event.currentTarget,
           title: sortTitleOf(target) + t("sort.directionHint"),
-          items: keys.map(function (key) {
-            return {
-              // The key table stores i18n KEYS, not labels: reading it directly here printed
-              // "sort.lastUsed" in the menu. The pure-function tests could not see this (the table
-              // was correct; the render site forgot to translate), which is exactly what the
-              // headless UI regression exists to catch.
-              label: t(key.label),
-              current: current.key === key.key,
-              action: { kind: "sort", target: target, key: key.key }
-            };
+          items: menuItemsForSort(keys, current).map(function (item) {
+            // The pure model supplies label / current / key; the target is the panel's knowledge.
+            return Object.assign({}, item, { action: { kind: "sort", target: target, key: item.action.key } });
           })
         });
       };
 
+      /** Menu models are pure functions in 121-menus.js; these wrappers supply the panel's state. */
       var buildFileItems = function (file, list) {
-        // A deleted file has no bytes for the host preview to read, so it keeps the
-        // modal (which explains why) and the menu does not offer a dead action.
-        var canHost = hostPreviewReady() && file !== null && file !== undefined && file.exists !== false;
-        var items = [];
-        if (canHost) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
-        items.push({ label: canHost ? t("menu.quick") : t("menu.preview"), title: t("menu.quickDetail"), action: { kind: "quick", file: file } });
-        items.push({ sep: true });
-        items.push({ label: t("menu.openWith"), labelOnly: true });
-        if (list.length === 0) {
-          items.push({ label: t("menu.noApps"), labelOnly: true });
-        }
-        list.forEach(function (app) {
-          items.push({
-            label: app.label + (app.isDefault ? t("menu.default") : ""),
-            iconLabel: app.label,
-            iconExe: app.exe,
-            action: { kind: "open", file: file, app: app.exe }
-          });
+        return menuItemsForFile(file, list, {
+          hostPreviewReady: hostPreviewReady,
+          isFavourite: function (path) { return isFavourite(favourites, path); },
+          noteOf: function (path) { return noteOf(notes, path); }
         });
-        if (file.exists === false) {
-          items.push({ sep: true });
-          items.push({ label: t("menu.recheck"), title: t("menu.recheckDetail"), action: { kind: "restat", file: file } });
-        }
-        items.push({ sep: true });
-        items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
-        items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
-        items.push({ label: t("menu.copyFullPath"), action: { kind: "copy", file: file } });
-        // The engine's per-call timeline (#10 phase 2). It is a read-only view of data the ledger
-        // already had, so it sits with the other read actions rather than under "打开方式".
-        items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
-        // The label states the action, not the state, and the star glyph carries the state: an
-        // entry that says "Favourite" while the row is already starred reads as a no-op.
-        items.push({
-          label: (isFavourite(favourites, file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
-          title: t("menu.favouriteTitle"),
-          action: { kind: "favourite", file: file }
-        });
-        items.push({
-          label: t("menu.note") + (noteOf(notes, file.path) !== "" ? t("menu.noteHas") : ""),
-          title: t("menu.noteTitle"),
-          action: { kind: "note", file: file }
-        });
-        return items;
       };
 
       var openFileMenu = function (event, file) {
@@ -615,30 +571,11 @@
       };
 
       var buildSessionItems = function (session) {
-        var items = [
-          { label: t("menu.copySessionName"), action: { kind: "copySessionName", session: session } },
-          { label: t("menu.copySessionId"), action: { kind: "copySessionId", session: session } }
-        ];
-        if (canJumpToSession()) {
-          items.push({ sep: true });
-          items.push({ label: t("menu.jumpToSession"), action: { kind: "jumpSession", session: session } });
-          // Subagent lineage: the parent id rides on the session payload, the children are
-          // whatever else is loaded and names this session as its parent.
-          var parent = sessionById(session.parentSessionId);
-          if (typeof session.parentSessionId === "string" && session.parentSessionId !== "") {
-            items.push({
-              label: parent !== null ? t("menu.jumpToParentWith") + (parent.title || parent.sessionId) : t("menu.jumpToParent"),
-              action: { kind: "jumpSession", session: parent !== null ? parent : { sessionId: session.parentSessionId, title: session.parentSessionId } }
-            });
-          }
-          childSessionsOf(session.sessionId).slice(0, 5).forEach(function (child) {
-            items.push({
-              label: t("menu.jumpToChildWith") + (child.title || child.sessionId),
-              action: { kind: "jumpSession", session: child }
-            });
-          });
-        }
-        return items;
+        return menuItemsForSession(session, {
+          canJump: canJumpToSession,
+          sessionById: sessionById,
+          childSessionsOf: childSessionsOf
+        });
       };
 
       var openSessionMenu = function (event, session) {

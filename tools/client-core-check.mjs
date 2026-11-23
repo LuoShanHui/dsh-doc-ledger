@@ -17,7 +17,7 @@ import vm from "node:vm";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const dir = join(root, "src", "client");
-const SOURCES = ["05-runtime.js", "10-locale.js", "40-format.js", "50-host.js", "60-search.js", "80-core.js", "118-export.js"];
+const SOURCES = ["05-runtime.js", "10-locale.js", "40-format.js", "50-host.js", "60-search.js", "80-core.js", "118-export.js", "121-menus.js"];
 // Minimal stand-ins for what the factory closure supplies.
 const reactStub = {
   createElement: (type, props, ...children) => ({ type, props: props ?? {}, children })
@@ -952,6 +952,7 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
     "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred",
     "freshnessOf", "foldCase", "parseQuery", "queryPlan", "fieldValueMatches",
   "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote", "deriveViewState", "parseDateToken", "activityStamp", "dateTermMatches",
+  "menuItemsForFile", "menuItemsForSort", "menuItemsForSession",
   "buildExportText", "exportCsvCell", "exportColumns", "exportFileName", "exportNoteCell"
   ];
 
@@ -1340,6 +1341,93 @@ check("exportNoteCell / exportFileName: 星标与文件名", () => {
   assert.equal(f("exportNoteCell")({}), "");
   assert.match(f("exportFileName")("all", "csv", 1_700_000_000_000), /^doc-ledger-all-\d*\.csv$/);
   assert.match(f("exportFileName")("current", "md", 1_700_000_000_000), /^doc-ledger-current-\d*\.md$/);
+});
+
+// --- menu models (O06 slice 5) --------------------------------------------
+// These were closures inside the 2 000-line component: the item ORDER (which decides what a reader
+// clicks first), the conditional entries (deleted file / missing host preview / missing
+// capability) and the i18n key resolution were not assertable. They are plain data now.
+const menuOpts = (extra = {}) => Object.assign({
+  hostPreviewReady: () => true,
+  isFavourite: () => false,
+  noteOf: () => "",
+  canJump: () => true,
+  sessionById: () => null,
+  childSessionsOf: () => []
+}, extra);
+
+check("menuItemsForFile: 顺序、删除态与收藏/备注条目", () => {
+  restoreDictionary();
+  const file = { name: "a.md", path: "C:/w/a.md", exists: true };
+  const items = f("menuItemsForFile")(file, [], menuOpts());
+  const labels = items.filter((item) => item.label).map((item) => item.label);
+  // The two read actions come first; copy-path is the closing entry of the file actions.
+  assert.equal(items[0].action.kind, "preview", "能走宿主预览时第一项是「在侧边栏预览」");
+  assert.equal(items[1].action.kind, "quick", "第二项是快速查看");
+  assert.ok(labels.indexOf("复制完整路径") >= 0, "复制完整路径必须在菜单里");
+  const kinds = items.filter((item) => item.action).map((item) => item.action.kind);
+  assert.ok(kinds.indexOf("uses") >= 0 && kinds.indexOf("favourite") >= 0 && kinds.indexOf("note") >= 0,
+    "操作记录 / 收藏 / 备注三项都要在：" + JSON.stringify(kinds));
+  // A deleted file keeps the modal but loses the host-preview entry and gains "re-check".
+  const gone = f("menuItemsForFile")({ name: "b.md", path: "C:/w/b.md", exists: false }, [], menuOpts());
+  const goneKinds = gone.filter((item) => item.action).map((item) => item.action.kind);
+  assert.equal(goneKinds.indexOf("preview"), -1, "已删除文件不得提供宿主预览（读了也是 404）");
+  assert.ok(goneKinds.indexOf("restat") >= 0, "已删除文件必须有「重新检查存在状态」");
+  assert.equal(gone[0].action.kind, "quick");
+  // Without the host capability the first entry is the modal, labelled "预览".
+  const noHost = f("menuItemsForFile")(file, [], menuOpts({ hostPreviewReady: () => false }));
+  assert.equal(noHost[0].action.kind, "quick");
+  // Favourite state and note presence change the labels, not the actions.
+  const starred = f("menuItemsForFile")(file, [], menuOpts({ isFavourite: () => true, noteOf: () => "接口" }));
+  const fav = starred.find((item) => item.action && item.action.kind === "favourite");
+  const note = starred.find((item) => item.action && item.action.kind === "note");
+  assert.ok(fav.label.indexOf("\u2605") >= 0, "已收藏的条目用实心星：" + fav.label);
+  assert.ok(note.label.indexOf("已有") >= 0, "有备注时条目要标出「已有」：" + note.label);
+});
+
+check("menuItemsForFile: 「打开方式」列表与默认标记", () => {
+  restoreDictionary();
+  const file = { name: "a.md", path: "C:/w/a.md", exists: true };
+  const apps = [{ exe: "code.exe", label: "VS Code", isDefault: true }, { exe: "notepad.exe", label: "记事本", isDefault: false }];
+  const items = f("menuItemsForFile")(file, apps, menuOpts());
+  const opens = items.filter((item) => item.action && item.action.kind === "open");
+  assert.equal(opens.length, 2);
+  assert.ok(opens[0].label.indexOf("（默认）") >= 0, "默认程序要带标记：" + opens[0].label);
+  assert.equal(opens[0].iconExe, "code.exe");
+  const empty = f("menuItemsForFile")(file, [], menuOpts());
+  assert.ok(empty.some((item) => item.labelOnly === true && item.label.indexOf("没有找到") >= 0), "没有程序时要说明");
+});
+
+check("menuItemsForSort: 当前项打勾，label 取字典而不是裸 key", () => {
+  restoreDictionary();
+  const keys = [{ key: "lastUsed", label: "sort.lastUsed" }, { key: "reads", label: "sort.reads" }];
+  const items = f("menuItemsForSort")(keys, { key: "reads", dir: "asc" });
+  assert.equal(items.length, 2);
+  assert.equal(items[1].current, true);
+  assert.equal(items[0].current, false);
+  for (const item of items) {
+    assert.equal(/^sort\./.test(item.label), false, "菜单标签必须是翻译后的文字，不能是裸 key：" + item.label);
+  }
+  assert.equal(items[1].action.key, "reads");
+});
+
+check("menuItemsForSession: 复制两项常驻，跳转项随能力与父子关系出现", () => {
+  restoreDictionary();
+  const session = { sessionId: "s1", title: "会话一", parentSessionId: "s0" };
+  const off = f("menuItemsForSession")(session, menuOpts({ canJump: () => false }));
+  assert.equal(off.length, 2, "没有跳转能力时只有两个复制项");
+  assert.equal(JSON.stringify(off.map((item) => item.action.kind)), JSON.stringify(["copySessionName", "copySessionId"]));
+  const parent = { sessionId: "s0", title: "父会话" };
+  const child = { sessionId: "s2", title: "子会话" };
+  const on = f("menuItemsForSession")(session, menuOpts({
+    sessionById: (id) => (id === "s0" ? parent : null),
+    childSessionsOf: (id) => (id === "s1" ? [child] : [])
+  }));
+  const kinds = on.filter((item) => item.action).map((item) => item.action.kind);
+  assert.ok(kinds.indexOf("jumpSession") >= 0);
+  const labels = on.filter((item) => item.label).map((item) => item.label);
+  assert.ok(labels.some((label) => label.indexOf("父会话") >= 0), "父会话条目要带标题：" + labels.join(" / "));
+  assert.ok(labels.some((label) => label.indexOf("子会话") >= 0), "子会话条目要带标题");
 });
 
 let passed = 0;

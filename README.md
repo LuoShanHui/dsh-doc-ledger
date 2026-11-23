@@ -796,7 +796,7 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - cache decisions: 13 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
 - the operation-history route: 14 assertions against the real handler on a real HTTP server (session
   ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
-- client pure functions: 101 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+- client pure functions: 105 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
 - i18n: 313 keys with matching zh/en sets, references and placeholders;
@@ -848,7 +848,7 @@ any extra round trip.
 ```
 index.js             host plugin: routes, snapshots and caches, registry enumeration, icon extraction
 client.js            client plugin: the sidebar tab (assembled from src/client/*.js — do not edit by hand)
-src/client/*.js      client sources, 19 fragments by responsibility; run npm run build:client after editing
+src/client/*.js      client sources, 20 fragments by responsibility; run npm run build:client after editing
 lib/ledger.js        engine: events -> per-file ledger (pure functions, no dependencies)
 lib/ui.js            static report only: assembles a self-contained HTML file
 lib/ui.css           static report only
@@ -866,7 +866,7 @@ tools/harness/                 UI verification: real client.js + fake ctx + synt
 tools/route-check.mjs          host route and security regression: 37 assertions (incl. DNS rebinding + header matrix)
 tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05) and the rev/channelRev split: 18 assertions
-tools/client-core-check.mjs    client pure functions: 101 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
+tools/client-core-check.mjs    client pure functions: 105 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
 tools/theme-check.mjs          theme factory: 10 assertions (two themes, dead-preset removal, key parity, pairwise distinct)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
@@ -878,7 +878,7 @@ tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, C
 tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 37 + operation history 14 + cache 18 + client 101 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 16 = **279 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 37 + operation history 14 + cache 18 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 16 = **283 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that
