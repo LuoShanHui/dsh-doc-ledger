@@ -1018,8 +1018,16 @@ check("O06 切片：抽屉与收藏 / 备注的状态已移出 FrameInner，且�
   const dataLayer = readFileSync(join(dir, "114-data.js"), "utf8");
   assert.ok(dataLayer.includes("function useLedgerData"));
   assert.ok(dataLayer.includes("setInterval"), "轮询循环必须跟着数据层一起搬走");
+  // Slice 8 (113-mounting) moved lazy row mounting and the chunked expand-all job out. This was
+  // the last large cluster: the panel is now a renderer over eight hooks.
+  assert.ok(frame.includes("useCardMounting("), "FrameInner 必须使用 useCardMounting()");
+  assert.equal(/var mountedRef = react\.useRef/.test(frame), false, "挂载集合不得回到 FrameInner");
+  assert.equal(/var expandJobRef = react\.useRef/.test(frame), false, "展开任务不得回到 FrameInner");
+  const mounting = readFileSync(join(dir, "113-mounting.js"), "utf8");
+  assert.ok(mounting.includes("function useCardMounting"));
+  assert.ok(mounting.includes("setTimeout(step, 0)"), "分块调度器必须跟着搬走（0 ms 定时器而不是 rAF）");
   const useStateCount = (frame.match(/react\.useState/g) || []).length;
-  assert.ok(useStateCount <= 16, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 16）");
+  assert.ok(useStateCount <= 14, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 14）");
 });
 
 check("渲染接线：高亮必须从 conditions 取查询词，不能有第二条通道", () => {
