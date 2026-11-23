@@ -9,9 +9,23 @@
 node tools/harness/server.mjs          # 或 npm run harness
 # 然后打开 http://127.0.0.1:8899
 # 换会话：http://127.0.0.1:8899/?session=session-child
+# 换语言：http://127.0.0.1:8899/?locale=en
+# 模拟旧版 / 受限宿主（可选服务缺席）：http://127.0.0.1:8899/?capability=none
 ```
 
 端口可以用 `DOC_LEDGER_HARNESS_PORT` 改。
+
+## 无头回归（进 CI）
+
+`npm run check:ui` 用无头 Chrome / Edge 驱动同一个页面，断言 7 条用户可见契约：
+默认简单筛选态与取消后无隐形筛选、主题只剩卡片 / 紧凑且切换不丢行、能力缺席时降级提示可见且
+预览回落到弹窗、排序菜单与拆分视图、点行只调一次 `openResource`（Shift+回车只开弹窗）、
+双语无裸 key、每张卡只有一个行 Tab 停靠点。
+
+- 零 npm 依赖：Node 自带的 `WebSocket` 走 DevTools 协议，浏览器按 `DOC_LEDGER_BROWSER` /
+  `CHROME_BIN` / 常见安装路径自动发现（Windows Edge/Chrome、Linux `google-chrome`、macOS）。
+- 找不到浏览器时脚本打印 `skip` 并 **退出 0**；设 `DOC_LEDGER_REQUIRE_UI=1` 可把它变成硬门禁。
+- CI 里这一步先设 `continue-on-error`（评审要求「先告警一个版本」），Windows leg 也跑同一套。
 
 ## React 从哪来
 
@@ -60,8 +74,8 @@ harness。注意 `files` 白名单存在时 `.npmignore` 会被忽略，所以�
 
 ## 可以自动化的断言
 
-页面把服务调用记在 `window.__calls`，把根节点标成 `data-doc-ledger-root`，所以用 Playwright 之类
-驱动时可以这样断言（本地验证用，没进 CI）：
+页面把服务调用记在 `window.__calls`，把根节点标成 `data-doc-ledger-root`，所以无头驱动可以这样断言
+（`tools/harness/headless-check.mjs` 已把这些断言变成 `npm run check:ui`）：
 
 ```js
 const root = await page.locator('[data-doc-ledger-root]');
@@ -71,8 +85,13 @@ await root.getByText('全部会话').click();                       // 视图切
 await page.locator('[data-row-index]').first().click();        // 宿主预览：__calls 里应出现 openResource
 ```
 
+页面上给无头断言留的稳定钩子：`[data-doc-ledger-root]`、`[data-row-index]`、`[data-card]`、
+`[data-filter-mode="simple|advanced"]`、`[data-created-badge]`、`[data-degraded]`、
+`[data-freshness]`、`[data-skeleton]`，以及 `window.__calls`。
+
 ## 覆盖不到的东西
 
 - 宿主半侧的路由与安全（用 `tools/route-check.mjs`，那是真 HTTP server）；
 - 缓存决策（`tools/cache-check.mjs`）；
-- 真实 DSH 的 slot 生命周期、locale 切换、主题变量——这些只能在真窗口里看。
+- 真实 DSH 的 slot 生命周期、locale 切换、主题变量、桌面版 `file://` 请求头——这些只能在真窗口里看
+  （验收清单见 `docs/acceptance-0.7.0.md`）。

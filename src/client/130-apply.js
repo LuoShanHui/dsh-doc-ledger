@@ -34,6 +34,9 @@
           return response.ok ? response.json() : null;
         }).then(function (payload) {
           var data = payload && payload.data ? payload.data : null;
+          // The same answer also carries the runtime facts the degraded banner needs, so it is
+          // stored here once instead of each component fetching /api/config on its own.
+          setRuntimeConfig(data);
           // Resolves the queue either way: true flushes it, false discards it. Leaving the
           // flag undefined would keep buffering forever.
           reportEnable(data !== null && data.debug === true);

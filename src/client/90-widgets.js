@@ -77,6 +77,40 @@
     }
 
     /**
+     * "updated 12s ago", kept live without re-rendering the list.
+     *
+     * The panel polls silently and skips the setState when `rev` is unchanged, which is what
+     * makes polling cheap — but it also means a stale payload and a healthy one look identical.
+     * This component owns its own timer, so only this one span re-renders every few seconds;
+     * the rows and the scroll position stay untouched. The absolute stamp is in the tooltip.
+     */
+    function Freshness(props) {
+      useStyles();
+      var state = react.useState(function () { return freshnessOf(props.generatedAt, Date.now()); });
+      var info = state[0];
+      var setInfo = state[1];
+      react.useEffect(function () {
+        var timer = setInterval(function () { setInfo(freshnessOf(props.generatedAt, Date.now())); }, 5000);
+        return function () { clearInterval(timer); };
+      }, [props.generatedAt]);
+      if (info === null) return null;
+      // A table of literal keys, not string concatenation: the i18n checker can only prove that a
+      // key exists when it is written literally somewhere (dynamic prefixes are a known blind spot).
+      var FRESHNESS_KEY = {
+        now: "summary.updatedNow",
+        seconds: "summary.updatedSeconds",
+        minutes: "summary.updatedMinutes",
+        hours: "summary.updatedHours"
+      };
+      var label = t(FRESHNESS_KEY[info.unit] || FRESHNESS_KEY.now, { n: info.n });
+      return react.createElement("span", {
+        style: S.freshness,
+        "data-freshness": info.unit,
+        title: t("summary.generatedAt", { time: fmtTime(props.generatedAt) })
+      }, label);
+    }
+
+    /**
      * Rows are the bulk of the DOM (a wide "all sessions" view is ~900 of them), so they
      * are memoised: a row only re-renders when its own file object changes. The two
      * callbacks are stable wrappers (see useHandlers) so they never invalidate the memo.
@@ -226,17 +260,22 @@
         },
         title: file.path + (missing ? t("row.missingSuffix") : "")
       },
-        // The timeline gutter, painted in order: spine first (so it sits behind), then the dot,
-        // then the glyph. Other themes leave both styles null and pay one truthiness check.
-        S.rowSpine ? react.createElement("span", { key: "spine", style: S.rowSpine, "aria-hidden": "true" }) : null,
-        S.rowDot ? react.createElement("span", {
-          key: "dot",
-          style: Object.assign({}, S.rowDot, { background: categoryColor(file.category) }),
-          "aria-hidden": "true"
-        }) : null,
         react.createElement(FileGlyph, { ext: extOf(file.name || file.path), path: file.path, name: file.name, category: file.category, size: 16 }),
         react.createElement("span", { style: S.name }, highlight(file.name, props.query)),
-        missing ? react.createElement("span", { style: S.tagMissing }, t("row.missingTag")) : null,
+        // "created" has three states and the reader can only trust the list if the guessed ones
+        // say so. Confirmed = written in this session AND presented as a deliverable; inferred =
+        // first contact was a whole-file write with no prior read (see README's data model).
+        file.created === "confirmed" ? react.createElement("span", {
+          style: S.createdTag,
+          "data-created-badge": "confirmed",
+          title: t("row.createdConfirmedTitle")
+        }, t("row.createdConfirmed")) : null,
+        file.created === "inferred" ? react.createElement("span", {
+          style: S.inferredTag,
+          "data-created-badge": "inferred",
+          title: t("row.createdInferredTitle")
+        }, t("row.createdInferred")) : null,
+        missing ? react.createElement("span", { style: S.tagMissing, title: t("row.missingTitle"), "data-missing": "1" }, t("row.missingTag")) : null,
         file.sessionTitle ? react.createElement("span", { style: S.tag, title: file.sessionId }, file.sessionTitle) : null,
         react.createElement("span", { style: S.dir }, highlight(shortPath(file.rel, 34), props.query)),
         // Size rides in the same cell as the counters instead of taking a column of its own:

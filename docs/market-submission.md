@@ -16,30 +16,36 @@
 | 检查 | 本仓库状态 |
 |---|---|
 | `dsh.bundle` manifest（只声明 `dsh.client` 会被拒） | ✅ `dsh.bundle.patch: ./cordis.patch.yml` |
-| 仓库创建满 **1 天** | ⏳ 仓库创建于 2026-11-06 16:20（北京），**11-07 16:20 之后**才能提 |
+| 仓库创建满 **1 天** | ✅ 仓库创建于 2026-11-06，早已满足 |
 | `awesome-lint` + README 能重新生成 | ✅ 双语描述、分类合法 |
-| `icon` 必须是 **GitHub 托管的位图**（SVG 拒收） | ✅ `docs/icon-512.png` |
+| `icon` 必须是 **GitHub 托管的位图**（SVG 拒收） | ✅ 条目已改用 `docs/icon-512.png`（SVG 仍保留在仓库里做矢量源） |
 | 仓库有 `dsh-plugin` topic | ✅ 已有 |
-| 描述属实、不带营销词 | ✅ 只写了功能 |
+| 描述属实、不带营销词 | ✅ 只写了功能，并标注「实验性 / 仅 Windows」 |
 
 合并后网站自动重建，不用再动别的。想换截图不用来提 PR：本仓库根目录的
 `screenshots.json` 声明了展示用的 7 张图，市场下次构建自动读。
+
+## 当前版本与平台口径
+
+- 当前版本 **0.7.0**（`package.json` 为唯一真源；本文件与 README / registry 条目 / awesome 条目由
+  `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
+- **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间
+  `dsh: >=0.2.0-rc.1 <0.3.0-0`。市场描述保留这两个限定，不要写成跨平台/稳定版。
+- 静态报告（`node tools/report.mjs`）不需要安装插件，是离线归档兜底。
 
 ## 可选：发布到 npm
 
 列表收录**不依赖** npm；不发也能装（`github:` spec 已实测 4.3 s 装好）。发 npm 的收益：
 市场能显示下载量、安装跳过源码构建的授权步骤。
 
-一次性动作：
+一次性动作（仓库已完成，发布新版本时重复第 3–4 步）：
 
-1. `package.json`：删掉 `"private": true`（或改 `false`）；
-2. `"files"` 里**加 `"docs"`** —— 否则 npm 包里没有截图，README 七张图全裂
-   （现在 `npm pack --dry-run` 是 14 个文件，不含 `docs`）；
+1. `package.json` 没有 `"private": true` ✅；
+2. `"files"` 已包含 `"docs"` ✅，README 的 9 张截图会随包发布；
 3. `npm login`（账号需开 2FA）→ `npm publish --access public`；
-4. 校验：`npm view dsh-doc-ledger version` 应回 `0.3.0`。
+4. 校验：`npm view dsh-doc-ledger version` 应回 **0.7.0**（发布前是上一个已发布版本，历史已到 0.4.0+）。
 
-包名 `dsh-doc-ledger` 目前**未被占用**（2026-11-06 查 registry 返回 404）。
-`repository` 字段已经指向本仓库，发布后市场会自动把包和仓库关联。
+包名 `dsh-doc-ledger` 已占用（本仓库发布），`repository` 指向本仓库，市场会自动关联。
 
 ## 不是投稿入口的两个地方
 

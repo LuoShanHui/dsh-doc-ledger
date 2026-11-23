@@ -59,35 +59,41 @@ Windows only, UI in Chinese and English.
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.6.1"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.7.0"
 }
 ```
 
 1. Add the dependency line above (`#v0.6.1` pins the version; drop the tag to track the latest commit).
-   It is also published to npm, so `"dsh-doc-ledger": "0.6.1"` works too.
+   It is also published to npm, so `"dsh-doc-ledger": "0.7.0"` works too.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
    tab appears in the right sidebar.
 
-Requires DSH `>=0.2.0-rc.1 <0.3.0-0` and Windows. If the install fails, or you want to modify the code, see
-the local-directory option under [Installation](#installation-as-a-plugin); for behaviour boundaries see
+Requires DSH `>=0.2.0-rc.1 <0.3.0-0` and **Windows only** (`package.json` declares `"os": ["win32"]`, and the
+panel's toolbar says so). If the install fails, or you want to modify the code, see the local-directory option
+under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 [Known limitations](#known-limitations).
 
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
 > injection) and has only been verified on DSH `>=0.2.0-rc.1 <0.3.0-0`. When the host changes those
-> interfaces, this plugin has to follow.
+> interfaces, this plugin has to follow. The real-machine acceptance checklist —
+> [`docs/acceptance-0.7.0.md`](docs/acceptance-0.7.0.md) — is the 0.7.0 release gate.
 
 ## What it does
 
 | Shape | Entry point | Notes |
 |---|---|---|
 | Plugin (in-session tab) | A new **Doc ledger** tab in the right sidebar | The host half serves the page routes; the client half only mounts the tab. The current session refreshes **silently** every 8 seconds (no loading state, no list rebuild), and pauses while the quick-look dialog is open. |
-| Static report | `node tools/report.mjs --limit 40` | Emits `report.html`; double-click to read it, no plugin install needed. The output contains real paths and is gitignored. |
+| Static report (offline archive snapshot) | `node tools/report.mjs --limit 40 [--uses ops.json]` | Emits a self-contained `report.html`; double-click to read it, no plugin install needed. The header always states snapshot / session range / generation time / data source / coverage, carries no open-or-preview capability, and warns that it contains real absolute paths. `--uses` additionally exports the per-call operation timeline as JSON. |
 
 In short: open the tab and you get every document the session touched, split into **Used** and
 **Created / Modified**, filterable by type, searchable with multi-word AND, sortable per section, and
 previewable either through DSH's own document preview or through a built-in quick-look dialog.
+
+**Two shapes, two jobs**: the plugin panel is for daily reading and acting; the static report is an offline
+archive snapshot (export, handoff, showing someone without the plugin). Since 0.7.0 the report is deliberately
+frozen as "data + template" — the context menu, open-with, icons and split view are not ported into it.
 
 ## Screenshots
 
@@ -101,7 +107,7 @@ language differs.
 | `docs/en-current.png` | Current-session view (folds only this session, so opening the panel never waits for a full replay) |
 | `docs/en-preview.png` | Quick-look dialog: file facts row, truncation/decode notice, body, full path, Esc to close |
 | `docs/en-menu.png` | Context menu: "Preview in sidebar" / "Quick look" first, then "Open with" listing the programs registered for the extension (real icons) |
-| `docs/en-filter.png` | A type filter in effect: three flat rows (family / narrow / selected), the chosen chip turns blue, and `✕ Clear filters` sits at the end of the third row |
+| `docs/en-filter.png` | A type filter in effect (advanced mode): three flat rows (family / narrow / selected), the chosen chip turns blue; simple mode shows the family row plus the active-condition summary |
 | `docs/en-session.png` | Session-card context menu: copy session name / session ID, jump to this session |
 | `docs/en-sort.png` | Per-section sort menu: each section sorts independently, clicking again reverses direction |
 
@@ -120,7 +126,7 @@ start.
    `#v0.6.1` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.6.1"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.7.0"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -133,7 +139,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.6.1"
+   "dsh-doc-ledger": "0.7.0"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -191,8 +197,10 @@ exactly four rules, in this order:
    a program.
 
 The plugin's routes do **not** go through the GUI's login state (the host only protects `/`), so those four
-rules are its entire defence. All four are pinned by `tools/route-check.mjs` (23 assertions, including the
-rebinding matrix) in CI, so a refactor cannot silently drop one of them.
+rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**32 assertions**, including
+the rebinding matrix and a request-header missing/malformed matrix) in CI, so a refactor cannot silently drop
+one of them. That assertion count is derived from the script's real output by
+`tools/docs-consistency-check.mjs`, so the number cannot drift on its own.
 
 ## Known limitations
 
@@ -202,8 +210,13 @@ rebinding matrix) in CI, so a refactor cannot silently drop one of them.
 - **Lazy card mounting**: cards far from the viewport show only a title, and rows are built once you scroll or
   focus them. Dragging the scrollbar to the far end shows a few frames of titles before the rows fill in; that
   is the price of "build on demand" against a full first frame for 43 expanded cards.
+- **The ledger is inferred, not a complete record**: shell redirection (`git diff > x.diff`), archives and
+  writes without a path argument may be missing. A fixed coverage note sits under the summary line and in
+  every export header; the "Inferred only" filter shows the guessed rows on their own.
 - **`exists` is cached for 20 seconds**: a file deleted on disk shows as "Deleted" up to 20 seconds later.
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (201 keys) and
+  "Re-check existence" in the row menu sends `force=1`, which **also clears that stat cache** and re-checks
+  immediately (the inconsistency fixed in 0.7.0).
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (247 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -219,7 +232,9 @@ rebinding matrix) in CI, so a refactor cannot silently drop one of them.
   created time.
 - **Mixed encoding is heuristic**: if exactly one line of a UTF-8 file is left with a single bad byte, it may
   be read as "looks fine" GBK; bytes that truly cannot be decoded are reported as such.
-- **Quick look shows only the first 200 KB**: use "Sidebar" or "Open with" for the full content.
+- **Quick look shows only the first 200 KB**: use "Sidebar" or "Open with" for the full content. The dialog
+  header says "raw text view · not host-rendered · first 200 KB only" — the two preview entries are no longer
+  distinguishable only by guesswork.
 - **Windows only**: registry enumeration, `explorer.exe` and the PowerShell icon extraction are all Windows
   implementations.
 - **Two host capabilities are optional** and degrade silently when missing: `uiWorkspace.openSession` (no jump
@@ -265,8 +280,13 @@ The React panel is the **only maintained UI**; the static report just assembles 
 with `lib/ui.js` at export time. The old `/doc-ledger/ui` page was retired — that second UI had no
 open-with menu, no icons and no split view, so keeping it in sync bought nothing.
 
-`uses[]`, `ext`, `birthtime`, `mtime`, `exists` and `presented` stay in host memory only: HTTP responses are
-trimmed by `slimFile()`, because `uses` alone was 30% of the payload and the client never renders it.
+HTTP responses are trimmed by `slimFile()`: `uses[]` alone was 30% of the payload, so the panel cannot see the
+per-call timeline; the persisted ledger (`ledgerForDisk()`) drops `uses` too (a cold start has to replay to
+rebuild it). `via` (the data channel) lives inside the engine only — `finalize()` discards it, so neither
+`uses` nor `via` is exposed. A panel timeline / channel badge therefore needs an engine change plus both
+projections (0.8.0, and it invalidates every cached ledger). **The static report is exempt**: it folds the
+logs itself, so 0.7.0 already renders `uses[]` as a per-row operation list and exports it with `--uses`.
+`exists` / `bytes` are resolved per request instead of being baked into the cache.
 
 ### Interface
 
@@ -286,26 +306,27 @@ trimmed by `slimFile()`, because `uses` alone was 30% of the payload and the cli
   **C** is a drawn badge with the extension on a per-type tint — always available, and it sits
   under the tier-B image so it doubles as the loading placeholder and the 404 fallback. Icons are
   cached per extension in `~/.dsh/doc-ledger-fileicons/`, so one extraction covers every `.md`.
-- **Visual themes**: a "Theme" dropdown in the toolbar switches between three looks that differ in
-  *structure*, not tint — **Card** (the default: a tinted backdrop under white cards, each with a 3px
-  accent rail), **Compact** (VS Code density: 22px rows, hairline separators) and **Grid** (cards tiled into
-  as many columns as the panel can honour, with the session a row came from as a leading badge). Pick any
-  theme directly — the active one is ticked — and the choice is remembered across reloads. Light and dark
-  follow the host's own scheme marker rather than the OS, and every colour comes from the host's token
-  table, so a custom DSH theme carries over.
-- **Type filter, three rows**: row 1 lays out every family present in the data (docs, sheets, slides,
-  images, code, web, config, data, media, archives, binaries), wrapping and multi-select; row 2 lists the
-  extensions of the ticked families, also multi-select and **across families**; row 3 shows the ticks,
-  each with its own `×`. The rows are a two-column grid — the label owns one column and the chips wrap
-  inside the other — so every wrapped line keeps the same left edge.
+- **Two visual themes** (density is the only axis): a "Theme" dropdown in the toolbar switches between
+  **Card** (the default: a tinted backdrop under white cards, each with a 3px accent rail) and **Compact**
+  (VS Code density: 22px rows, hairline separators). They differ in *structure*, not tint. The active one is
+  ticked and the choice is remembered across reloads; a stale `grid` / `timeline` preference safely falls
+  back to Card. Light and dark follow the host's own scheme marker rather than the OS, and every colour comes
+  from the host's token table, so a custom DSH theme carries over. The grid preset was removed in 0.7.0: it
+  had the highest defect density (12+ fixes during 0.6, blank pages, focusable no-op controls) and density
+  does not need a third structural preset (review §7.2).
+- **Type filter (simple / advanced; simple by default)**: row 1 lays out every family present in the data
+  (docs, sheets, slides, images, code, web, config, data, media, archives, binaries), wrapping and
+  multi-select. The row ends with the "Deleted" and "Inferred only" view switches and the simple/advanced
+  toggle. **Simple mode (default)** shows only that row; ticking a family expands its extensions in row 2 in
+  place; the selected-items row collapses into the `✕ Clear filters` action at the end of row 1 — **an active
+  condition is never invisible** (the root cause of the 0.6.0 filter churn was exactly that). **Advanced
+  mode** shows all three rows: families / extensions of ticked families (multi-select, cross-family) / the
+  ticks, each with its own `×`.
   **A family and its own extensions are exclusive**: ticking "code" clears `code/*`, ticking `code/java`
-  un-ticks "code". "All of it" and "part of it" are different questions, and holding both would be a
-  filter that cannot be explained. Other families are unaffected. Multi-select is a **union**: two ticked
-  families list both kinds, never an empty intersection.
-  The census is derived, never declared: a ledger that is 47% `.java` and one that is 90% `.md` both get a
-  useful second level, and a new extension appears without a code change. Past 8 extensions the row folds
-  into `+N`, expands in place and collapses again; **a ticked extension is always promoted**, never hidden
-  (an inline row has no natural ceiling — 43 extensions at 325px wide wrapped into 13 rows, 44% of the panel).
+  un-ticks "code". Other families are unaffected. Multi-select is a **union**: two ticked families list both
+  kinds, never an empty intersection. The census is derived, never declared: a ledger that is 47% `.java`
+  and one that is 90% `.md` both get a useful second level. Past 8 extensions the row folds into `+N`,
+  expands in place and collapses again; **a ticked extension is always promoted**, never hidden.
 - **Deleted only**: the "Deleted N" chip at the **end of the family row** keeps only files that no longer
   exist on disk (123 rows across 23 sessions on this machine) and stacks with type and search. It is a
   temporary toggle and is not persisted.
@@ -314,19 +335,25 @@ trimmed by `slimFile()`, because `uses` alone was 30% of the payload and the cli
   tooltip, instead of looking as though it switched itself off.
   Its count and the list it opens share one condition set — checked across 20 filter combinations (18 of
   them disagreed before the fix).
-- **Clear filters**: whenever a type or "deleted" condition is active, `✕ Clear filters` appears at the
-  end of the third row. It appears with that row — including the case where only "deleted" is on and no
-  type is ticked, since that is the only way back out of that toggle.
-  It is a **text action, not a pill** — visibly a different kind of control from a filter chip, in neutral
-  grey (a faint background appears on hover), with feedback for both mouse and keyboard. It resets type
-  and "deleted" and keeps the search text (the tooltip says so).
+- **Inferred only**: the second view switch beside "Deleted" keeps only rows whose creation the engine
+  inferred (`created: inferred`). It reflects its own state, counts through the same condition set
+  (`countInferred` and `rowPasses` share one predicate), and shows an explanatory tooltip when armed but empty.
+- **Clear filters**: in advanced mode at the end of the third row, in simple mode at the end of the first
+  row; `✕ Clear filters` appears whenever type / deleted / inferred is active — including "deleted only, no
+  type ticked". It is a **text action, not a pill**, with feedback for both mouse and keyboard. It resets
+  type and both view switches, and keeps the search text (the tooltip says so).
   The "▾ Expand all / ▴ Collapse all" control on the right uses the same action style, right-aligned.
-- **Filter feedback**: once search, type or deleted is active, the summary line gains
+- **Filter feedback**: once search, type, deleted or inferred is active, the summary line gains
   "filtered X files / Y sessions", so the list and the summary no longer disagree.
+- **Coverage note**: a fixed line under the summary says the ledger is inferred from tool calls and that shell
+  redirection / archives / pathless writes may be missing — trust is the product's premise, so it does not
+  live only in this README (#1's P0 half).
 - **Clicking a row**: by default hands the file to DSH's own document preview in the right sidebar
   (Markdown rendering, images, PDF, Office, spreadsheets and syntax highlighting are all the host's job —
   see [Preview](#preview-handed-to-dshs-own-document-preview-by-default)); `Shift+Enter`, or "Quick look" in
-  the menu, opens this plugin's own dialog.
+  the menu, opens this plugin's own dialog. The two entries no longer differ only by guesswork: the row menu
+  carries sub-descriptions ("render in the host document preview" / "read raw text in the plugin dialog") and
+  the dialog header states "raw text view · not host-rendered · first 200 KB only".
 - **Session cards**: click a title to fold or unfold the whole card. "All sessions" starts collapsed,
   "Current session" starts expanded. The "Expand all / Collapse all" control at the bottom right of a card
   handles every card at once (43 cards go from 43 clicks to 1).
@@ -338,19 +365,31 @@ trimmed by `slimFile()`, because `uses` alone was 30% of the payload and the cli
   show its conversation" — so the conversation pane switches and the right sidebar stays put. That service is
   an **optional injection** (`ctx.inject(["uiWorkspace"], …)`); on older DSH builds the menu simply shows the
   two copy entries instead of failing.
+- **Created provenance is visible**: each row marks the engine's `created` state as "created·confirmed"
+  (written and presented as a deliverable) or "created·inferred" (first contact was a whole-file write with no
+  prior read), with the rule in the tooltip. The three states were already in `slimFile()`; 0.7.0 only renders
+  them. The `via` data channel is not in the response, so a per-row channel badge moves to 0.8.0.
+- **Capability degradation is visible**: `/api/config` reports the plugin version, platform, Node, capability
+  probes and `degraded[]`. On a non-Windows platform, or when `sessionQuery` / `openResource` / `uiWorkspace`
+  is missing, a clear notice appears above the summary instead of a silent "the menu is a bit shorter" or an
+  inexplicably empty list. The toolbar carries a permanent "experimental" tag whose tooltip shows the plugin
+  version, platform and compatibility range.
 - **Lazy mounting**: only cards near the viewport (or focused, or opened) actually build row nodes; the rest
   render just a title. "Collapse all" clears the mounted set — a collapsed card builds no rows anyway, so
   clearing is free, and the next expansion mounts only the cards near the viewport. Fully expanding 43 cards
   went from 204 ms / 8356 nodes to 79 ms / 4172 nodes, filling in as you scroll, with no collapse on scroll-back.
+  An unmounted card shows a skeleton placeholder with its row count ("… N rows (built when scrolled nearby)")
+  instead of a few blank frames.
 - **Two sections**: "Used" and "Created / Modified" each fold independently; the ▾ or ▸ in front of the
   title is the state.
 - **Per-row times**: `created 11-03 14:20 · updated 11-04 09:12` — created and modified times are shown
   together instead of being inferred from the sort; stamps from another year keep their year
   (`2025-11-04 10:33`).
 - **Deleted marker**: rows for files that no longer exist on disk are dimmed and tagged "Deleted", with a
-  "file no longer exists" tooltip; the preview can still read the historical content (and says why when it
-  cannot). The `rev` fingerprint includes the deleted count and the titles, so a file vanishing from disk
-  **shows up on a silent poll too** (the old `rev` looked at event counts only and never refreshed).
+  tooltip that says existence is cached for 20 s and points at "Re-check existence" in the row menu (which
+  sends `force=1` and clears the stat cache). The preview can still read the historical content (and says why
+  when it cannot). The `rev` fingerprint includes the deleted count and the titles, so a file vanishing from
+  disk **shows up on a silent poll too** (the old `rev` looked at event counts only and never refreshed).
 - **Sorting**: each section title has its own sort button that opens a menu; **clicking the same button again
   closes it**, and clicking the current item toggles ascending/descending (↑/↓).
   - Used: recently used / first used / read count / existence / type / path
@@ -375,7 +414,9 @@ trimmed by `slimFile()`, because `uses` alone was 30% of the payload and the cli
 - **Long sections**: past 100 rows a section shows 100 and offers "Show more (N left)", adding 100 per click —
   the old version truncated at 400 rows with no notice at all.
 - **Export**: "Export" in the toolbar copies a Markdown table / CSV / all paths / a summary, scoped to the
-  **currently filtered list**.
+  **currently filtered list**. Every format starts with three header lines: generation time + session scope,
+  a plain-language quote of the active filters, and the "inferred from tool calls" coverage note. CSV and the
+  paths format carry them as `#` comment lines (#12's zero-cost half).
 - **Keyboard**: each card has exactly **one Tab stop** (roving tabindex: only the active row has
   `tabIndex=0`, the rest -1), with ↑/↓ moving row by row and Home/End jumping to the ends — so 40 expanded
   cards cost 40 Tab presses rather than 400+. Enter opens in the host document preview, Shift+Enter opens
@@ -395,19 +436,25 @@ trimmed by `slimFile()`, because `uses` alone was 30% of the payload and the cli
   position are preserved and no "Loading…" appears; when the returned `rev` matches the current one the panel
   **does not re-render at all** (0 DOM mutations measured while polling). It pauses while the quick-look
   dialog is open, while the panel is hidden (`document.hidden`), when switched to "All sessions", or when the
-  toggle is turned off (`Auto` ⇄ `Paused`, persisted). Closing the dialog triggers one silent refresh.
+  toggle is turned off (`Auto` ⇄ `Paused`, persisted); the button's tooltip now names the exact pause reason
+  (manual / all sessions / dialog open / panel hidden). The summary also shows a self-ticking "updated Xs ago"
+  span derived from the response's `generatedAt` — only that span re-renders, so an unchanged poll still
+  causes 0 list DOM mutations while "how fresh is this" becomes visible for the first time. Closing the dialog
+  triggers one silent refresh.
 - **Offline notice**: a failed background refresh adds "Refresh failed: <reason> — click to retry" below the
   summary and keeps the last good data instead of blanking the list.
 - **File-row context menu**: Preview in sidebar (the host document preview) / Quick look (this plugin's
   dialog) / Open with (programs registered on this machine, real icons and a default marker) / Choose another
-  program… / Reveal in Explorer / Copy full path. Deleted rows only offer a preview.
+  program… / Reveal in Explorer / Copy full path. Deleted rows add "Re-check existence" and drop the dead
+  preview entries.
 - **Quick-look dialog**: the top right is a "default program + ▾" split button; the `▾` switches programs,
   opens the system "Open with" dialog, or reveals the file. Next to it, "Sidebar" hands the current file to
   the host's document preview (see [Preview](#preview-handed-to-dshs-own-document-preview-by-default)); the
-  full path at the bottom copies on click. A facts row under the title shows size · lines · decoding ·
-  created/updated · read/write counts; past 200 KB, or when some bytes cannot be decoded, a yellow notice row
-  appears above the body (the old version appended `… truncated` straight into the body, where it got copied
-  along with the content). "Refresh" re-reads the current file and keeps the scroll position.
+  full path at the bottom copies on click. The header states "raw text view · not host-rendered · first 200 KB
+  only". A facts row under the title shows size · lines · decoding · created/updated · read/write counts; past
+  200 KB, or when some bytes cannot be decoded, a yellow notice row appears above the body (the old version
+  appended `… truncated` straight into the body, where it got copied along with the content). "Refresh"
+  re-reads the current file and keeps the scroll position.
 
 ### Preview: handed to DSH's own document preview by default
 
@@ -557,7 +604,8 @@ list's scroll position is likewise preserved across polls.
 | `/api/file?path=<absolute>` | GET | Quick-look bytes (≤200 KB), with `ETag` / `If-None-Match` → 304 |
 | `/api/openwith?path=<absolute>` | GET | Programs registered for the extension, with icons and the default marker |
 | `/api/open?mode=open\|reveal&path=<absolute>[&app=<id>]` | **POST** | Launch or reveal; GET returns 405 |
-| `/icon?path=<exe>` | GET | Real 32×32 PNG icon extracted from the executable |
+| `/icon?path=<exe>` | GET | Real 32×32 PNG icon, only for executables the "open with" enumeration listed |
+| `/api/config` | GET | `{ debug, maxSessions, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, capabilities:{sessionQuery}, degraded[] }`; drives the experimental / platform / missing-capability notice. The host DSH version is not available (no API), so the panel never promises a version check |
 | `/api/_clienterror` | POST | Opt-in client diagnostics, ignored unless `debug: true` |
 
 ### Requests and caching (performance)
@@ -567,6 +615,7 @@ list's scroll position is likewise preserved across polls.
 | `?scope=current&session=` folds one session | 613 KB → 19 KB, 1.7 s → 15 ms |
 | gzip + `slimFile()` | 613 KB → 31 KB full payload |
 | 3-second snapshot cache + `rev` fingerprint | repeat requests and polling cost ≈ 0; 0 DOM changes while `rev` is unchanged |
+| `force=1` also clears the 20 s `exists`/size stat cache | "Re-check existence" in the row menu reflects the disk immediately instead of the same stale stat |
 | Log `size+mtime` fingerprint + per-session ledger on disk | cold full build 8.3 s → **0.9 s**; closed sessions never replay again |
 | "Expand all" in batches of 8 cards | 170 ms of blocking → **78 ms**, no task over 50 ms |
 | Batched icon extraction (one PowerShell call for N) | 6 icons 1288 ms → 255 ms |
@@ -675,6 +724,11 @@ rather than being scattered through the reference above.
 - **A roving index must count only rows that actually render.** Symptom: collapsing the first section
   leaves the card with no Tab-reachable row, and arrow keys land on the wrong row. Cause: indices were
   assigned over all sections while collapsed ones build no DOM. Fix: number only rendered, expanded rows.
+- **The sort menu rendered raw i18n keys (found in 0.7.0 by the headless regression).** Symptom: menu items
+  read `sort.lastUsed` / `sort.path`. Cause: `USED_KEYS` stores i18n keys; section titles resolved them with
+  `labelOf()`, but the menu passed `key.label` through untranslated. Pure-function tests proved the table was
+  right and could not see the missing `t()` at the render site. Fix: translate at the menu too, and pin "no
+  bare keys" in `npm run check:ui`'s bilingual assertion.
 
 ### Caching, tests and other
 
@@ -691,28 +745,41 @@ rather than being scattered through the reference above.
   and sort labels in Chinese. Cause: `CATEGORY_LABEL` and the sort-key tables are built when the factory
   is evaluated, before `apply()` installs the translator. Fix: store keys in those tables and resolve
   them through `t()` at render time.
+- **Documentation was checked for parity, never against the code (fixed in 0.7.0).** Symptom: the
+  "documentation-only" 0.6.1 still shipped a `SECURITY.md` describing the pre-DNS-rebinding "three lines /
+  14 assertions" and a README claiming three CI Node legs. Cause: `readme-check` only compared the English and
+  Chinese editions with each other; no assertion read the code or config. Fix: `tools/docs-consistency-check.mjs`
+  derives assertion totals, i18n key count, CI matrix, defence count, version / os / theme count from single
+  sources and compares them with the docs; edit a number in one place and `npm test` fails.
 
 ## Verified / not verified
 
 Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on disk, 1 953 ledger rows):
 
-- the ledger engine: 14 PTC scenarios (`write`/`edit` tools, in-program `fs.writeFileSync`, absolute-path
+- the ledger engine: 16 PTC scenarios (`write`/`edit` tools, in-program `fs.writeFileSync`, absolute-path
   literals, one-use-per-fs-call, concatenated directory prefixes, stat/readdir containers, failed-program
   rollback, `read_image` and IDE writers, confirmed-vs-presented, `working_directory` switching);
 - the decoder: 10 encoding scenarios (BOM, UTF-8, per-line GB18030, truncated tail);
-- host routes and the security matrix: 23 assertions (loopback `Host`, the rebinding matrix, same-origin 403,
-  ledger allowlist checked before any `stat`, POST-only, 400/404/405, unknown route 404);
+- host routes and the security matrix: 32 assertions (loopback `Host`, the rebinding matrix, the
+  request-header missing/malformed matrix, same-origin 403, ledger allowlist checked before any `stat`,
+  POST-only, 400/404/405, unknown route 404, and the facts `/api/config` is allowed to report);
 - cache decisions: 13 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
-- client pure functions: 75 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
-  formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses);
-- i18n: 201 keys with matching zh/en sets, references and placeholders;
+- client pure functions: 79 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+  formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
+  inferred-only counting, freshness thresholds);
+- i18n: 247 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified:
+Not verified (the 0.7.0 release gate; see the itemised checklist in
+[`docs/acceptance-0.7.0.md`](docs/acceptance-0.7.0.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
+- a real Cordis installation (pnpm install + `cordis.patch.yml` insert) and the desktop `file://` origin
+  parsing, including **sampling the actual request headers** (today's rule rejects `Origin: null`, so the
+  desktop panel is either wrongly blocked or — if it omits the header — on a weaker path; no rule changes
+  before that sample);
 - Linux and macOS (the launch and icon code is Windows-only by construction);
 - very large ledgers (thousands of files in one session).
 - **Replay cost, measured and accepted**: a 16.7 MB session costs 446–1 800 ms per replay, of which the
@@ -759,22 +826,23 @@ tools/build-client.mjs      deterministic concatenation of src/client/*.js into 
 tools/i18n-check.mjs        i18n integrity: key sets, references, placeholders, plural coverage
 tools/i18n-extract.mjs      extracts remaining hard-coded Chinese strings into docs/i18n-strings.md
 tools/report.mjs     static report generator (reuses the same engine)
-tools/ledger-scan-check.mjs    engine regression: 14 PTC scenarios
+tools/ledger-scan-check.mjs    engine regression: 16 PTC scenarios
 tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
-tools/route-check.mjs          host route and security regression: 23 assertions (incl. DNS rebinding)
+tools/route-check.mjs          host route and security regression: 32 assertions (incl. DNS rebinding + header matrix)
 tools/cache-check.mjs          cache decisions + engine fingerprint + page-slice guard: 13 assertions
-tools/client-core-check.mjs    client pure functions: 75 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, dead-code guard)
-tools/theme-check.mjs          theme factory: 9 assertions (three themes, key parity, pairwise distinct)
+tools/client-core-check.mjs    client pure functions: 79 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
+tools/theme-check.mjs          theme factory: 10 assertions (two themes, dead-preset removal, key parity, pairwise distinct)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
 tools/release-notes-check.mjs  release-note parity: English twin, structure, tag-pinned images
 tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon for awesome-lint
-tools/report-check.mjs         static report generation + the zstd/engines contract
+tools/report-check.mjs         static report generation, operation-detail export + the zstd/engines contract
+tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
+tools/harness/headless-check.mjs headless UI regression: 7 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
-`npm test` runs twelve check scripts in order (engine 16 + decoder 10 + routes/security 23 + cache 13 + client 75 + theme 9 + row time 6 + i18n 1 + README parity 11 + release notes 17 + registry 3 + report 3 = **187 checks**, no external dependencies), and CI runs them on three Node versions. The i18n suite is one case covering 201 keys. CI also runs `npm run check:client` to
-prove that the committed `client.js` matches `src/client/*.js` byte for byte.
+`npm test` runs thirteen check scripts in order (engine 16 + decoder 10 + routes/security 32 + cache 13 + client 79 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 25 + registry 4 + report 4 + docs consistency 10 = **221 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 247 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

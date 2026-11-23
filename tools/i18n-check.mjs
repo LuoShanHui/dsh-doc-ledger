@@ -70,7 +70,16 @@ const DYNAMIC = new Set([
   "category.other",
   "theme.card",
   "theme.compact",
-  "theme.grid"
+  // reached through the Freshness component's key table (literal keys, selected by unit)
+  "summary.updatedNow",
+  "summary.updatedSeconds",
+  "summary.updatedMinutes",
+  "summary.updatedHours",
+  // reached through the pause-reason key table
+  "toolbar.pausedManual",
+  "toolbar.pausedPreview",
+  "toolbar.pausedAll",
+  "toolbar.pausedHidden"
 ]);
 
 const referenced = new Set();

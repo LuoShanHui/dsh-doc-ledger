@@ -135,7 +135,10 @@ const SESSIONS = [
   // bucket whose key is the empty string, which used to collide with "no extension chosen".
   file("NOTES", "config", { reads: 2, writes: 0 }),
   file("TODO", "config", { reads: 1, writes: 0 }),
-      file("docs\\archive\\旧版设计稿.md", "doc", { exists: false, reads: 1, writes: 0, bytes: null })
+      file("docs\\archive\\旧版设计稿.md", "doc", { exists: false, reads: 1, writes: 0, bytes: null }),
+  // `created: null` + writes > 0 is the engine's "modified, not created" case; without one of
+  // these the split view's "Modified (only)" section is never exercised.
+  file("docs\\legacy.config", "config", { created: null, writes: 2, reads: 0 })
     ]
   },
   {
@@ -208,6 +211,28 @@ const server = createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
     res.end(readFileSync(join(dir, packageName, "umd", packageName + ".development.js")));
     return;
+  }
+  // The panel fetches /api/config with no query of its own; the capability scenario is chosen by
+  // the page URL, which the browser sends as Referer. That keeps the server stateless while still
+  // letting a headless check drive the "capabilities are missing" branch.
+  if (path === "/doc-ledger/api/config") {
+    let capability = "";
+    try {
+      capability = new URL(String(req.headers.referer || "/"), "http://127.0.0.1").searchParams.get("capability") || "";
+    } catch { capability = ""; }
+    const none = capability === "none";
+    return json(res, 200, {
+      ok: true,
+      data: {
+        debug: false,
+        maxSessions: 40,
+        plugin: { version: "0.7.0-harness" },
+        runtime: { platform: "win32", node: process.versions.node, electron: false },
+        compatibility: { dsh: ">=0.2.0-rc.1 <0.3.0-0", os: ["win32"] },
+        capabilities: { sessionQuery: !none },
+        degraded: none ? [{ code: "sessionQuery", detail: "harness: sessionQuery capability disabled" }] : []
+      }
+    });
   }
   if (path === "/doc-ledger/api/all") {
     const scope = url.searchParams.get("scope") === "current" ? "current" : "all";

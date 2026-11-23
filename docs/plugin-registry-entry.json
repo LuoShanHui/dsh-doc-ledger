@@ -5,10 +5,10 @@
     "zh": "文档台账"
   },
   "description": {
-    "en": "Per-session document ledger in the DSH sidebar: which documents a session read, created or modified, with time ordering, type grouping, search, two preview modes and a cross-session view.",
-    "zh": "在 DSH 右侧栏按会话查看文档台账：用过哪些文档、创建/修改了哪些，带时间排序、类型分组、搜索、两种预览与跨会话汇总。"
+    "en": "Doc ledger sidebar tab for DSH (experimental, Windows only): which documents a session read, created or modified, with simple/advanced type filtering, search, two preview modes and a cross-session view.",
+    "zh": "DSH 右侧栏的文档台账（实验性 · 仅 Windows）：按会话查看用过 / 创建 / 修改过的文档，带简单/高级类型筛选、搜索、两种预览与跨会话汇总。"
   },
-  "icon": "docs/icon.svg",
+  "icon": "docs/icon-512.png",
   "author": "LuoShanHui",
   "homepage": "https://github.com/LuoShanHui/dsh-doc-ledger#readme",
   "repository": {
@@ -22,7 +22,8 @@
       "session",
       "sidebar",
       "preview",
-      "windows"
+      "windows",
+      "experimental"
     ],
     "labels": [],
     "sortKeys": {}

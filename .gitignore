@@ -11,3 +11,6 @@ node_modules/
 
 # npm pack output
 *.tgz
+
+# Internal working notes / review deliverables (not part of the plugin)
+.workbuddy/

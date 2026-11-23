@@ -37,6 +37,9 @@
 <script>
 (function () {
   var activeLocale = new URLSearchParams(location.search).get("locale") || "zh";
+  // ?capability=none models an older / restricted DSH build: the optional services are absent,
+  // which the panel must turn into a visible degraded notice instead of a silent menu change.
+  var capabilityNone = new URLSearchParams(location.search).get("capability") === "none";
   var dictionaries = null;
   var ctx = {
     locale: {
@@ -64,8 +67,7 @@
     sidebarRightTabs: { register: function () { return function () {}; }, get: function () { return undefined; } },
     sidebarRight: {
       mounted: {},
-      openTab: function () {},
-      openResource: function (address) { window.__calls.push({ kind: "openResource", address: address }); }
+      openTab: function () {}
     },
     uiWorkspace: {
       openSession: function (sessionId) { window.__calls.push({ kind: "openSession", sessionId: sessionId }); }
@@ -73,6 +75,11 @@
     shortcuts: { register: function () { return function () {}; } },
     inject: function (deps, callback) { callback(ctx); }
   };
+  if (!capabilityNone) {
+    ctx.sidebarRight.openResource = function (address) { window.__calls.push({ kind: "openResource", address: address }); };
+  } else {
+    ctx.uiWorkspace = null;
+  }
   try { window.localStorage.clear(); } catch (error) { /* private mode */ }
   window.__bundle.apply(ctx);
   var Frame = window.__slots.Frame;

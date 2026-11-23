@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -198,6 +198,86 @@ check("缺少 Host 头（HTTP/1.0）被 403", async () => {
   });
   assert.equal(r.status, 403);
   assert.match(r.body, /Host/);
+});
+
+// --- Fetch Metadata / Origin header matrix (O08 P0-3) ----------------------
+// The four guards are supposed to be layered: the Host allowlist is the DNS-rebinding defence,
+// and Fetch Metadata / Origin are depth. These cases pin what each layer does when the browser
+// metadata is absent or malformed, including the shape a desktop `file://` page may send.
+check("只带 Host（无 Fetch Metadata / Origin）的请求放行——非浏览器客户端形状", async () => {
+  // This is the documented behaviour: the headers are only checked when present. It is also the
+  // reason `file://` needs a real-machine sample: a desktop page can look exactly like this.
+  const r = await callRaw("127.0.0.1:" + server.address().port, "/api/config", {});
+  assert.equal(r.status, 200, "缺少浏览器元数据时当前实现放行，必须被显式记录而不是随手改");
+  assert.equal(r.json.ok, true);
+});
+
+check("Sec-Fetch-Site: same-site 被 403 拒绝", async () => {
+  const r = await call("/api/config", { headers: { "sec-fetch-site": "same-site" } });
+  assert.equal(r.status, 403);
+  assert.match(r.json.error, /same-site/);
+});
+
+check("Sec-Fetch-Site: none（地址栏直达）放行", async () => {
+  const r = await call("/api/config", { headers: { "sec-fetch-site": "none" } });
+  assert.equal(r.status, 200);
+});
+
+check("Origin 与 Host 同为回环且端口一致时放行", async () => {
+  const port = server.address().port;
+  const r = await callRaw("127.0.0.1:" + port, "/api/config", {
+    origin: "http://127.0.0.1:" + port,
+    "sec-fetch-site": "same-origin"
+  });
+  assert.equal(r.status, 200);
+});
+
+check("Origin 端口与 Host 不一致被 403 拒绝", async () => {
+  const port = server.address().port;
+  const r = await callRaw("127.0.0.1:" + port, "/api/config", { origin: "http://127.0.0.1:1" });
+  assert.equal(r.status, 403);
+  assert.match(r.json.error, /Origin/);
+});
+
+check("外部 Referer（无 Origin）被 403 拒绝", async () => {
+  const r = await call("/api/config", { headers: { referer: "https://evil.example/page" } });
+  assert.equal(r.status, 403);
+  assert.match(r.json.error, /Referer/);
+});
+
+check("畸形 Origin 被 403 拒绝", async () => {
+  const r = await call("/api/config", { headers: { origin: "not a url" } });
+  assert.equal(r.status, 403);
+  assert.match(r.json.error, /Origin/);
+});
+
+check("file:// 形状（Origin: null）仍被 403——桌面版请求头形态待真机采样", async () => {
+  // `Origin: null` is what a sandboxed/file:// page sends. The current rule rejects it, which
+  // either blocks the whole desktop panel or (if the real desktop shell omits the header) is
+  // bypassed; that ambiguity is exactly why README lists it as unverified and why O08 asks for a
+  // real-machine sample before any rule change. The check pins today's decision.
+  const r = await call("/api/config", { headers: { origin: "null" } });
+  assert.equal(r.status, 403);
+});
+
+// --- /api/config: what the panel is allowed to promise -----------------------
+check("/api/config 报告版本 / 平台 / 能力 / 降级原因", async () => {
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const r = await call("/api/config");
+  assert.equal(r.status, 200);
+  const data = r.json.data;
+  assert.equal(data.plugin.version, pkg.version, "插件版本必须来自 package.json");
+  assert.equal(typeof data.runtime.platform, "string");
+  assert.equal(typeof data.runtime.node, "string");
+  assert.equal(typeof data.runtime.electron, "boolean");
+  assert.equal(typeof data.capabilities.sessionQuery, "boolean");
+  assert.equal(data.compatibility.dsh, pkg.dsh.compatibility.dsh, "兼容区间必须来自 package.json");
+  assert.deepEqual(Array.from(data.compatibility.os), ["win32"]);
+  assert.ok(Array.isArray(data.degraded), "degraded 必须始终是数组");
+  // The fake ctx has no sessionQuery, so the capability must be reported absent and named as a
+  // degraded reason — that is what the panel turns into a visible banner instead of empty data.
+  assert.equal(data.capabilities.sessionQuery, false);
+  assert.ok(data.degraded.some((entry) => entry.code === "sessionQuery"), "缺 sessionQuery 必须显式降级");
 });
 
 check("/api/file 缺 path 回 400", async () => {

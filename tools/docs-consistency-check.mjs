@@ -1,0 +1,216 @@
+/**
+ * Documentation ↔ code consistency check (O10).
+ *
+ * `readme-check` only proves the two README editions agree with EACH OTHER; it never reads the
+ * code or the config. That is why a "documentation-only" release (0.6.1) could ship a SECURITY.md
+ * that still described the pre-rebinding defence model, and a README claiming three CI Node legs
+ * while ci.yml had two. This script derives every fact from a SINGLE SOURCE and asserts that the
+ * documents, the marketplace material and the source comments agree with it:
+ *
+ *   - assertion totals: by actually running each tool and reading its `ok - N` line;
+ *   - i18n key count: from the real zh dictionary;
+ *   - CI matrix: from .github/workflows/ci.yml;
+ *   - defence list: from SECURITY.md's own numbered claims + route-check's real output;
+ *   - version / os / engines / files: from package.json;
+ *   - theme count / ids: from src/client/70-styles.js.
+ *
+ * If a number is edited in only one place, `npm test` fails here. No dependencies.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const read = (rel) => readFileSync(join(root, rel), "utf8");
+const pkg = JSON.parse(read("package.json"));
+const zhReadme = read("README.zh.md");
+const enReadme = read("README.md");
+const security = read("SECURITY.md");
+const i18nDoc = read("docs/i18n.md");
+const market = read("docs/market-submission.md");
+const registry = JSON.parse(read("docs/plugin-registry-entry.json"));
+
+const cases = [];
+function check(name, body) { cases.push([name, body]); }
+
+const VERSION = pkg.version;
+
+// --- suite totals, derived by running every check script ---------------------
+const TEST_SCRIPT = pkg.scripts.test;
+const toolPaths = [...TEST_SCRIPT.matchAll(/node (tools\/[\w.-]+\.mjs)/g)].map((m) => m[1]);
+assert.ok(toolPaths.length >= 12, "npm test should name every check script");
+
+/** Run one check script and return the number of assertions it reports (i18n counts as 1 suite). */
+function suiteCount(rel) {
+  if (rel === "tools/i18n-check.mjs") {
+    const run = spawnSync(process.execPath, [join(root, rel)], { cwd: root, encoding: "utf8" });
+    assert.equal(run.status, 0, rel + " failed while deriving the suite total: " + (run.stderr || "").slice(0, 400));
+    assert.match(run.stdout, /^ok - \d+ i18n keys/m, rel + " must print its key count");
+    return 1;
+  }
+  const run = spawnSync(process.execPath, [join(root, rel)], { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  assert.equal(run.status, 0, rel + " failed while deriving the suite total: " + (run.stderr || "").slice(0, 400));
+  const match = String(run.stdout).match(/^ok - (\d+) /m);
+  assert.ok(match !== null, rel + " must end with an 'ok - N ...' summary line");
+  return Number(match[1]);
+}
+
+const counts = toolPaths.filter((rel) => !rel.endsWith("docs-consistency-check.mjs")).map(suiteCount);
+const routeCount = counts[toolPaths.indexOf("tools/route-check.mjs")];
+
+check("npm test 的总数与两版 README 的逐支拆分数一致（数字由实际运行派生）", () => {
+  // This suite is the last entry in `npm test` and by now every case is declared, so its own reported
+  // count is `cases.length` — using it keeps the README total honest instead of hard-coding one.
+  const breakdown = counts.concat([cases.length]);
+  const suiteN = breakdown.reduce((a, b) => a + b, 0);
+  const enTotal = (enReadme.match(/\*\*(\d+) checks\*\*/) || [])[1];
+  const zhTotal = (zhReadme.match(/\*\*(\d+) 项\*\*/) || [])[1];
+  assert.equal(enTotal, String(suiteN), "README.md 的总数应为 " + suiteN);
+  assert.equal(zhTotal, String(suiteN), "README.zh.md 的总数应为 " + suiteN);
+  for (const [name, text, intro] of [
+    ["README.md", enReadme, /(\d+) \+[^\n]*?= \*\*\d+ checks\*\*/],
+    ["README.zh.md", zhReadme, /(\d+) \+[^\n]*?= \*\*\d+ 项\*\*/]
+  ]) {
+    const line = text.match(intro);
+    assert.ok(line !== null, name + " must quote the per-suite breakdown before the total");
+    const numbers = (line[0].match(/(\d+)(?= \+| =)/g) || []).map(Number);
+    assert.deepEqual(numbers, breakdown, name + " 的逐支数字必须与各脚本实际断言数一致：" + JSON.stringify(numbers) + " vs " + JSON.stringify(breakdown));
+  }
+});
+
+// --- i18n key count ---------------------------------------------------------
+check("文档里的 i18n key 数来自真实字典", () => {
+  const locale = read("src/client/10-locale.js");
+  const zhBlock = locale.slice(locale.indexOf("var zh = {"), locale.indexOf("var en = {"));
+  const keyCount = [...zhBlock.matchAll(/^\s+"[^"]+":/gm)].length;
+  assert.ok(keyCount > 200, "zh dictionary should have every key, got " + keyCount);
+  assert.ok(zhReadme.includes(keyCount + " 个 key"), "README.zh.md must state " + keyCount + " 个 key");
+  assert.ok(enReadme.includes(keyCount + " keys"), "README.md must state " + keyCount + " keys");
+  assert.ok(i18nDoc.includes(keyCount + " 个 key"), "docs/i18n.md must state " + keyCount + " 个 key");
+  assert.ok(!i18nDoc.includes("159 个 key"), "docs/i18n.md still quotes the pre-0.6 key count");
+  assert.match(i18nDoc, /Intl\.PluralRules/, "docs/i18n.md must document the plural rules");
+  assert.match(i18nDoc, /setFallback/, "docs/i18n.md must document the zh/en fallback");
+});
+
+// --- version, os, compatibility, packaging ----------------------------------
+check("版本号只在 package.json 定义，文档同步", () => {
+  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
+    assert.ok(text.includes("#v" + VERSION), name + " must reference #v" + VERSION);
+  }
+  assert.ok(existsSync(join(root, "docs/release-v" + VERSION + ".md")), "docs/release-v" + VERSION + ".md must exist");
+  assert.ok(existsSync(join(root, "docs/release-v" + VERSION + ".en.md")), "docs/release-v" + VERSION + ".en.md must exist");
+  assert.ok(read("CHANGELOG.md").includes("## [" + VERSION + "]"), "CHANGELOG.md must have a section for " + VERSION);
+  assert.ok(market.includes(VERSION), "docs/market-submission.md must mention the current version");
+  assert.ok(!market.includes("应回 `0.3.0`"), "docs/market-submission.md still quotes the old npm version 0.3.0");
+  assert.ok(!market.includes("14 个文件"), "docs/market-submission.md still quotes the old pack file count");
+  assert.ok(!market.includes("11-07"), "docs/market-submission.md still says the repo is too new to submit");
+});
+
+check("Windows-only / 实验性 在配置、README 与市场材料里一致", () => {
+  assert.deepEqual(Array.from(pkg.os || []), ["win32"], "package.json must declare os win32");
+  assert.match(pkg.dsh.compatibility.dsh, /^>=0\.2\.0-rc\.1 <0\.3\.0-0$/, "compatibility range must be the reviewed one");
+  assert.match(read("index.js"), /PLUGIN_DSH_RANGE/, "the host must read the range from package.json, not a copy");
+  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
+    assert.ok(/experimental|实验性/i.test(text), name + " must say the plugin is experimental");
+    assert.ok(/Windows/.test(text), name + " must say Windows-only");
+  }
+  assert.ok(/only Windows|仅 Windows|Windows-only/i.test(market), "market material must repeat the platform limit");
+  assert.ok(registry.icon.includes("icon-512.png"), "registry icon must be the bitmap copy");
+});
+
+check("package.json 的 files 覆盖 README 引用的资源且不含 private", () => {
+  assert.equal(pkg.private, undefined, "package.json must not be private");
+  assert.ok(Array.isArray(pkg.files) && pkg.files.includes("docs"), "files must include docs/ (README screenshots)");
+  for (const entry of pkg.files) {
+    if (entry.includes("*")) continue;
+    assert.ok(existsSync(join(root, entry)), "files entry does not exist on disk: " + entry);
+  }
+});
+
+// --- CI matrix / ghost script ----------------------------------------------
+check("CI Node 套数与 README 一致，且不再引用不存在的脚本", () => {
+  const ci = read(".github/workflows/ci.yml");
+  const matrix = ci.match(/node:\s*\[([^\]]+)\]/);
+  assert.ok(matrix !== null, "ci.yml must declare the node matrix");
+  const versions = matrix[1].split(",").map((value) => value.replace(/["'\s]/g, ""));
+  assert.equal(ci.includes("tools/engines-check.mjs"), false, "ci.yml still references a deleted script");
+  assert.ok(versions.includes("22"), "CI must test the engines floor (22)");
+  assert.match(zhReadme, /两套 Node/, "README.zh.md must state the two-leg matrix");
+  assert.match(enReadme, /two Node versions/i, "README.md must state the two-leg matrix");
+  for (const version of versions) {
+    assert.ok(zhReadme.includes(version) && enReadme.includes(version), "READMEs must name CI Node " + version);
+  }
+  assert.ok(ci.includes("windows-latest"), "O02: a Windows CI leg must exist");
+  assert.ok(ci.includes("check:ui"), "O07: the headless UI regression must run in CI");
+});
+
+// --- security documents -----------------------------------------------------
+check("SECURITY.md 的防线清单与断言数来自 route-check", () => {
+  assert.match(security, /四道防线|四条/, "SECURITY.md must describe the four-tier model");
+  assert.ok(!security.includes("三条防线"), "SECURITY.md still describes the pre-rebinding three-line model");
+  assert.ok(!security.includes("14 项断言"), "SECURITY.md still quotes the pre-rebinding 14 assertions");
+  assert.ok(security.includes(routeCount + " 项断言"), "SECURITY.md must quote the real route-check count (" + routeCount + ")");
+  assert.ok(zhReadme.includes(routeCount + " 项断言"), "README.zh.md must quote the real route-check count (" + routeCount + ")");
+  assert.ok(enReadme.includes(routeCount + " assertions"), "README.md must quote the real route-check count (" + routeCount + ")");
+  assert.match(security, /route-check/, "SECURITY.md must name the script that guards the defences");
+  assert.match(security, /枚举/, "SECURITY.md must say /icon only accepts enumerated executables");
+});
+
+// --- theme / dead code ------------------------------------------------------
+check("主题数量与已下线主题在样式、字典、README 中一致", () => {
+  const styles = read("src/client/70-styles.js");
+  const order = styles.match(/var THEME_ORDER = \[([^\]]+)\]/);
+  assert.ok(order !== null, "THEME_ORDER must exist");
+  const ids = order[1].split(",").map((value) => value.replace(/["'\s]/g, "")).filter(Boolean);
+  assert.deepEqual(ids, ["card", "compact"], "only two density themes should remain");
+  assert.equal(styles.includes("gridStyles"), false, "the grid theme implementation must be deleted");
+  assert.equal(read("src/client/90-widgets.js").includes("rowSpine"), false, "timeline row decoration must be deleted");
+  assert.match(zhReadme, /两套视觉主题/, "README.zh.md must describe two themes");
+  assert.match(enReadme, /two visual themes/i, "README.md must describe two themes");
+  assert.equal(read("src/client/10-locale.js").includes("theme.grid"), false, "dead theme keys must be deleted from the dictionary");
+});
+
+// --- README hygiene + file map + acceptance gate ----------------------------
+check("README 无重复段落 / 无旧界面残留，且文件表覆盖每支工具脚本", () => {
+  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
+    const seen = new Map();
+    let inFence = false;
+    for (const line of text.split(/\r?\n/)) {
+      if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
+      if (inFence) continue;
+      const trimmed = line.trim();
+      if (trimmed.length < 40) continue;
+      if (trimmed.startsWith("|")) continue;
+      if (seen.has(trimmed)) {
+        throw new Error(name + " repeats a line verbatim: " + trimmed.slice(0, 70));
+      }
+      seen.set(trimmed, true);
+    }
+  }
+  const tools = readdirSync(join(root, "tools")).filter((name) => name.endsWith(".mjs"));
+  for (const tool of tools) {
+    assert.ok(zhReadme.includes(tool) || enReadme.includes(tool), "README file map is missing tools/" + tool);
+  }
+  assert.ok(zhReadme.includes("acceptance-" + VERSION), "README.zh.md must link the real-machine acceptance checklist");
+  assert.ok(existsSync(join(root, "docs/acceptance-" + VERSION + ".md")), "docs/acceptance-" + VERSION + ".md must exist");
+  const gate = read("docs/acceptance-" + VERSION + ".md");
+  assert.match(gate, /Cordis|真实安装/, "acceptance checklist must gate a real Cordis install");
+  assert.match(gate, /file:/, "acceptance checklist must gate the desktop file:// origin sample");
+});
+
+// --- source comments and stale claims --------------------------------------
+check("源码注释不再宣称旧行为", () => {
+  assert.equal(read("index.js").includes("ledger stays empty"), false, "index.js header still claims PTC ledgers are empty");
+  assert.match(read("index.js"), /ptc-dispatch/, "index.js header must describe the three PTC channels");
+  assert.equal(read("lib/ui.js").includes('@param mode - "plugin" polls the host routes'), false, "lib/ui.js still claims a plugin polling mode");
+  assert.equal(read("lib/ui.client.js").includes("polls the host in plugin mode"), false, "lib/ui.client.js still claims a plugin polling mode");
+  assert.equal(i18nDoc.includes("setFallback(zh)"), false, "i18n.md still documents the single-fallback signature");
+});
+
+for (const [name, body] of cases) {
+  body();
+  console.log("  · " + name);
+}
+console.log("ok - " + cases.length + " docs consistency checks");

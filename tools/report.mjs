@@ -109,11 +109,31 @@ function listLogs(rootDir) {
 export { decodeLog, listLogs };
 
 /** Build the report payload and write it. Exported so the plugin and tests can reuse it. */
+/**
+ * The operations-detail export (first half of #10, zero engine change).
+ *
+ * The plugin's slim response deliberately drops `uses[]`, but this generator folds the logs
+ * itself, so the per-call timeline is already in hand. `--uses <file>` writes it as JSON that can
+ * be diffed or archived; the same data feeds the report rows' operation lists.
+ */
+export function usesPayload(data) {
+  return {
+    generatedAt: data.generatedAt,
+    coverage: "inferred from tool calls; shell redirection / archives / pathless writes may be missing",
+    sessions: data.sessions.map((session) => ({
+      sessionId: session.sessionId,
+      title: session.title,
+      files: session.files.map((file) => ({ path: file.path, rel: file.rel, uses: file.uses ?? [] }))
+    }))
+  };
+}
+
 export function buildReport(options = {}) {
   const reportRoot = options.root ?? root;
   const reportLimit = options.limit ?? limit;
   const reportOnly = options.session ?? only;
-  const logs = reportOnly === "" ? listLogs(reportRoot).slice(0, reportLimit) : listLogs(reportRoot).filter((log) => log.id.includes(reportOnly));
+  const allLogs = listLogs(reportRoot);
+  const logs = reportOnly === "" ? allLogs.slice(0, reportLimit) : allLogs.filter((log) => log.id.includes(reportOnly));
   const sessions = [];
   for (const log of logs) {
     const events = decodeLog(log.file);
@@ -133,10 +153,19 @@ export function buildReport(options = {}) {
     });
   }
   sessions.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  const data = { generatedAt: Date.now(), currentSessionId: sessions[0]?.sessionId ?? null, sessions };
+  const report = {
+    limit: reportLimit,
+    scannedSessions: allLogs.length,
+    keptSessions: sessions.length,
+    source: "local session logs",
+    scope: reportOnly === "" ? "latest-" + reportLimit : "session:" + reportOnly
+  };
+  const data = { generatedAt: Date.now(), currentSessionId: sessions[0]?.sessionId ?? null, sessions, report };
   const target = options.out ?? out;
   writeFileSync(target, renderHtml(data, "static"), "utf8");
-  return { out: target, data, scanned: logs.length };
+  const usesTarget = options.usesOut ?? arg("uses", "");
+  if (usesTarget !== "") writeFileSync(resolve(usesTarget), JSON.stringify(usesPayload(data), null, 2) + "\n", "utf8");
+  return { out: target, data, scanned: logs.length, usesOut: usesTarget === "" ? null : resolve(usesTarget) };
 }
 
 const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -144,6 +173,7 @@ if (isMain) {
   const result = buildReport({});
   const { data } = result;
   console.log("wrote " + result.out);
+  if (result.usesOut !== null) console.log("wrote operations detail " + result.usesOut);
   console.log("scanned " + result.scanned + " sessions, kept " + data.sessions.length + ", files " + data.sessions.reduce((sum, s) => sum + s.files.length, 0));
   for (const session of data.sessions.slice(0, 10)) {
     console.log("  - " + String(session.title || "").slice(0, 42) + " | files " + session.files.length + " | used " + session.counts.used + " | created " + session.counts.created);

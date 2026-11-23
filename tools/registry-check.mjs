@@ -28,6 +28,13 @@ check("registry 条目指向的 README 与 package.json 版本可读", () => {
   assert.equal(entry.repository.url, pkg.repository.url.replace(/^git\+/, "").replace(/\.git$/, ""));
 });
 
+check("registry 条目的图标必须是位图而不是 SVG（市场拒收 SVG）", () => {
+  // The awesome entry was already checked; the registry entry pointed at docs/icon.svg and the
+  // check never looked at it. A market page showing a broken/refused icon is a submission-blocker.
+  assert.match(entry.icon, /\.(png|jpe?g|webp|gif)$/i, "registry 条目也必须用位图");
+  assert.ok(existsSync(join(root, entry.icon)), entry.icon + " 不存在");
+});
+
 check("awesome 列表条目的图标是托管位图而不是 SVG", () => {
   const yml = readFileSync(join(root, "docs", "awesome-plugin-entry.yml"), "utf8");
   const m = yml.match(/^icon:\s*(\S+)$/m);

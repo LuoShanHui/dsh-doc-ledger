@@ -57,7 +57,7 @@ for (const name of [
   "sortSpecOf", "rowModeOf", "rowsReachable", "rowLimitOf", "clampRowIndex",
   "isActiveRow", "hasActiveRow", "nextRowLimit", "extOf", "fileIconUrl",
   "extensionCensus", "extensionChips", "foldCase",
-  "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType", "familiesOf", "extensionsOf", "typeSelections", "typeFilterActive", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive", "filterSignature", "deletedPasses", "countDeleted"
+  "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType", "familiesOf", "extensionsOf", "typeSelections", "typeFilterActive", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive", "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred", "freshnessOf"
 ]) {
   assert.equal(typeof f(name), "function", "missing function from fragments: " + name);
 }
@@ -664,6 +664,75 @@ check("rowPasses: 删除与搜索两项仍与类型叠加", () => {
   assert.equal(f("rowPasses")(hit, f("filterConditions")({ deletedOnly: true })), false);
   assert.equal(f("rowPasses")(hit, f("filterConditions")({ typeSet: { doc: true }, deletedOnly: true })), false, "类型与已删除叠加");
 });
+check("rowPasses: 「仅推断」只留下 inferred 行，并与其它条件叠加", () => {
+  // The honesty drill-down (#1): "inferred only" is a view term like "deleted only", so it must
+  // run through the same condition set and compose with the type / search / deleted terms.
+  const inferredJava = file({ name: "a.java", path: "C:/w/a.java", category: "code", created: "inferred" });
+  const confirmedJava = file({ name: "b.java", path: "C:/w/b.java", category: "code", created: "confirmed" });
+  const plainJava = file({ name: "c.java", path: "C:/w/c.java", category: "code", created: null });
+  const inferredMd = file({ name: "a.md", path: "C:/w/a.md", category: "doc", created: "inferred" });
+
+  const onlyInferred = f("filterConditions")({ inferredOnly: true });
+  assert.equal(f("rowPasses")(inferredJava, onlyInferred), true);
+  assert.equal(f("rowPasses")(confirmedJava, onlyInferred), false, "confirmed 行不是推断行");
+  assert.equal(f("rowPasses")(plainJava, onlyInferred), false, "created null 不是推断行");
+  assert.equal(f("rowPasses")(inferredMd, onlyInferred), true, "推断行不分家族");
+
+  // Composition: type, search and deleted all still apply.
+  assert.equal(f("rowPasses")(inferredJava, f("filterConditions")({ inferredOnly: true, typeSet: { doc: true } })), false);
+  assert.equal(f("rowPasses")(inferredJava, f("filterConditions")({ inferredOnly: true, query: "zeta" })), false);
+  assert.equal(f("rowPasses")(inferredJava, f("filterConditions")({ inferredOnly: true, deletedOnly: true })), false);
+  const goneInferred = file({ name: "gone.java", path: "C:/w/gone.java", category: "code", created: "inferred", exists: false });
+  assert.equal(f("rowPasses")(goneInferred, f("filterConditions")({ inferredOnly: true, deletedOnly: true })), true);
+});
+
+check("countInferred: 计数与「仅推断」打开的行数一致", () => {
+  // Same defect class as the deleted chip: a counter that does not share the row predicate lies
+  // the moment another term is active.
+  const inferredJava = file({ name: "a.java", path: "C:/w/a.java", category: "code", created: "inferred" });
+  const inferredMd = file({ name: "a.md", path: "C:/w/a.md", category: "doc", created: "inferred" });
+  const confirmedJava = file({ name: "b.java", path: "C:/w/b.java", category: "code", created: "confirmed" });
+  const sessions = [{ files: [inferredJava, inferredMd, confirmedJava] }];
+
+  assert.equal(f("countInferred")(sessions, f("filterConditions")(null)), 2);
+  const codeOnly = f("filterConditions")({ typeSet: { code: true } });
+  assert.equal(f("countInferred")(sessions, codeOnly), 1);
+  const typedRows = sessions[0].files
+    .filter((entry) => f("rowPasses")(entry, f("filterConditions")({ inferredOnly: true, typeSet: { code: true } })));
+  assert.equal(typedRows.length, f("countInferred")(sessions, codeOnly), "计数必须与打开的行数相等");
+  assert.equal(f("countInferred")(sessions, f("filterConditions")({ query: "a.md" })), 1);
+});
+
+check("freshnessOf: 阈值与无效输入", () => {
+  // The summary's "updated Xs ago" is derived from generatedAt, which the host has always sent.
+  const now = 1_700_000_000_000;
+  const at = (seconds) => f("freshnessOf")(now - seconds * 1000, now);
+  assert.deepEqual(Object.assign({}, at(0)), { unit: "now", n: 0 });
+  assert.deepEqual(Object.assign({}, at(4)), { unit: "now", n: 0 });
+  assert.deepEqual(Object.assign({}, at(5)), { unit: "seconds", n: 5 });
+  assert.deepEqual(Object.assign({}, at(59)), { unit: "seconds", n: 59 });
+  assert.deepEqual(Object.assign({}, at(90)), { unit: "minutes", n: 2 });
+  assert.deepEqual(Object.assign({}, at(3539)), { unit: "minutes", n: 59 });
+  assert.deepEqual(Object.assign({}, at(3600)), { unit: "hours", n: 1 });
+  assert.deepEqual(Object.assign({}, at(7200)), { unit: "hours", n: 2 });
+  // Clock skew must not produce a negative age; a missing stamp produces no label at all.
+  assert.deepEqual(Object.assign({}, at(-30)), { unit: "now", n: 0 });
+  assert.equal(f("freshnessOf")(null, now), null);
+  assert.equal(f("freshnessOf")(0, now), null);
+  assert.equal(f("freshnessOf")("nope", now), null);
+});
+
+check("filterConditions: inferredOnly 是条件集的一部分", () => {
+  const off = f("filterConditions")(null);
+  assert.equal(off.inferredOnly, false, "默认不是仅推断");
+  assert.equal(f("filterIsActive")(off), false);
+  const on = f("filterConditions")({ inferredOnly: true });
+  assert.equal(on.inferredOnly, true);
+  assert.equal(f("filterIsActive")(on), true);
+  // Memoised cards need the signature to move too, or the rows would stay stale.
+  assert.notEqual(f("filterSignature")(off), f("filterSignature")(on));
+});
+
 check("countDeleted: 「已删除」芯片的计数必须与它打开的行数一致", () => {
   // The reported bug: with the "code" family ticked the chip still read "deleted 1" (it counted
   // every `exists === false` row), while clicking it produced zero rows under "no documents".
@@ -812,7 +881,8 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
     "rowLimitOf", "clampRowIndex", "isActiveRow", "hasActiveRow", "nextRowLimit", "extOf",
     "fileIconUrl", "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType",
     "typeFilterActive", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive",
-    "filterSignature", "deletedPasses", "countDeleted", "foldCase"
+    "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred",
+    "freshnessOf", "foldCase"
   ];
 
   const unreferenced = names.filter((name) => {

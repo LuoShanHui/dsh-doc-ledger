@@ -208,11 +208,7 @@
         onFocusCapture: function () { props.onMount(); }
       },
         react.createElement("div", (function () {
-          // The head is a control only when clicking it does something. The grid preset keeps the
-          // merged card's head deliberately inert, and an inert head must not advertise itself as a
-          // button: it measured role=button, tabIndex=0, aria-expanded=true, with a click that had
-          // no effect — a focusable control that lies about what it does. Right-click still opens
-          // the session menu in both cases.
+          // The head is a control: clicking it collapses or expands the card.
           var head = {
             style: S.cardHead,
             onContextMenu: function (event) {
@@ -222,23 +218,21 @@
               if (typeof props.onSessionMenu === "function") props.onSessionMenu(event, session);
             }
           };
-          if (props.headInert !== true) {
-            head.role = "button";
-            head.tabIndex = 0;
-            head["aria-expanded"] = props.open === true;
-            head["aria-label"] = (session.title || session.sessionId) + t("section.cardAria");
-            head.onFocus = ringOn;
-            head.onBlur = ringOff;
-            head.onClick = function () { props.onToggleCard(props.sessionId); };
-            head.onKeyDown = onActivate(function () { props.onToggleCard(props.sessionId); });
-          }
+          head.role = "button";
+          head.tabIndex = 0;
+          head["aria-expanded"] = props.open === true;
+          head["aria-label"] = (session.title || session.sessionId) + t("section.cardAria");
+          head.onFocus = ringOn;
+          head.onBlur = ringOff;
+          head.onClick = function () { props.onToggleCard(props.sessionId); };
+          head.onKeyDown = onActivate(function () { props.onToggleCard(props.sessionId); });
           return head;
         })(),
           // The accent rail is a real element, not a border or an inset shadow: both of those
           // were clipped by the card's 14px radius plus overflow:hidden and never appeared.
           S.cardRail ? react.createElement("span", { style: S.cardRail, "aria-hidden": "true" }) : null,
           react.createElement("span", { style: S.cardTitle, title: session.title },
-            (props.headInert === true ? "" : (props.open ? "▾ " : "▸ ")) + (session.title || session.sessionId)),
+            (props.open ? "▾ " : "▸ ") + (session.title || session.sessionId)),
           react.createElement("span", { style: S.cardMeta },
             split
               ? t("section.usedShort") + used.length + t("section.createdShort") + createdSplit.length + t("section.modifiedShort") + modifiedSplit.length
@@ -275,22 +269,22 @@
               onSort: function (event) { props.onSortMenu(event, "created"); },
               extra: splitChip
             }) : null)
-        ) : null
+        ) : (props.open === true ? react.createElement("div", { style: S.skeleton, "data-skeleton": "1", "aria-hidden": "true" },
+          react.createElement("div", { style: S.skeletonRow }),
+          react.createElement("div", { style: S.skeletonRow }),
+          react.createElement("div", { style: S.skeletonRow }),
+          react.createElement("span", null, t("section.loadingRows", { n: used.length + created.length }))
+        ) : null)
       );
     }, function (prev, next) {
       // Every prop that changes what this card *does* has to be compared, not only the ones that
-      // change what it looks like. `entered` and `headInert` were missing, and so was
-      // `onToggleCard` — which is the prop that decides whether a click enters the session or
-      // collapses the card. React reuses the element by `key`, so leaving the board after entering
-      // a session reused that session's element with its entered-mode handler still attached: the
-      // comparator saw "no change", skipped the update, and the card could never be entered again.
-      // `index` is compared because `onMount` closes over it (comparing the closure itself would
-      // defeat memoisation for every card).
+      // change what it looks like. `onToggleCard` was missing once: React reuses the element by
+      // `key`, so a card could keep an old handler while the comparator saw "no change" and
+      // skipped the update. `index` is compared because `onMount` closes over it (comparing the
+      // closure itself would defeat memoisation for every card).
       return prev.session === next.session
         && prev.sessionId === next.sessionId
         && prev.index === next.index
-        && prev.entered === next.entered
-        && prev.headInert === next.headInert
         && prev.onToggleCard === next.onToggleCard
         // The frame memoises the condition set, so identity is the right comparison here.
         && prev.conditions === next.conditions
@@ -347,6 +341,7 @@
           role: "menuitem",
           tabIndex: -1,
           "data-menu-item": "1",
+          title: entry.title || undefined,
           onMouseEnter: function (event) { event.currentTarget.style.background = S.menuHover; },
           onMouseLeave: function (event) { event.currentTarget.style.background = "transparent"; },
           onClick: function (event) {

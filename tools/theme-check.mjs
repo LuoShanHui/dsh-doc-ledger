@@ -1,7 +1,7 @@
 /**
  * Theme factory regression.
  *
- * `70-styles.js` defines four themes that must all produce the SAME set of style keys:
+ * `70-styles.js` defines two density themes that must both produce the SAME set of style keys:
  * a component reads `S.xxx`, so a theme that omits a key (or adds one) would silently
  * drop or orphan a style. This loads the real fragment in a vm with a react stub and
  * asserts every theme yields the identical key set, non-empty objects, and a distinct
@@ -29,8 +29,22 @@ const cases = [];
 function check(name, body) { cases.push([name, body]); }
 
 const themes = Object.keys(sandbox.STYLE_THEMES);
-check("定义了三套主题（卡片为默认）", () => {
-  assert.deepEqual(themes.sort(), ["card", "compact", "grid"]);
+check("定义了两套密度主题（卡片为默认）", () => {
+  assert.deepEqual(themes.sort(), ["card", "compact"]);
+});
+
+check("已下线的网格 / 时间轴主题不再出现在代码或字典里", () => {
+  // 0.5.0 removed the timeline preset but left its dictionary keys and null style slots behind;
+  // 0.7.0 removed the grid preset. Both were audited: a residual id would still be selectable
+  // through a stale localStorage preference, so the ids themselves must be gone, not just hidden.
+  assert.equal(sandbox.STYLE_THEMES.grid, undefined, "grid 主题必须删除");
+  assert.equal(sandbox.STYLE_THEMES.timeline, undefined, "timeline 主题必须删除");
+  assert.equal(sandbox.THEME_ORDER.indexOf("grid"), -1, "主题下拉里不能再出现 grid");
+  assert.equal(sandbox.THEME_ORDER.indexOf("timeline"), -1, "主题下拉里不能再出现 timeline");
+  const locale = readFileSync(join(root, "src", "client", "10-locale.js"), "utf8");
+  assert.equal(/theme\.grid|theme\.timeline/.test(locale), false, "字典里还留着已下线主题的 key");
+  const widgets = readFileSync(join(root, "src", "client", "90-widgets.js"), "utf8");
+  assert.equal(/rowSpine|rowDot/.test(widgets), false, "时间轴遗留的行装饰还在渲染");
 });
 
 const keysOf = (styles) => Object.keys(styles).sort();
@@ -66,17 +80,17 @@ check("每个主题每个 key 都是非空对象或颜色字符串", () => {
 
 check("非 compact 主题至少有一处与 compact 不同", () => {
   const compact = sandbox.STYLE_THEMES.compact();
-  for (const id of ["card", "grid"]) {
+  for (const id of ["card"]) {
     const other = sandbox.STYLE_THEMES[id]();
     const diff = Object.keys(compact).filter((key) => JSON.stringify(compact[key]) !== JSON.stringify(other[key]));
     assert.ok(diff.length > 0, id + " must differ from compact");
   }
 });
 
-check("三套主题两两可区分（不允许只差一两个数值）", () => {
+check("两套主题可区分（不允许只差一两个数值）", () => {
   // Two themes that differ only in a radius read as "the same look", which is exactly the
   // report that made this check exist: cycling four themes felt like two.
-  const ids = ["compact", "grid", "card"];
+  const ids = ["compact", "card"];
   const built = Object.fromEntries(ids.map((id) => [id, sandbox.STYLE_THEMES[id]()]));
   const differingKeys = (a, b) =>
     Object.keys(built[a]).filter((key) => JSON.stringify(built[a][key]) !== JSON.stringify(built[b][key]));
@@ -94,6 +108,9 @@ check("setStyleTheme 会切换并拒绝未知 id", () => {
   assert.equal(sandbox.styleTheme(), "card");
   vm.runInContext('setStyleTheme("not-a-theme")', sandbox);
   assert.equal(sandbox.styleTheme(), "card", "unknown id must fall back to the default (card)");
+  // A user who had grid selected before the upgrade must land on a real theme, not an S of nulls.
+  vm.runInContext('setStyleTheme("grid")', sandbox);
+  assert.equal(sandbox.styleTheme(), "card", "已下线的 grid 偏好必须回落到 card");
 });
 
 check("配色跟随宿主 token，并为每个 token 备好回退字面量", () => {

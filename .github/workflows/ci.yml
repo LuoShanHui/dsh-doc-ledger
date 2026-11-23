@@ -21,7 +21,7 @@ jobs:
         # `engines` declares >=22.15 because tools/report.mjs uses zlib.zstdDecompressSync.
         # Testing 18/20 was a lie: those versions cannot run the report check, so the matrix
         # reported a failure that said nothing about this code. Keep the matrix at the floor
-        # and one newer LTS; tools/engines-check.mjs keeps the two in step.
+        # and one newer LTS; tools/report-check.mjs keeps the two in step.
         node: ["22", "24"]
     steps:
       - uses: actions/checkout@v7
@@ -34,3 +34,28 @@ jobs:
         run: npm run check
       - name: regression tests
         run: npm test
+      # O07: the harness is the project's only UI verification, so the six key paths are now
+      # driven headlessly. Chrome is preinstalled on GitHub runners; the script skips (exit 0)
+      # when no Chromium-family binary is found. Kept advisory for one release, as the review
+      # asks, so a flaky UI assertion cannot block an unrelated fix before the paths settle.
+      - name: UI regression (headless harness)
+        continue-on-error: true
+        run: npm run check:ui
+  # O02: the plugin is Windows-only, and every platform branch (Explorer launch, registry
+  # enumeration, program icons) used to be untested in CI. A Windows leg runs the same suite.
+  check-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: client artifact in sync with source fragments
+        run: npm run check:client
+      - name: syntax check
+        run: npm run check
+      - name: regression tests
+        run: npm test
+      - name: UI regression (headless harness)
+        continue-on-error: true
+        run: npm run check:ui

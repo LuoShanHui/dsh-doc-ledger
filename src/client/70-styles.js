@@ -184,6 +184,7 @@
         danger: TOKEN.danger,
         dangerSoft: "color-mix(in oklab, " + TOKEN.danger + " 16%, transparent)",
         success: TOKEN.success,
+        successSoft: "color-mix(in oklab, " + TOKEN.success + " 14%, transparent)",
         warn: TOKEN.warn,
         warnSoft: "color-mix(in oklab, " + TOKEN.warn + " 14%, transparent)",
         mark: "color-mix(in oklab, #facc15 45%, transparent)",
@@ -305,11 +306,6 @@
         // Present in every theme (the parity check compares key sets); only "card" gives it a
         // visible value, the rest leave it null so the head renders no rail.
         cardRail: null,
-        // Only the grid preset spans an expanded card; null means "place it normally".
-        // Gutter parts (the timeline preset was removed; the row still guards on these, so
-        // they stay as nulls rather than dragging the drawing code out of the row).
-        rowDot: null,
-        rowSpine: null,
         fileBadge: { display: "inline-block", flex: "0 0 auto", borderRadius: "3px", color: c.onAccent, fontWeight: 700, textAlign: "center", textTransform: "uppercase", letterSpacing: "0.02em", overflow: "hidden" },
         // Three tiers, and only three: name is the anchor, path is context, counters are metadata.
         name: { fontWeight: 500, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "46%", flex: "0 1 auto", minWidth: 0 },
@@ -318,24 +314,6 @@
         times: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums", fontSize: "10px", textAlign: "right", minWidth: "70px" },
         tag: { padding: "0 5px", borderRadius: "3px", background: c.accentSoft, color: c.accent, whiteSpace: "nowrap", maxWidth: "88px", overflow: "hidden", textOverflow: "ellipsis", flex: "0 0 auto", fontSize: "10px" },
         empty: { padding: "24px 12px", textAlign: "center", color: c.textFaint, fontSize: "12px" },
-        // The "entered session" bar, shown by the grid preset above the single card it drilled
-        // into. A right-hand drawer was tried first and rejected: it covers the board it is meant
-        // to complement. Replacing the board needs no overlay, no empty gap and no covering.
-        backBar: {
-          display: "flex", alignItems: "center", gap: "8px", flex: "0 0 auto",
-          height: "32px", padding: "0 10px", margin: "6px 10px 0",
-          borderRadius: c.radius.lg, background: c.bg
-        },
-        backButton: {
-          display: "inline-flex", alignItems: "center", gap: "4px",
-          height: "22px", padding: "0 8px", border: "none", cursor: "pointer",
-          borderRadius: c.radius.sm, background: "transparent", color: c.accent,
-          fontSize: "12px", fontWeight: 600
-        },
-        backLabel: {
-          flex: "1 1 auto", minWidth: 0, color: c.textFaint, fontSize: "11px",
-          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "right"
-        },
         modal: { position: "fixed", inset: 0, background: c.scrim, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: "24px" },
         modalBox: { background: c.bg, color: "inherit", borderRadius: c.radius.lg, width: "min(900px, 100%)", maxHeight: "82vh", display: "flex", flexDirection: "column", overflow: "visible", border: "1px solid " + c.border, boxShadow: c.shadowMenu },
         modalHead: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", minWidth: 0, flex: "0 0 auto", borderBottom: "1px solid " + c.borderSoft },
@@ -357,126 +335,23 @@
         toast: { position: "absolute", left: "10px", right: "10px", bottom: "10px", padding: "7px 10px", borderRadius: c.radius.md, color: c.onAccent, fontSize: "12px", zIndex: 70, wordBreak: "break-word", boxShadow: c.shadowToast },
         toastOk: { background: c.success, color: c.onAccent },
         toastError: { background: c.danger, color: c.onAccent },
+        // 0.7.0 honesty additions: created provenance tags, the fixed coverage line, the degraded
+        // capability notice, the freshness stamp and the lazy-card skeleton. All are structural
+        // keys, so both themes inherit the same shapes.
+        createdTag: { padding: "0 4px", borderRadius: "3px", background: c.successSoft, color: c.success, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
+        inferredTag: { padding: "0 4px", borderRadius: "3px", background: c.warnSoft, color: c.warn, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
+        freshness: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums" },
+        coverage: { padding: "3px 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "14px", borderBottom: "1px solid " + c.borderSoft },
+        degraded: { padding: "5px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.warnBorder },
+        skeleton: { padding: "4px 10px 8px", color: c.textFaint, fontSize: "10px", lineHeight: "16px" },
+        skeletonRow: { height: "12px", margin: "4px 0", borderRadius: c.radius.sm, background: c.hairline, opacity: 0.75 },
+        experimental: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", opacity: 0.8 },
         focusRing: "color-mix(in oklab, " + TOKEN.accent + " 55%, transparent)",
         hoverWash: "color-mix(in oklab, " + TOKEN.textDim + " 12%, transparent)",
         ghostLabel: TOKEN.textDim,
         menuHover: c.rowHover,
         checkMark: TOKEN.accent
       };
-    }
-
-    /**
-     * "airy": rhythm instead of rules. No hairlines anywhere a row needs one — the eye groups
-     * rows by whitespace. Type grows a notch and the label gains weight, because with the
-     * separators gone weight is the only thing left to hang hierarchy on.
-     */
-    /**
-     * "grid": a two-column board.
-     *
-     * The only preset that changes the flow rather than the skin: cards tile side by side and
-     * each one is a compact tile with its own header chip, so a wide panel shows twice as many
-     * sessions before scrolling. Below ~420px the second column would be too narrow, so the
-     * panel falls back to one column through the same inline style (see 100-sections).
-     */
-    function gridStyles() {
-      var c = palette();
-      var base = compactStyles();
-      return Object.assign({}, base, {
-        root: Object.assign({}, base.root, { fontSize: "12px", background: c.bgSoft }),
-        bar: Object.assign({}, base.bar, { gap: "6px", padding: "10px 12px", borderBottom: "none", background: c.bg }),
-        title: Object.assign({}, base.title, { fontWeight: 700, fontSize: "14px" }),
-        input: Object.assign({}, base.input, { height: "26px", padding: "0 10px", borderRadius: c.radius.lg, background: c.bgSoft, border: "1px solid transparent" }),
-        button: Object.assign({}, base.button, { height: "26px", padding: "0 10px", borderRadius: c.radius.lg, background: c.bgSoft }),
-        buttonOn: Object.assign({}, base.buttonOn, { height: "26px", padding: "0 10px", borderRadius: c.radius.lg }),
-        summary: Object.assign({}, base.summary, { padding: "6px 12px", borderBottom: "none" }),
-        notice: Object.assign({}, base.notice, { padding: "7px 12px", borderRadius: c.radius.lg, margin: "0 8px 6px" }),
-        // The board: as many columns as the panel can honour, and never a tile too narrow to read.
-        //
-        // Floor is 230px, measured: a 520px sidebar minus 20px padding and a 10px gap leaves
-        // 490px, which fits two 240px tiles. `auto-fit` (not auto-fill) collapses the empty tracks,
-        // so a lone card — the merged view — stretches across the panel instead of sitting in one
-        // 230px strip with the rest of the row blank.
-        list: Object.assign({}, base.list, {
-          padding: "10px 10px 20px",
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
-          // `dense` lets a later short card backfill the hole left beside a tall, expanded card.
-          // Without it the board leaves a column-sized gap exactly as tall as the expanded card
-          // and pushes everything after it below that gap.
-          gridAutoFlow: "row dense",
-          gap: "10px", alignContent: "start"
-        }),
-        card: Object.assign({}, base.card, {
-          border: "1px solid " + c.borderSoft, borderRadius: c.radius.lg,
-          background: c.bg, marginBottom: "0", overflow: "hidden",
-          boxShadow: c.shadowCard, alignSelf: "start"
-        }),
-        /**
-         * An expanded card keeps its column; the board flows around it.
-         *
-         * Making it span the full row was tried first and was wrong: every card on the board is
-         * the same width by design, so a click that blows one card up to 700px reads as the
-         * layout breaking rather than as that card opening. `grid-auto-flow: row dense` on the
-         * list is what removes the tall empty gap this used to leave — later cards backfill it.
-         * `alignSelf: start` (already on `card`) keeps a short card from stretching to its row.
-         */
-        // A session tile's header is the click target, so it reads as one: accent-tinted fill,
-        // accent title, hairline under it. The old neutral grey looked like a plain bar and made
-        // the tiles feel like a list of labels rather than a board of buttons.
-        cardHead: Object.assign({}, base.cardHead, {
-          height: "32px", padding: "0 10px", background: c.accentSoft,
-          borderBottom: "1px solid " + c.accentBorder, gap: "6px"
-        }),
-        cardTitle: Object.assign({}, base.cardTitle, {
-          color: c.accent, fontWeight: 700
-        }),
-        cardMeta: Object.assign({}, base.cardMeta, {
-          color: "color-mix(in oklab, " + c.accent + " 72%, transparent)"
-        }),
-        sectionHead: Object.assign({}, base.sectionHead, {
-          height: "24px", padding: "6px 10px 2px", fontSize: "10px", fontWeight: 700,
-          textTransform: "uppercase", letterSpacing: "0.06em", color: c.textFaint
-        }),
-        /**
-         * One line per file, laid out with flex — not a numbered grid.
-         *
-         * The grid version assigned each cell an explicit column (glyph 1, tag 2, name 3,
-         * deleted 4, counters 5, time 6). That is only correct while every cell exists. The
-         * merged view has no session tag, so column 2 was empty and the name — still forced into
-         * column 3 — received the 1fr: measured 467px of a 679px row, with the counters and the
-         * time squeezed into the remaining 136px. A flex row has no such failure mode: absent
-         * cells simply do not occupy space, and `flex: 1` on the name takes exactly what is left.
-         */
-        row: Object.assign({}, base.row, {
-          display: "flex", alignItems: "center", flexWrap: "nowrap",
-          gap: "6px", height: "30px", minHeight: "0", lineHeight: "30px",
-          padding: "0 10px", borderRadius: 0,
-          borderTop: "1px solid color-mix(in oklab, " + c.borderSoft + " 55%, transparent)"
-        }),
-        // The name is the only flexible cell: it takes the leftover width and ellipsises.
-        name: Object.assign({}, base.name, {
-          flex: "1 1 auto", maxWidth: "none", minWidth: "40px",
-          fontSize: "12px", fontWeight: 600
-        }),
-        // The path column is dropped in this theme; `display: none` also keeps it out of the flow.
-        dir: Object.assign({}, base.dir, { display: "none" }),
-        // Session badge: a fixed-width pill so long titles cannot crowd out the name.
-        tag: Object.assign({}, base.tag, {
-          flex: "0 0 auto", maxWidth: "96px", fontSize: "10px", padding: "0 5px"
-        }),
-        tagMissing: Object.assign({}, base.tagMissing, { flex: "0 0 auto" }),
-        io: Object.assign({}, base.io, {
-          flex: "0 0 auto", fontSize: "10px", minWidth: "auto", textAlign: "right"
-        }),
-        times: Object.assign({}, base.times, {
-          flex: "0 0 auto", fontSize: "10px", minWidth: "auto", textAlign: "right"
-        }),
-        filterBar: Object.assign({}, base.filterBar, { gap: "6px", padding: "6px 12px", borderBottom: "none" }),
-        filterChip: Object.assign({}, base.filterChip, { height: "20px", padding: "0 9px", background: c.bg, border: "1px solid " + c.borderSoft }),
-        filterChipOn: Object.assign({}, base.filterChipOn, { height: "20px", padding: "0 9px" }),
-        moreRow: Object.assign({}, base.moreRow, { height: "28px", fontSize: "11px" }),
-        empty: Object.assign({}, base.empty, { padding: "40px 16px", gridColumn: "1 / -1" })
-      });
     }
 
     /**
@@ -535,12 +410,11 @@
 
     var STYLE_THEMES = {
       compact: compactStyles,
-      grid: gridStyles,
       card: cardStyles
     };
 
     /** Order shown in the picker; the first entry is the fallback and the default. */
-    var THEME_ORDER = ["card", "compact", "grid"];
+    var THEME_ORDER = ["card", "compact"];
 
     var currentTheme = "card";
     var S = cardStyles();

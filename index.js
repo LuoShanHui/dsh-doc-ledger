@@ -10,9 +10,10 @@
  * replays one log, readTitleSnapshots() supplies the titles. Sessions are replayed
  * lazily and cached; the live session is re-read on a short timer.
  *
- * Sessions produced by the PTC agent preset run their file operations inside a
- * program, so their logs record only that program's text and their ledger stays
- * empty; see README for the fs-interception follow-up.
+ * Sessions produced by the PTC agent preset run their file operations inside a program, so
+ * their logs carry program text instead of per-call events. lib/ledger.js folds them through
+ * three channels — ptc-dispatch (exact), program-text tool calls, and absolute path literals
+ * (heuristic) — with a documented accuracy ceiling; see README's "PTC 预设会话怎么记".
  */
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -29,6 +30,17 @@ export const name = "doc-ledger";
 export const inject = ["webServer"];
 
 const execFileAsync = promisify(execFile);
+
+/**
+ * The package manifest is the single source for facts the host has to report about itself:
+ * version, the declared DSH compatibility window and the supported OS list. Reading it here
+ * means /api/config cannot disagree with what was published (docs-consistency-check asserts the
+ * same numbers against README / market material).
+ */
+const PACKAGE = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+const PLUGIN_VERSION = String(PACKAGE.version ?? "");
+const PLUGIN_OS = Array.isArray(PACKAGE.os) ? PACKAGE.os.slice() : [];
+const PLUGIN_DSH_RANGE = String(PACKAGE.dsh?.compatibility?.dsh ?? "");
 
 const MAX_PREVIEW_BYTES = 200 * 1024;
 const BINARY_SNIFF = /[\u0000-\u0008\u000E-\u001F]/;
@@ -1805,6 +1817,10 @@ export function apply(ctx, config = {}) {
     const scope = url.searchParams.get("scope") === "current" ? "current" : "all";
     const force = url.searchParams.get("force") === "1";
     const timing = url.searchParams.get("timing") === "1";
+    // force=1 already bypasses the snapshot and replay floors; it must also drop the 20 s stat
+    // cache, or the row's "deleted" mark (and the menu's "re-check") would answer from the same
+    // stale stat the user just asked to refresh.
+    if (force || timing) existsCache.clear();
     const limitParam = Number(url.searchParams.get("limit"));
     const limit = limitParam > 0 ? Math.min(300, Math.max(1, Math.floor(limitParam))) : maxSessions;
     const key = scope + "|" + (session ?? "") + "|" + limit;
@@ -1898,6 +1914,44 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  /**
+   * What this runtime actually is, for the panel's degraded banner (#14 / O01's light subset).
+   *
+   * Only facts this process can prove are reported: the plugin version and declared range come
+   * from package.json, the platform/Node/Electron flags from process, and capability presence
+   * from a real service lookup. The host's own DSH version is deliberately absent because there
+   * is no API for it — the panel must not promise a check that cannot be performed.
+   */
+  function runtimeConfigPayload() {
+    let sessionQuery;
+    try {
+      sessionQuery = ctx.get("sessionQuery");
+    } catch {
+      sessionQuery = undefined;
+    }
+    const capabilities = { sessionQuery: sessionQuery !== undefined && sessionQuery !== null };
+    const degraded = [];
+    if (process.platform !== "win32") {
+      degraded.push({ code: "platform", detail: "This plugin is Windows-only; open-with, program icons and reveal use shell32/Explorer." });
+    }
+    if (capabilities.sessionQuery !== true) {
+      degraded.push({ code: "sessionQuery", detail: "sessionQuery is unavailable in this profile" });
+    }
+    return {
+      debug: config.debug === true,
+      maxSessions,
+      plugin: { version: PLUGIN_VERSION },
+      runtime: {
+        platform: process.platform,
+        node: process.versions.node,
+        electron: typeof process.versions.electron === "string"
+      },
+      compatibility: { dsh: PLUGIN_DSH_RANGE, os: PLUGIN_OS },
+      capabilities,
+      degraded
+    };
+  }
+
   // Clear leftovers from earlier versions once, off the startup path.
   ctx.effect(() => {
     const timer = setTimeout(cleanObsoleteFiles, 0);
@@ -1931,7 +1985,7 @@ export function apply(ctx, config = {}) {
       // against a bundle that cannot see the host's Loader entry. Without this the client's
       // whole diagnostics channel is dead, because report() gates on a flag nobody set.
       if (url.pathname === base + "/api/config") {
-        sendJson(res, 200, { ok: true, data: { debug: config.debug === true, maxSessions: maxSessions } });
+        sendJson(res, 200, { ok: true, data: runtimeConfigPayload() });
         return;
       }
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });

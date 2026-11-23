@@ -82,7 +82,8 @@
         query: query,
         typeSet: typeSet,
         extSet: extSet,
-        deletedOnly: source.deletedOnly === true
+        deletedOnly: source.deletedOnly === true,
+        inferredOnly: source.inferredOnly === true
       });
     }
 
@@ -91,6 +92,7 @@
       if (conditions === null || conditions === undefined) return false;
       return conditions.query !== ""
         || conditions.deletedOnly === true
+        || conditions.inferredOnly === true
         || (conditions.typeSet !== null && conditions.typeSet !== undefined && Object.keys(conditions.typeSet).length > 0)
         || (conditions.extSet !== null && conditions.extSet !== undefined && Object.keys(conditions.extSet).length > 0);
     }
@@ -117,7 +119,7 @@
         var keys = Object.keys(bucket).filter(function (name) { return bucket[name] === true; }).sort();
         for (var k = 0; k < keys.length; k += 1) extensions.push(owners[i] + "/" + keys[k]);
       }
-      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly]);
+      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true]);
     }
 
     /**
@@ -155,6 +157,9 @@
     function rowPasses(file, conditions) {
       var c = conditions || {};
       if (c.deletedOnly === true && file.exists !== false) return false;
+      // "Inferred only" is the honesty view: it leaves exactly the rows whose creation the engine
+      // guessed rather than confirmed. It composes with the other terms like any other filter.
+      if (c.inferredOnly === true && file.created !== "inferred") return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
     }
@@ -193,6 +198,32 @@
       (sessions || []).forEach(function (session) {
         (session && session.files ? session.files : []).forEach(function (file) {
           if (deletedPasses(file, conditions)) total += 1;
+        });
+      });
+      return total;
+    }
+
+    /**
+     * Whether a row is an inferred one: the engine's "created" is the heuristic state, or the row
+     * only has createdAt and no positive evidence (no read, no write, no present).
+     *
+     * The "inferred only" toggle counts what it would leave, and the list uses the same predicate,
+     * so the chip and the rows cannot disagree (the same defect class as the deleted chip).
+     */
+    function inferredPasses(file, conditions) {
+      if (file === null || file === undefined) return false;
+      if (file.created !== "inferred") return false;
+      var c = conditions || {};
+      if (c.deletedOnly === true && file.exists !== false) return false;
+      if (passesTypeFilter(file, c) === false) return false;
+      return matches(file, c.query);
+    }
+
+    function countInferred(sessions, conditions) {
+      var total = 0;
+      (sessions || []).forEach(function (session) {
+        (session && session.files ? session.files : []).forEach(function (file) {
+          if (inferredPasses(file, conditions)) total += 1;
         });
       });
       return total;
@@ -544,6 +575,26 @@
      */
     function fileIconUrl(ext) {
       return BASE + "/fileicon?ext=" + encodeURIComponent(String(ext || "").toLowerCase());
+    }
+
+    /**
+     * How stale a rendered payload is, in the coarsest unit that stays honest.
+     *
+     * The panel polls silently, so "the data has not changed" and "the refresh failed" look the
+     * same; this is what turns the generated-at stamp already present in the response into a
+     * visible answer. Pure so the thresholds can be asserted without a clock.
+     */
+    function freshnessOf(generatedAt, now) {
+      if (typeof generatedAt !== "number" || !isFinite(generatedAt) || generatedAt <= 0) return null;
+      var at = typeof now === "number" && isFinite(now) ? now : Date.now();
+      var seconds = Math.max(0, Math.round((at - generatedAt) / 1000));
+      if (seconds < 5) return { unit: "now", n: 0 };
+      if (seconds < 60) return { unit: "seconds", n: seconds };
+      var minutes = Math.round(seconds / 60);
+      if (minutes < 60) return { unit: "minutes", n: minutes };
+      var hours = Math.round(minutes / 60);
+      if (hours < 24) return { unit: "hours", n: hours };
+      return { unit: "hours", n: hours };
     }
 
     /** The extension of a path, lowercased, without the dot. "" when there is none. */

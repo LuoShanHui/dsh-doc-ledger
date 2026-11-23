@@ -3,6 +3,86 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
+## [0.7.0] - 2026-11-23
+
+**稳定版：只做减法、可信度外显、文档 / 上架一致性与自动化验收，不新增用户可见的「新能力」。**
+本轮把评审报告 `deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md`
+的 0.7.0 执行清单落地；来源与证据编号（#n / Oxx）写在各条后面。
+
+### Security
+
+- **SECURITY.md 仍描述修复 DNS rebinding 之前的旧模型**：写着「三条防线 / 14 项断言 / /icon 认任意
+  `.exe/.ico/.lnk`」，而实现是四道防线 / 32 项（含头缺失矩阵）/ 只认枚举程序。已按实现重写，
+  并让 `docs-consistency-check` 从 `route-check` 实际输出派生这个数字（#15、O08④、O10）。
+- **`route-check` 补齐请求头矩阵**（O08 P0-3）：只带 Host、`same-site`、`none`、Origin 端口不一致、
+  外部 Referer、畸形 Origin、`Origin: null`（`file://` 形状）各自的行为被钉住；`file://` 的实际
+  请求头形态仍**未采样**，列入发布门禁前不改规则。
+
+### Changed
+
+- **删除网格主题，主题只保留信息密度一个维度**（#6、#20）：`THEME_ORDER` 只剩 `card` / `compact`；
+  `gridStyles`、`theme.grid` 字典键、进入态（`entered` / `backBar` / `backButton` / `backLabel`）一并删除；
+  旧偏好里的 `grid` / `timeline` 会安全回落到卡片。`theme-check` 新增「已下线主题彻底删除」断言。
+- **类型筛选增加「简单 / 高级」两态，默认简单**（#4 的低风险子集）：简单态只有一级家族行 +
+  「已删除 / 仅推断」两个视图开关 + 行末清除动作；勾家族时扩展名行就地展开；第三行只在高级态出现。
+  **任何生效条件都不会隐形**。不动谓词 / 状态对象 / 字典的既有语义。
+- **`package.json` 声明 `"os": ["win32"]`**，并把版本 / 兼容区间 / os 作为 `/api/config` 的单一真源（#14、O02、O10）。
+- **`/api/config` 从两字段扩展为运行时事实 + 能力探测 + `degraded[]`**：面板据此显示实验性 / 平台 /
+  能力缺席提示；工具栏常驻「实验性」标记（悬停显示版本 / 平台 / Node / 兼容区间）。宿主版本号取不到，
+  所以不承诺「版本不兼容」检查（#14 的降级结论、§4 #7）。
+- **`force=1` 同时清掉 20 秒的 `exists` / size stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状，
+  修掉「失效判据不统一」的一个实例（#2、O05 的局部）。
+- **[Unreleased] 归位**：此前堆在 Unreleased 下的几十条代码级修复其实都已包含在 v0.6.0 tag 中
+  （0.6.1 是纯文档版本），现移入 0.6.0 段落，Unreleased 区不再混放已发布内容（#20）。
+
+### Added
+
+- **覆盖率 / 推断来源可见**（#1 的零成本部分）：摘要行下方常驻一行「本台账基于工具调用推断，
+  shell 重定向 / 解压 / 无路径参数的写入可能未收录」；每行标出 `created` 三态
+  「创建·确认 / 创建·推断」并悬停解释；新增「仅推断」视图开关（计数与行数共用同一谓词）。
+- **数据新鲜度与暂停原因可见**（#18）：摘要行右侧「更新于 X 秒前 / 分钟前」，由响应里早已存在的
+  `generatedAt` 驱动，自带计时器、只重渲染那一个 span；自动刷新按钮的提示写明暂停原因
+  （手动 / 全部会话 / 弹窗打开 / 面板不可见）；懒挂载卡片给带行数的骨架占位。
+- **导出产物带可复现元信息**（#12 的零成本部分）：所有导出格式头部固定三行——生成时间 + 会话范围、
+  当前生效筛选条件的自然语言原文、「基于工具调用推断」覆盖说明；CSV / 路径格式用 `#` 注释承载。
+- **静态报告定位为离线快照**（#3 / #16）：页头固定「离线快照 · 范围 · 生成时间 · 数据源 · 覆盖说明」+
+  「含真实绝对路径，分享前请检查」；报告本身不含打开 / 预览能力。
+- **静态报告逐次操作时间轴 + `--uses` 明细导出**（#10 第一期，零引擎改动）：每行可展开 `uses[]`
+  的逐次 `read/write/edit/present`（时间 + seq + turn），`node tools/report.mjs --uses ops.json`
+  导出同一份数据。
+- **无头 UI 回归进 CI**（O07 + #19）：`tools/harness/headless-check.mjs` 用 Node 自带 WebSocket 走
+  DevTools 协议驱动真 `client.js`，零 npm 依赖，7 条用户可见契约（筛选不隐形、主题切换、能力缺席降级、
+  排序 / 拆分、打开闭环调用次数、双语无裸 key、每卡一个行 Tab 停靠点）。CI 里先 `continue-on-error`
+  一个版本，并新增 `windows-latest` leg（O02）。
+- **`tools/docs-consistency-check.mjs`**（O10）：断言总数、i18n key 数、CI 矩阵、防线数、版本 / os /
+  主题数全部从单一真源派生后与文档比对，并入 `npm test`。
+
+### Fixed
+
+- **排序菜单直接显示裸 i18n key**（`sort.lastUsed` / `sort.path`）：键表本身是对的，菜单渲染点漏了
+  `t()`；由新增的无头 UI 回归发现并修复，纯函数测试看不到这类渲染接线错误。
+- **README.zh「参考 / 界面」的重复段落与新旧界面并存**：文件图标三级降级整段重复两次、三套主题与
+  旧「摘要行下方类型 chip」段落残留、预览分裂按钮连续重复；两版 README 一并清理（#15）。
+- **`docs/i18n.md` 数字与事实过时**：159 key / 未接 PluralRules / `setFallback(zh)` → 247 key /
+  已接 `Intl.PluralRules` / `setFallback({zh,en})`。
+- **`docs/market-submission.md` 停留在 0.3.0**（「仓库满 1 天 ⏳」「14 个文件」「npm 应回 0.3.0」）：
+  改为当前版本 + 已完成状态 + 实验性 / 仅 Windows 口径。
+- **市场 registry 条目图标是 SVG**（市场拒收）：改用 `docs/icon-512.png`，`registry-check` 补上
+  「registry 条目也必须是位图」断言（§4 #6）。
+- **`ci.yml` 引用不存在的 `tools/engines-check.mjs`**、两版 README 说「三套 Node」而矩阵是 22/24：
+  注释与数字改为实际值，并把「数字必须与 ci.yml 一致」纳入 docs-consistency。
+- **源码注释过时**：`index.js` 头注释仍说 PTC 台账为空（实际三通道完整实现）、`lib/ui.js` /
+  `lib/ui.client.js` 仍宣称 plugin 轮询模式（该页面已下线，静态报告为唯一用途）。
+- **`i18n-check` 的动态前缀展开会把死键标成已引用**：收紧为只展开实际存在的主题 id；动态表改为
+  字面量表（暂停原因、新鲜度单位），死键再也藏不住（#20 后半）。
+
+### Tests
+
+- 总断言 187 → 221（新增 docs-consistency 10；route 23 → 32；client 75 → 79；theme 9 → 10；
+  registry 3 → 4；report 3 → 4；release notes 17 → 21，随 6 个版本各 4 项 + 1）。
+- 新增 `npm run check:ui`（无头 UI，7 条）与 `npm run check:docs`（文档一致性）；
+  `npm run check` 覆盖新增脚本的语法。
+
 ## [0.6.1] - 2026-11-20
 
 文档修正，无代码改动。0.6.0 发布后核对发现两个 README 描述的还是改版**之前**的界面。
@@ -74,7 +154,11 @@
   2. 查询词不得存在第二条通道——`props.query` 一旦回来说明通道又分叉了。
 - **harness 离线可用**：React 18 UMD 固化到 `tools/harness/vendor/`，无网机器不再白屏。
   它是验证 UI 的唯一手段，而它此前依赖 unpkg 的重定向。
-## [Unreleased]
+### More 0.6.0 entries (these were mis-filed under [Unreleased])
+
+0.6.0 的 CHANGELOG 当时只写了一部分；下面这些修复 / 新增都已在 v0.6.0 tag 的代码里，0.6.1 又是纯文档
+版本，所以「Unreleased」名不副实。0.7.0 整理发布记录时把它们归位到 0.6.0（评审 §15 的待核实项）。
+
 
 ### Fixed
 

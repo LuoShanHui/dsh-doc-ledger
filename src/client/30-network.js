@@ -75,6 +75,32 @@
     }
 
     /**
+     * Host runtime facts from GET /api/config: plugin version, platform, capability probe
+     * results and the host's own degraded list. Fetched once by apply(); the panel subscribes so
+     * a late answer still repaints the notice instead of requiring a reload.
+     */
+    var RUNTIME_CONFIG = null;
+    var runtimeConfigListeners = new Set();
+
+    function setRuntimeConfig(data) {
+      RUNTIME_CONFIG = data !== null && typeof data === "object" ? data : null;
+      runtimeConfigListeners.forEach(function (listener) {
+        try { listener(RUNTIME_CONFIG); } catch (error) { /* a subscriber must not break startup */ }
+      });
+    }
+
+    function runtimeConfigInfo() {
+      return RUNTIME_CONFIG;
+    }
+
+    function onRuntimeConfig(listener) {
+      if (typeof listener !== "function") return function () {};
+      if (RUNTIME_CONFIG !== null) listener(RUNTIME_CONFIG);
+      runtimeConfigListeners.add(listener);
+      return function () { runtimeConfigListeners.delete(listener); };
+    }
+
+    /**
      * The active session id. Slot bodies receive it directly as the standard
      * "sessionId" prop; the snapshot selector is only a fallback.
      */

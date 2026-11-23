@@ -58,21 +58,27 @@
         return function () { window.removeEventListener("resize", onResize); };
       }, []);
 
-      // Visual theme: compact (original) / airy / table / card. Persisted like the
-      // other preferences; setStyleTheme rebuilds S and re-renders via useStyles().
-      /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-    var BUILD_TAG = "__DOC_LEDGER_BUILD__";
+      // Pause reasons are shown to the reader ("paused because ..."), so visibility has to be a
+      // state: document.hidden alone changes without a re-render and the reason would go stale.
+      var hiddenState = react.useState(function () {
+        return typeof document !== "undefined" && document.visibilityState === "hidden";
+      });
+      var hidden = hiddenState[0];
+      var setHidden = hiddenState[1];
+      react.useEffect(function () {
+        if (typeof document === "undefined") return undefined;
+        var onVisibility = function () { setHidden(document.visibilityState === "hidden"); };
+        document.addEventListener("visibilitychange", onVisibility);
+        return function () { document.removeEventListener("visibilitychange", onVisibility); };
+      }, []);
 
-    var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
+      // Visual theme: card (default) / compact. Persisted like the other preferences;
+      // setStyleTheme rebuilds S and re-renders via useStyles().
+      /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
+      var BUILD_TAG = "__DOC_LEDGER_BUILD__";
+
+      var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
-      // Read through a ref inside memoised callbacks: recreating them on every theme change would
-      // invalidate every memoised card.
-      var styleThemeRef = react.useRef(theme);
-      styleThemeRef.current = theme;
-      // Same reason as styleThemeRef: the memoised card callbacks must see the current grouping
-      // mode without being recreated on every toggle.
-      var separateRef = react.useRef(separate);
-      separateRef.current = separate;
       var setTheme = themeState[1];
       react.useEffect(function () {
         setStyleTheme(theme);
@@ -155,50 +161,27 @@
       var deletedOnly = deletedState[0];
       var setDeletedOnly = deletedState[1];
 
+      // "Only inferred" is the honesty drill-down: rows whose creation the engine guessed. It is
+      // a view term, counted through the same condition set the rows use (see countInferred).
+      var inferredState = react.useState(false);
+      var inferredOnly = inferredState[0];
+      var setInferredOnly = inferredState[1];
+
+      // The simple/advanced filter switch (#4's low-risk subset). Simple is the default: one row of
+      // families plus, at the end of that row, the "clear" action whenever anything is active.
+      // Extensions expand in place only while a selection needs them, so no active condition can
+      // become invisible — the defect class the whole panel was rebuilt for in 0.6.0.
+      var filterModeState = react.useState(function () {
+        return loadPref("filterMode", "simple") === "advanced" ? "advanced" : "simple";
+      });
+      var filterMode = filterModeState[0];
+      var setFilterMode = filterModeState[1];
+      react.useEffect(function () { savePref("filterMode", filterMode); }, [filterMode]);
+
       // "Load earlier" asks the host for more sessions than the default page size.
       var limitState = react.useState(function () { return Number(loadPref("sessionLimit", 0)) || 0; });
       var sessionLimit = limitState[0];
       var setSessionLimit = limitState[1];
-
-      /**
-       * The session the grid preset has "entered", or null while it shows the board.
-       *
-       * In the grid preset a session is not expanded in place: the board is replaced by that one
-       * session's full-width card. Expanding in place cannot work in a board — one tall card
-       * leaves a hole its neighbours cannot backfill and shoves everything after it — and a
-       * right-hand drawer was rejected because it covers the board it is meant to complement.
-       */
-      var enteredState = react.useState(null);
-      var entered = enteredState[0];
-      var setEntered = enteredState[1];
-      // The entered card starts open and can be collapsed with its own header. Kept separate from
-      // `cardOpen` so leaving and re-entering a session always starts expanded.
-      var enteredOpenState = react.useState(true);
-      var enteredOpen = enteredOpenState[0];
-      var setEnteredOpen = enteredOpenState[1];
-
-      /**
-       * The single answer to "is a session being shown in place of the board".
-       *
-       * This used to be two different conditions: the click handler required
-       * `theme === "grid" && scope !== "current"` while the renderer required
-       * `theme === "grid" && separate`. Nothing kept them in step, so `entered` could outlive the
-       * view that shows it. Two reported bugs came straight out of that gap:
-       *   - switching theme away and back silently re-entered the session (the state had merely
-       *     been hidden, never cleared);
-       *   - after switching to "current session" the entered card was still shown and the back bar
-       *     still said "all sessions".
-       * Both sides now read this one value.
-       */
-      var enteredVisible = entered !== null && theme === "grid" && separate && scope !== "current";
-
-      // Drop the session as soon as the view that shows it is gone, so the state can never
-      // outlive its own rendering condition.
-      react.useEffect(function () {
-        if (entered !== null && enteredVisible !== true) {
-          setEntered(null);
-        }
-      }, [entered, enteredVisible]);
 
       var cardOpenState = react.useState({});
       var cardOpen = cardOpenState[0];
@@ -251,6 +234,15 @@
       var toastState = react.useState(null);
       var toast = toastState[0];
       var setToast = toastState[1];
+
+      // Host facts and capability probes arrive from /api/config (see 30-network): the banner
+      // below the header and the toolbar's experimental tag read them, and a late answer repaints.
+      var runtimeState = react.useState(function () { return runtimeConfigInfo(); });
+      var runtimeConfig = runtimeState[0];
+      var setRuntimeConfig = runtimeState[1];
+      react.useEffect(function () {
+        return onRuntimeConfig(function (info) { setRuntimeConfig(info); });
+      }, []);
 
       // Persist the view switches; they are cheap to store and annoying to lose.
       react.useEffect(function () { savePref("usedSort", usedSort); }, [usedSort.key, usedSort.dir]);
@@ -307,26 +299,62 @@
         return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
       };
 
+      /**
+       * The plain-language filter summary carried by every export format.
+       *
+       * #12's zero-cost half: the exported text must say which conditions produced it and that the
+       * ledger is inferred, or a pasted Markdown table becomes a number nobody can reproduce.
+       */
+      var exportFilters = function (data) {
+        var cond = data.conditions || {};
+        var parts = [];
+        if (cond.query) parts.push(t("export.metaQuery", { q: cond.query }));
+        var families = cond.typeSet ? Object.keys(cond.typeSet).filter(function (key) { return cond.typeSet[key] === true; }) : [];
+        var exts = [];
+        var extSet = cond.extSet || {};
+        Object.keys(extSet).forEach(function (family) {
+          Object.keys(extSet[family] || {}).forEach(function (ext) {
+            if (extSet[family][ext] === true) exts.push(ext === "" ? t("filter.noExt") : ext);
+          });
+        });
+        var types = families.map(categoryLabel).concat(exts);
+        if (types.length > 0) parts.push(t("export.metaTypes", { types: types.join(" / ") }));
+        if (cond.deletedOnly === true) parts.push(t("export.metaDeleted"));
+        if (cond.inferredOnly === true) parts.push(t("export.metaInferred"));
+        return parts.length === 0 ? t("export.metaNone") : parts.join(" · ");
+      };
+      var exportMeta = function (data) {
+        var scopeLabel = data.scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent");
+        return [
+          t("export.metaHeader", { scope: scopeLabel, time: fmtTime(data.generatedAt) }),
+          t("export.metaFilters", { filters: exportFilters(data) }),
+          t("export.metaCoverage")
+        ];
+      };
+
       var buildExport = function (format) {
         var data = exportRef.current || { rows: [] };
         var rows = data.rows || [];
-        if (format === "paths") return rows.map(function (row) { return row.file.path; }).join("\n");
+        var meta = exportMeta(data);
+        if (format === "paths") return meta.concat(rows.map(function (row) { return row.file.path; })).join("\n");
         if (format === "summary") {
           var used = rows.filter(function (row) { return (row.file.reads || 0) > 0; }).length;
           var createdRows = rows.filter(function (row) { return row.file.created === "confirmed" || row.file.created === "inferred"; }).length;
-          return t("export.titlePrefix") + (data.scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent")) +
-            (data.query ? t("export.query", { q: data.query }) : "") +
-            t("export.lines", { lines: rows.length, used: used, created: createdRows });
+          return meta.concat([
+            t("export.titlePrefix") + (data.scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent")) +
+              (data.query ? t("export.query", { q: data.query }) : "") +
+              t("export.lines", { lines: rows.length, used: used, created: createdRows })
+          ]).join("\n");
         }
         var header = format === "csv"
           ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated")]
           : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified")];
         if (format === "csv") {
-          return [header.map(csvCell).join(",")].concat(rows.map(function (row) {
+          return meta.concat([header.map(csvCell).join(",")], rows.map(function (row) {
             return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt)].map(csvCell).join(",");
           })).join("\n");
         }
-        var lines = ["| " + header.join(" | ") + " |", "|" + header.map(function () { return " --- "; }).join("|") + "|"];
+        var lines = meta.concat(["| " + header.join(" | ") + " |", "|" + header.map(function () { return " --- "; }).join("|") + "|"]);
         rows.forEach(function (row) {
           lines.push("| " + [
             row.sessionTitle.replace(/\|/g, "\\|"),
@@ -503,6 +531,13 @@
           }
           return;
         }
+        if (action.kind === "restat") {
+          // force=1 also drops the host's 20 s exists cache (index.js), so the re-check is honest
+          // instead of answering from the same stale stat the row was rendered from.
+          fetchScope(scopeRef.current, function () { return true; }, { force: true, silent: true });
+          notify(t("toast.rechecked"));
+          return;
+        }
         if (action.kind === "preview") { openDefault(file); return; }
         if (action.kind === "quick") { openPreview(file); return; }
         if (action.kind === "copy") { copyText(file.path, t("toast.copiedPath")); return; }
@@ -548,7 +583,11 @@
           title: sortTitleOf(target) + t("sort.directionHint"),
           items: keys.map(function (key) {
             return {
-              label: key.label,
+              // The key table stores i18n KEYS, not labels: reading it directly here printed
+              // "sort.lastUsed" in the menu. The pure-function tests could not see this (the table
+              // was correct; the render site forgot to translate), which is exactly what the
+              // headless UI regression exists to catch.
+              label: t(key.label),
               current: current.key === key.key,
               action: { kind: "sort", target: target, key: key.key }
             };
@@ -561,8 +600,8 @@
         // modal (which explains why) and the menu does not offer a dead action.
         var canHost = hostPreviewReady() && file !== null && file !== undefined && file.exists !== false;
         var items = [];
-        if (canHost) items.push({ label: t("menu.previewInSidebar"), action: { kind: "preview", file: file } });
-        items.push({ label: canHost ? t("menu.quick") : t("menu.preview"), action: { kind: "quick", file: file } });
+        if (canHost) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
+        items.push({ label: canHost ? t("menu.quick") : t("menu.preview"), title: t("menu.quickDetail"), action: { kind: "quick", file: file } });
         items.push({ sep: true });
         items.push({ label: t("menu.openWith"), labelOnly: true });
         if (list.length === 0) {
@@ -576,6 +615,10 @@
             action: { kind: "open", file: file, app: app.exe }
           });
         });
+        if (file.exists === false) {
+          items.push({ sep: true });
+          items.push({ label: t("menu.recheck"), title: t("menu.recheckDetail"), action: { kind: "restat", file: file } });
+        }
         items.push({ sep: true });
         items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
         items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
@@ -781,6 +824,26 @@
       // A single wrapped flex row put "Theme" past the right edge at 380px: it stayed
       // clickable in the DOM but half of it was outside the viewport, which is exactly
       // why only some of the four themes seemed reachable.
+      // Why auto-refresh is (or is not) running. The tooltip names the exact reason, so "paused"
+      // never leaves the reader guessing: manual off, all-sessions view, an open quick look, or a
+      // hidden panel. Ordering follows the poll gate below.
+      var pauseReason = "";
+      if (autoRefresh !== true) pauseReason = "manual";
+      else if (preview !== null) pauseReason = "preview";
+      else if (scope !== "current") pauseReason = "all";
+      else if (hidden === true) pauseReason = "hidden";
+      // Literal keys in a table (the i18n checker proves existence from literals; concatenation
+      // would show up as a dangling reference and the variants as dead entries).
+      var PAUSE_TITLE = {
+        manual: "toolbar.pausedManual",
+        preview: "toolbar.pausedPreview",
+        all: "toolbar.pausedAll",
+        hidden: "toolbar.pausedHidden"
+      };
+      var autoTitle = pauseReason === ""
+        ? t("toolbar.autoDesc")
+        : t(PAUSE_TITLE[pauseReason] || PAUSE_TITLE.manual) + t("toolbar.pausedResume");
+
       var header = h("div", { style: S.bar },
         h("div", { style: S.barRow },
           h("span", { style: S.title }, t("toolbar.title")),
@@ -794,7 +857,7 @@
           h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
           h("button", {
             style: autoRefresh ? S.buttonOn : S.button,
-            title: autoRefresh ? t("toolbar.autoDesc") : t("toolbar.pausedDesc"),
+            title: autoTitle,
             onClick: function () { setAutoRefresh(!autoRefresh); }
           }, autoRefresh ? t("toolbar.auto") : t("toolbar.paused")),
           h("button", {
@@ -821,8 +884,22 @@
           // "I fixed it" and "you are looking at the old code" look identical from both sides.
           h("span", {
             style: { marginLeft: "auto", fontSize: "10px", opacity: 0.45, letterSpacing: "0.02em" },
-            title: "doc-ledger build"
-          }, BUILD_TAG)
+            title: runtimeConfig !== null ? "doc-ledger build · v" + ((runtimeConfig.plugin && runtimeConfig.plugin.version) || "?") : "doc-ledger build"
+          }, BUILD_TAG),
+          // The review's #14: "experimental / Windows-only / narrow compatibility" must be visible
+          // in the product itself, not only in the README. This tag is always present; its tooltip
+          // carries the exact plugin version, platform, Node and the declared compatibility range.
+          h("span", {
+            style: S.experimental,
+            title: runtimeConfig !== null
+              ? t("toolbar.experimentalTitle", {
+                version: "v" + ((runtimeConfig.plugin && runtimeConfig.plugin.version) || "?"),
+                platform: (runtimeConfig.runtime && runtimeConfig.runtime.platform) || "?",
+                node: (runtimeConfig.runtime && runtimeConfig.runtime.node) || "?",
+                compat: (runtimeConfig.compatibility && runtimeConfig.compatibility.dsh) || "?"
+              })
+              : t("toolbar.experimental")
+          }, t("toolbar.experimental"))
         )
       );
 
@@ -969,6 +1046,7 @@
                 h("button", { style: S.button, onClick: function () { setPreview(null); } }, t("preview.close"))
               )
             ),
+            h("div", { style: S.modalMeta, title: t("preview.modeHintTitle") }, t("preview.modeHint")),
             previewMeta,
             previewNotice,
             h("pre", { ref: preRef, style: S.pre, tabIndex: 0 },
@@ -1009,9 +1087,9 @@
        * list and forgotten by another. Memoised on the signature so a re-render does not
        * invalidate every card.
        */
-      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly });
+      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly });
       var conditions = react.useMemo(function () {
-        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly });
+        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly });
       }, [filterSig]);
       var passesFilters = function (file) {
         return rowPasses(file, conditions);
@@ -1037,6 +1115,7 @@
       // can never disagree. It used to be incremented per `exists === false` row regardless of
       // the other terms, which read "deleted 1" under a "code" filter that matched no rows.
       visible.deleted = countDeleted(sessions, conditions);
+      var inferredCount = countInferred(sessions, conditions);
       if (!filterActive) {
         visible.sessions = sessions.length;
         visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
@@ -1048,18 +1127,6 @@
         return right.count - left.count || left.key.localeCompare(right.key);
       });
 
-      // Resolved here rather than beside the cards because the summary needs it too: while a
-      // session is entered the card list is that one session, and a header still reporting the whole
-      // board ("3 sessions · …") contradicted what was on screen.
-      var enteredSession = null;
-      if (enteredVisible === true) {
-        for (var ei = 0; ei < sessions.length; ei += 1) {
-          if (sessions[ei].sessionId === entered) { enteredSession = sessions[ei]; break; }
-        }
-      }
-      var enteredCounts = (enteredSession !== null && enteredSession.counts) || null;
-
-
       // What the export actions copy: the rows currently visible after scope + search.
       var exportRows = [];
       sessions.forEach(function (session) {
@@ -1070,18 +1137,10 @@
         });
       });
       // Keep the last good export content while a new payload is loading.
-      if (ready) exportRef.current = { rows: exportRows, scope: scope, query: query };
+      if (ready) exportRef.current = { rows: exportRows, scope: scope, query: query, conditions: conditions, generatedAt: payload.generatedAt };
       // Stable dispatchers: memoised cards must not see a new callback on every render.
       var rowHandlers = useHandlers({ open: openDefault, quick: openPreview, menu: openFileMenu, sortMenu: openSortMenu, sessionMenu: openSessionMenu });
       var toggleCard = react.useCallback(function (id) {
-        // In the grid preset a click enters the session: the board is replaced by that session's
-        // card. Only "all sessions" is affected; "current session" already is a single card and
-        // keeps the ordinary expansion below.
-        if (styleThemeRef.current === "grid" && separateRef.current === true && scopeRef.current !== "current") {
-          setEntered(function (previous) { return previous === id ? null : id; });
-          setEnteredOpen(true);
-          return;
-        }
         // Clicking a card always mounts it, even when it is far below the fold.
         var list = listRef.current;
         if (list !== null && list !== undefined) {
@@ -1300,23 +1359,50 @@
 
       var summaryLine = ready ? h("div", { style: S.summary },
         h("span", { style: S.summaryText },
-          (enteredCounts !== null
-            ? t("enter.summary", {
-                used: enteredCounts.used || 0,
-                created: enteredCounts.created || 0,
-                reads: enteredCounts.reads || 0,
-                writes: enteredCounts.writes || 0
-              })
-            : t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 })) +
-          (filterActive && enteredCounts === null ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
-          (payload.truncated === true && enteredCounts === null ? t("summary.onlyRecentLine", { shown: payload.maxSessions, total: payload.totalSessions }) : "")),
+          t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
+          (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
+          (payload.truncated === true ? t("summary.onlyRecentLine", { shown: payload.maxSessions, total: payload.totalSessions }) : "")),
         payload.truncated === true && scope === "all" ? h("button", {
           type: "button",
           style: Object.assign({}, S.button, { flex: "0 0 auto", padding: "1px 8px", fontSize: "11px" }),
           onClick: function () { loadEarlier(payload.maxSessions || 40); }
         }, t("summary.loadEarlier")) : null,
+        h(Freshness, { generatedAt: payload.generatedAt }),
         expandAllButton
       ) : null;
+
+      // The honesty note is fixed, not a tooltip: the whole point of #1 is that a reader cannot
+      // mistake an inferred list for a complete record.
+      var coverageLine = ready ? h("div", { style: S.coverage, title: t("summary.coverage") }, t("summary.coverage")) : null;
+
+      // Capability degradation, collected from the host's /api/config probe and from this build's
+      // own optional services. The point is that a missing capability is *visible* (#14 / O01),
+      // instead of showing as "the menu is a bit shorter" or "the list is empty".
+      var degradedReasons = [];
+      if (runtimeConfig !== null) {
+        var runtimeInfo = runtimeConfig.runtime || {};
+        var capabilityInfo = runtimeConfig.capabilities || {};
+        if (typeof runtimeInfo.platform === "string" && runtimeInfo.platform !== "" && runtimeInfo.platform !== "win32") {
+          degradedReasons.push(t("degraded.platform", { platform: runtimeInfo.platform }));
+        }
+        if (capabilityInfo.sessionQuery === false) degradedReasons.push(t("degraded.sessionQuery"));
+        (runtimeConfig.degraded || []).forEach(function (entry) {
+          if (entry === null || entry === undefined) return;
+          var code = String(entry.code || "");
+          if (code === "sessionQuery" && capabilityInfo.sessionQuery === false) return; // already listed
+          if (code === "platform") return; // covered by runtime.platform above
+          var detail = String(entry.detail || code);
+          if (detail !== "") degradedReasons.push(detail);
+        });
+      }
+      if (hostPreviewReady() === false) degradedReasons.push(t("degraded.openResource"));
+      if (canJumpToSession() === false) degradedReasons.push(t("degraded.uiWorkspace"));
+      var degradedNotice = degradedReasons.length === 0 ? null : h("div", {
+        style: S.degraded,
+        role: "status",
+        "data-degraded": "1",
+        title: degradedReasons.join(" ")
+      }, degradedReasons.join(" "));
 
       var sectionsOf = function (id) {
         return {
@@ -1348,14 +1434,9 @@
           usedLabel: labelOf(USED_KEYS, usedSort),
           createdLabel: labelOf(CREATED_KEYS, createdSort),
           modifiedLabel: labelOf(MODIFIED_KEYS, modifiedSort),
-          // A grid board card is never expanded: clicking it enters the session instead (see
-          // toggleCard). Honouring a stale `cardOpen` entry left over from another preset made one
-          // card 595px tall beside 35px neighbours — measured exactly that — which is the hole this
-          // preset exists to avoid. "current session" keeps the ordinary behaviour: one card, and
-          // it is open by default.
-          open: (theme === "grid" && scope !== "current" && separate === true)
-            ? false
-            : (override !== undefined ? override : (scope === "current")),
+          // The current-session view is a single card, open by default; any other view honours the
+          // per-card collapse state.
+          open: override !== undefined ? override : (scope === "current"),
           usedOpen: sections.usedOpen,
           createdOpen: sections.createdOpen,
           modifiedOpen: sections.modifiedOpen,
@@ -1378,30 +1459,7 @@
       };
 
       var cards = [];
-      // Grid preset, "all sessions", a session entered: exactly one full-width card, always open,
-      // with a back affordance above it. The board is not rendered at all, so nothing is covered
-      // and nothing shifts.
-      // `enteredSession` was resolved above, next to the summary that also needs it.
-      if (enteredSession !== null) {
-        var enteredProps = cardProps(enteredSession, 0);
-        // Its own collapsed/expanded state, independent of the board's. Reading it through the
-        // same `cardOpen` map would collide with the board entry for this session.
-        enteredProps.open = enteredOpen;
-        enteredProps.near = true;
-        // The header collapses/expands this card only. Leaving the session has exactly one
-        // affordance — the back bar above — so a click on the title never throws the reader out
-        // of the session they just entered.
-        enteredProps.onToggleCard = function () {
-          setEnteredOpen(function (previous) { return previous !== true; });
-        };
-        enteredProps.entered = true;
-        // Apply the same rule the board uses before it creates a card. SessionCard returns null when
-        // nothing inside it matches, so without this check a filter that matched nothing in this
-        // session deleted the card but left the back bar sitting over a blank area — measured: card
-        // absent, back bar present, no empty-state text anywhere. With the card withheld, `body`
-        // falls through to the normal empty message and the back bar remains as the way out.
-        cards = hasVisibleRow(enteredSession.files) ? [h(SessionCard, enteredProps)] : [];
-      } else if (separate) {
+      if (separate) {
         cards = sessions
           .filter(function (session) { return hasVisibleRow(session.files); })
           .map(function (session, index) { return h(SessionCard, cardProps(session, index)); });
@@ -1411,15 +1469,7 @@
         flatProps.usedSort = usedSort;
         flatProps.createdSort = createdSort;
         flatProps.open = cardOpen.__flat__ !== false;
-        // Under the grid preset this head does nothing (its toggle returns early), so render it as
-        // a plain element instead of a focusable button.
-        flatProps.headInert = theme === "grid";
         flatProps.onToggleCard = function () {
-          // The merged card has nothing to enter, and toggling it in the grid preset is a trap:
-          // its header looks like every other card's, so a reader clicks it and the whole list
-          // collapses to a 35px strip. In the grid preset the merged card's header is inert;
-          // the board's other presets keep the collapse.
-          if (styleThemeRef.current === "grid") return;
           setCardOpen(function (previous) {
             var next = Object.assign({}, previous);
             next.__flat__ = previous.__flat__ === false ? true : false;
@@ -1433,19 +1483,6 @@
       var placeholder = activeState.status === "error"
         ? t("empty.readFailed") + activeState.message
         : t("preview.loading");
-      // The way back out of an entered session. Rendered above the list rather than floated, so it
-      // can never cover a row.
-      var backBar = enteredSession !== null ? h("div", { style: S.backBar },
-        h("button", {
-          type: "button",
-          style: S.backButton,
-          onClick: function () { setEntered(null); },
-          onFocus: ringOn,
-          onBlur: ringOff
-        }, "\u2190 " + t("enter.back")),
-        h("span", { style: S.backLabel }, t("enter.hint"))
-      ) : null;
-
       var body = !ready
         ? h("div", { style: S.empty }, placeholder)
         : (cards.length > 0 ? cards : h("div", { style: S.empty }, emptyText));
@@ -1477,13 +1514,12 @@
        * terms, so a number in the panel is the number of rows the reader gets after ticking it.
        */
       // Drives the reset control: either level of the type filter counts, plus "only deleted".
-      var anyFilter = typeFilterActive(typeFilter) || deletedOnly === true;
-
       var typeTree = [];
       var censusByFamily = {};
       sessions.forEach(function (session) {
         (session.files || []).forEach(function (file) {
           if (deletedOnly === true && file.exists !== false) return;
+          if (inferredOnly === true && file.created !== "inferred") return;
           if (!matches(file, query)) return;
           var family = String(file.category || "other");
           censusByFamily[family] = censusByFamily[family] || [];
@@ -1560,6 +1596,70 @@
         // Armed with nothing to show: keep the selected tint (it IS on) and let the number say 0.
         h("span", { style: deletedArmed === true ? S.chipCountOn : S.chipCount }, String(deletedCount))
       ));
+
+      // "Inferred only" rides beside "deleted": both are views over the whole list rather than
+      // types, and both keep their tint from their own state, never from the count.
+      var inferredArmed = inferredOnly === true;
+      familyRow.push(h("button", {
+        key: "tf:inferred",
+        type: "button",
+        style: inferredArmed === true ? S.typeChipOn : S.typeChip,
+        "aria-pressed": inferredArmed,
+        "aria-label": inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
+        title: inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
+        onFocus: ringOn,
+        onBlur: ringOff,
+        onClick: function (event) {
+          event.stopPropagation();
+          setInferredOnly(function (previous) { return previous !== true; });
+        }
+      },
+        h("span", null, t("filter.inferred")),
+        h("span", { style: inferredArmed === true ? S.chipCountOn : S.chipCount }, String(inferredCount))
+      ));
+
+      // The simple/advanced switch lives at the end of row 1: that row is the one control that can
+      // never be hidden by the state it switches, so the toggle itself cannot disappear.
+      var filterModeAdvanced = filterMode === "advanced";
+      familyRow.push(h("button", {
+        key: "tf:mode",
+        type: "button",
+        style: filterModeAdvanced ? S.typeChipOn : S.typeChip,
+        "aria-pressed": filterModeAdvanced,
+        "data-filter-mode": filterMode,
+        title: t("filter.modeTitle"),
+        onFocus: ringOn,
+        onBlur: ringOff,
+        onClick: function (event) {
+          event.stopPropagation();
+          setFilterMode(filterModeAdvanced ? "simple" : "advanced");
+        }
+      }, filterModeAdvanced ? t("filter.modeSwitchAdvanced") : t("filter.modeSwitchSimple")));
+
+      // The single "clear" action, rendered in row 3 in advanced mode and appended to row 1 in
+      // simple mode. Simple mode never hides an active condition: the type chips stay lit, the
+      // extension row appears as soon as it is needed, and this action is always reachable.
+      var clearFilterButton = h("button", {
+        key: "clear",
+        type: "button",
+        style: S.filterAction,
+        title: t("filter.clearTitle"),
+        "aria-label": t("filter.clearAria"),
+        onMouseEnter: hoverOn,
+        onMouseLeave: hoverOff,
+        onFocus: ringOn,
+        onBlur: ringOff,
+        onClick: function () {
+          var cleared = typeFilterOf(null, null);
+          setTypeFilter(cleared);
+          persistTypeFilter(cleared);
+          setDeletedOnly(false);
+          setInferredOnly(false);
+        }
+      }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear"));
+      if (filterMode === "simple" && (typeFilterActive(typeFilter) || deletedOnly === true || inferredOnly === true)) {
+        familyRow.push(clearFilterButton);
+      }
 
       // Row 2 shows the extensions of whichever families are ticked on row 1 — ticking a family is
       // what asks for its breakdown. The two levels stay mutually exclusive, but that is enforced
@@ -1685,45 +1785,39 @@
         );
       };
 
-      var filterBar = h("div", { style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }) },
+      // Simple mode shows row 2 only when a selection makes it meaningful (a ticked family or a
+      // ticked extension), so an active extension filter can never become invisible. Advanced mode
+      // keeps the full three-row model. Row 3 exists only in advanced mode; simple mode carries the
+      // clear action in row 1 instead.
+      var extRowVisible = extRow.length > 0
+        && (filterMode === "advanced" || families.length > 0 || selectedExts.length > 0);
+      var selectedRowVisible = filterMode === "advanced"
+        && (selections.length > 0 || deletedOnly === true || inferredOnly === true);
+      var filterBar = h("div", {
+        style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }),
+        "data-filter-mode": filterMode
+      },
         filterRow("type", t("sort.type"), t("filter.typePick"),
           familyRow.length === 0
             ? [h("span", { key: "none", style: S.typeEmptyInline }, t("filter.noTypes"))]
             : familyRow
         ),
-        extRow.length === 0 ? null : filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow),
+        extRowVisible ? filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow) : null,
         // The row appears whenever *any* filter is on, not only when a type is ticked: "clear"
-        // also switches off "deleted only", and hiding it in that state left the reader with no
-        // way back except re-ticking a type and then clearing.
-        selections.length === 0 && deletedOnly !== true
-          ? null
-          : filterRow("sel", t("filter.selected"), t("filter.selected"), selectedRow.concat([
-              h("button", {
-                key: "clear",
-                type: "button",
-                style: S.filterAction,
-                title: t("filter.clearTitle"),
-                "aria-label": t("filter.clearAria"),
-                onMouseEnter: hoverOn,
-                onMouseLeave: hoverOff,
-                onFocus: ringOn,
-                onBlur: ringOff,
-                onClick: function () {
-                  var cleared = typeFilterOf(null, null);
-                  setTypeFilter(cleared);
-                  persistTypeFilter(cleared);
-                  setDeletedOnly(false);
-                }
-              }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear"))
-            ]))
+        // also switches off "deleted only" and "inferred only", and hiding it in that state left
+        // the reader with no way back except re-ticking a type and then clearing.
+        selectedRowVisible
+          ? filterRow("sel", t("filter.selected"), t("filter.selected"), selectedRow.concat([clearFilterButton]))
+          : null
       );
 
       return h("div", { "data-doc-ledger-root": "1", style: S.root, onClick: function () { if (menu !== null) setMenu(null); } },
         header,
+        degradedNotice,
         summaryLine,
+        coverageLine,
         notice,
         filterBar,
-        backBar,
         h("div", { ref: listRef, style: S.list, onScroll: onListScroll }, body),
         h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),
         renderModal(),
