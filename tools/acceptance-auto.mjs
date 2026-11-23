@@ -6,7 +6,8 @@
  *   - **A** items are already covered by `npm test` / `check:ui` / `check:client` / `check:docs`;
  *     the only thing missing was a machine-readable verdict, so a tester had to re-derive them by
  *     hand. This script produces that verdict.
- *   - **B** is the one real-machine sample (desktop `file://` headers); it cannot be automated and
+ *   - **B** is the one real-machine step (verify the desktop link and record what the host forwards);
+ *     it cannot be automated and
  *     is documented separately in `docs/acceptance-*` §B.
  *   - **C** is human visual inspection (slot props, theme tokens, locale switch).
  *
@@ -101,7 +102,7 @@ for (const result of results) {
 console.log("");
 if (failed === 0) {
   console.log("A 层全部通过（" + results.length + " 项）——可以勾掉验收清单的 A 段。");
-  console.log("B 层（桌面版 file:// 请求头采样）与 C 层（人工目视）仍需真机完成。");
+  console.log("B 层（桌面版链路验证，见 docs/file-origin-sample.md）与 C 层（人工目视）仍需真机完成。");
 } else {
   console.log("A 层有 " + failed + " 项失败，不要勾任何 A 项。");
 }

@@ -215,6 +215,109 @@ check("/api/file-uses 与 /api/file 同级：外部 Origin / 外部 Referer 都�
   assert.equal(nullOrigin.status, 403, "file:// 形状的 Origin: null 目前按既有规则拒绝");
 });
 
+// --- the desktop renderer (host-protocol allowlist, design §5.2) ------------
+// Measured on the real machine (2026-11-23): DSH Desktop loads the panel from `dsh-app://app/`,
+// not `file://`, and its Electron main process forwards `/doc-ledger/*` to this loopback server
+// after stripping host / origin / cookie / sec-fetch-site. `referer` is the one header it does NOT
+// strip, and the host itself already rejects any origin other than absent / `dsh-app://app` — so
+// this allowlist is the depth that keeps a future host from breaking the desktop wholesale.
+check("桌面版：Origin 为宿主私有协议 dsh-app://app 时放行", async () => {
+  const r = await call("/api/config", { headers: { origin: "dsh-app://app" } });
+  assert.equal(r.status, 200, "桌面 renderer 的 Origin 必须放行，否则宿主一旦不剥离 origin 就整体失效");
+  assert.equal(r.json.ok, true);
+});
+
+check("桌面版：Referer 为 dsh-app://app/ 时放行（宿主不剥离 referer）", async () => {
+  const r = await call("/api/config", { headers: { referer: "dsh-app://app/" } });
+  assert.equal(r.status, 200);
+});
+
+check("桌面版：Referer 带完整路径 dsh-app://app/index.html 时放行", async () => {
+  const r = await call("/api/config", { headers: { referer: "dsh-app://app/index.html" } });
+  assert.equal(r.status, 200);
+});
+
+check("桌面版：宿主协议必须精确匹配——dsh-app://evil 仍被 403", async () => {
+  const r = await call("/api/config", { headers: { origin: "dsh-app://evil" } });
+  assert.equal(r.status, 403, "只认 host=app 这一个字面量，不能按前缀放行");
+});
+
+check("桌面版：端口混淆 dsh-app://app:8080 仍被 403", async () => {
+  const r = await call("/api/config", { headers: { origin: "dsh-app://app:8080" } });
+  assert.equal(r.status, 403, "带端口的宿主协议不是桌面 renderer 的 origin");
+});
+
+check("桌面版：Origin: null 仍然 403（回归保护）", async () => {
+  // The design keeps `null` rejected FIRST: a local file:// page cannot reach loopback anyway
+  // (three fetch shapes all failed inside the browser stack, no request reached the server), so
+  // allowing it would only widen the surface to sandboxed frames and data: URLs.
+  const r = await call("/api/config", { headers: { origin: "null" } });
+  assert.equal(r.status, 403);
+});
+
+check("桌面版：宿主转发后的真实形态（无 Origin / 无 Site + dsh-auth cookie）放行", async () => {
+  // Exactly what forwardWebRequest produces: host rebuilt by Node fetch, four headers stripped,
+  // the host-issued auth cookie injected.
+  const r = await call("/api/all?scope=current", { headers: { cookie: "dsh-auth-token=probe" } });
+  assert.equal(r.status, 200, "桌面版的正常形态必须可用");
+  assert.equal(r.json.ok, true);
+});
+
+check("debug 模式下首个通过请求也会落一条 PASS 样本（解 R3：健康桌面也要有证据）", async () => {
+  // The rejection-only recorder could never answer "is the desktop blocked?" — a healthy desktop
+  // produces no rejections at all. With `debug: true`, the first PASSING /api/config is recorded
+  // instead, so the evidence file always exists and always describes the real forwarded shape.
+  const samplePath = join(homedir(), ".dsh", "doc-ledger-origin-sample.json");
+  const previous = existsSync(samplePath) ? readFileSync(samplePath, "utf8") : null;
+  const debugRegistrations = [];
+  const debugCtx = Object.assign({}, ctx, {
+    webServer: { register: (spec) => { debugRegistrations.push(spec); return () => {}; } }
+  });
+  try {
+    apply(debugCtx, { debug: true });
+    const debugRoute = debugRegistrations[0];
+    const debugServer = createServer((req, res) => debugRoute.handler(req, res));
+    await new Promise((resolve) => debugServer.listen(0, "127.0.0.1", resolve));
+    const debugBase = "http://127.0.0.1:" + debugServer.address().port + "/doc-ledger";
+    try {
+      // A desktop-shaped request: no origin, no sec-fetch-site, an auth cookie.
+      const r = await fetch(debugBase + "/api/config", { headers: { cookie: "dsh-auth-token=probe" } });
+      assert.equal(r.status, 200);
+      const document = JSON.parse(readFileSync(samplePath, "utf8"));
+      const pass = document.samples.filter((sample) => /PASS/.test(String(sample.reason)));
+      assert.equal(pass.length, 1, "首个通过请求必须落一条 PASS 样本，实际 " + JSON.stringify(document.samples.map((s) => s.reason)));
+      assert.equal(pass[0].origin, null, "PASS 样本要记录「没有 Origin」这个事实");
+      assert.equal(pass[0].hasAcceptEncoding !== undefined, true, "样本要带完整头形状");
+      // Exactly once per process: a second /api/config must not append again.
+      await fetch(debugBase + "/api/config", { headers: { cookie: "dsh-auth-token=probe" } });
+      const after = JSON.parse(readFileSync(samplePath, "utf8"));
+      assert.equal(after.samples.filter((sample) => /PASS/.test(String(sample.reason))).length, 1, "PASS 样本每进程只写一次");
+    } finally {
+      await new Promise((resolve) => debugServer.close(resolve));
+    }
+  } finally {
+    if (previous === null) rmSync(samplePath, { force: true });
+    else writeFileSync(samplePath, previous, "utf8");
+  }
+});
+
+check("/api/config 的 observed 字段报告它真正看到的头（桌面取证）", async () => {
+  const plain = await call("/api/config");
+  assert.equal(plain.status, 200);
+  assert.ok(plain.json.data.observed !== null && typeof plain.json.data.observed === "object", "必须带 observed");
+  assert.equal(typeof plain.json.data.observed.host, "string");
+  assert.equal(plain.json.data.observed.hasOrigin, false, "没发 Origin 时必须报 false");
+  assert.equal(plain.json.data.observed.origin, null);
+  const desktop = await call("/api/config", { headers: { origin: "dsh-app://app", referer: "dsh-app://app/", cookie: "dsh-auth-token=x" } });
+  assert.equal(desktop.status, 200);
+  const seen = desktop.json.data.observed;
+  assert.equal(seen.hasOrigin, true);
+  assert.equal(seen.origin, "dsh-app://app", "observed 必须原样回报 origin，供真机核对");
+  assert.equal(seen.hasReferer, true);
+  assert.equal(seen.referer, "dsh-app://app/");
+  assert.equal(seen.hasAuthCookie, true, "宿主的 dsh-auth-* cookie 要能被观测到");
+});
+
 check("回环 Host（127.0.0.1 / localhost / [::1]）都放行", async () => {
   for (const host of ["127.0.0.1:" + server.address().port, "localhost:" + server.address().port, "[::1]:" + server.address().port]) {
     const r = await callRaw(host, "/api/config");
@@ -291,7 +394,7 @@ check("畸形 Origin 被 403 拒绝", async () => {
   assert.match(r.json.error, /Origin/);
 });
 
-check("file:// 形状（Origin: null）仍被 403——桌面版请求头形态待真机采样", async () => {
+check("file:// 形状（Origin: null）仍被 403——本机 html 与 sandboxed frame 都是这个形状", async () => {
   // `Origin: null` is what a sandboxed/file:// page sends. The current rule rejects it, which
   // either blocks the whole desktop panel or (if the real desktop shell omits the header) is
   // bypassed; that ambiguity is exactly why README lists it as unverified and why O08 asks for a

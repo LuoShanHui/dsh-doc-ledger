@@ -19,14 +19,12 @@
 - [ ] 切换宿主界面语言（zh ⇄ en）后，面板文案、排序菜单、暂停原因、覆盖率说明、降级提示都跟着切，无裸 key；
 - [ ] 明暗主题切换后面板重绘，无残留的旧配色。
 
-## 3. 桌面版 `file://` 请求头采样（O08 P0-3）
+## 3. 桌面版链路验证（原「`file://` 请求头采样」；2026-11-23 真机结论：桌面版是 `dsh-app://app/`）
 
-- [ ] 在桌面版（`file://` 载入）打开面板，确认面板能加载数据（当前规则对 `Origin: null` 是 403；
-      若被挡，记录实际请求头）；
-- [ ] 抓一次面板发出的 `/doc-ledger/api/all` 请求头，记录 `Host` / `Origin` / `Referer` /
-      `Sec-Fetch-Site` 的真实形态（DevTools Network 或代理均可）；
-- [ ] 把采样结果写进 README「已验证 / 未验证」，并据此决定 `file://` 白名单规则（**采样前不改规则**）；
-- [ ] 手工 HTTP 报文复核：跨站 `Origin` / `Origin: null` / 外部 `Referer` 仍是 403，台账外路径仍是 403。
+- [ ] 桌面版打开面板确认有数据；`~/.dsh/doc-ledger-client.log` 出现 `all ok`、`href: "dsh-app://app/"`
+- [ ] `/doc-ledger/api/config` 的 `observed` 字段记录真实头形态（见 `docs/file-origin-sample.md`）
+- [ ] 采样文件无 `Origin: null` / `Referer: dsh-app://…` 的拒绝记录
+- [ ] 规则维持：`dsh-app://app` 精确放行（`evil` / 端口混淆 / `null` 仍 403），由 `tools/route-check.mjs` 的桌面断言守着
 
 ## 4. Windows 专属能力（真机）
 

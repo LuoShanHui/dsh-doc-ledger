@@ -15,6 +15,27 @@
 
 ### Added
 
+- **桌面版链路支持：方案 B′（真机实测后的正确机制）**：2026-11-23 真机只读验证推翻了此前「桌面版是
+  `file://`」的前提——桌面 renderer 用的是宿主私有协议 **`dsh-app://app/`**（`--standard-schemes=dsh-app`），
+  `/doc-ledger/*` 由 Electron 主进程 `protocol.handle("dsh-app")` → `forwardWebRequest` 用 Node `fetch`
+  转发到回环端口，转发时**剥离 `host`/`origin`/`cookie`/`sec-fetch-site`、注入 `dsh-auth-token`**。
+  因此桌面版在插件看来就是「非浏览器客户端」，**一直在正常工作**；原方案 B 的 nonce / CORS / 绝对 BASE
+  三块基石全部落空。据此实现方案 B′：
+  - **`originProblem` 增加宿主协议精确白名单**（`isHostProtocolUrl`：`protocol === "dsh-app:"` 且
+    `host === "app"`，逐字面量、无前缀匹配、无端口）：放行桌面 renderer 自己的 `Origin` / `Referer`，
+    使宿主未来停止剥离那四个头时桌面版不会整体失效；`Origin: null` 仍**先于**白名单被拒
+    （本机 `file://` 页面实测根本到不了回环，三种 fetch 全在浏览器网络层失败，放行它只会扩大攻击面）。
+  - **`/api/config` 增加 `observed` 观测字段**：回报插件真正看到的 host / origin / referer /
+    sec-fetch-site / hasAuthCookie，真机打开一次面板就能核对链路，不需要 DevTools 或抓包。
+  - **采样文件补「通过样本」**：`debug: true` 时首个通过的 `/api/config` 也落一条 `PASS` 样本——
+    只记录被拒请求的旧机制在健康桌面上永远采不到证据，B 层门禁因此「结构性无法回答」。
+  - `route-check` 新增 **9 项桌面断言**（37 → 46）：`dsh-app://app` 放行、`Referer` 放行（含完整路径）、
+    `dsh-app://evil` / `dsh-app://app:8080` / `Origin: null` 仍拒、宿主转发形态 200、`observed` 字段、
+    PASS 样本去重。本机复测记录：当前运行态（插件 0.5.0）对 `Origin: dsh-app://app` 与
+    `Referer: dsh-app://app/` 都是 403，正是 R1 / R2 要消除的风险。
+  - **文档纠错（R4）**：README ×2 / SECURITY / 两份验收清单 / 采样记录 / `route-check` 与
+    `acceptance-auto` 的注释里共 15 处「桌面版 = `file://`」全部改正，并加一条一致性断言
+    （文档必须写明 `dsh-app://app`、代码必须有精确白名单与 `observed`、旧措辞不得复现）。
 - **`GET /api/file-uses?path=&session=`（#10 第二期）**：按需返回单个文件的逐次操作时间轴
   `uses[{kind,op,time,seq,turn}]`。两种形态共用一条路由——带 `session` 时只回该会话（面板的
   「操作记录」抽屉），不带时聚合**所有常驻台账**并按会话分组（合并视图的归属）。

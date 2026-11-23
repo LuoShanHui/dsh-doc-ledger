@@ -272,13 +272,48 @@ export function cacheGraphProblems() {
 }
 
 /**
- * The desktop `file://` request-header sample (the one security-relevant unknown).
+ * Host-owned privileged schemes.
  *
- * The origin rule rejects `Origin: null`, which a `file://` page may well send. Whether that
- * blocks the desktop build entirely is unknowable without one real sample, and the optimization
- * review is explicit: **do not change the rule before sampling**. So the plugin records the shape
- * of every request the guard rejects. A tester opens the panel on a real machine, gets a 403 (or
- * not), and the exact headers are already on disk — no DevTools, no proxy, no manual transcription.
+ * `dsh-app://app` is DSH Desktop's own scheme: the shell registers it through
+ * `registerSchemesAsPrivileged` as standard + secure + cors + fetch + codeCache, and its
+ * renderer loads the panel from `dsh-app://app/`. Desktop support is therefore NOT `file://`
+ * (measured 2026-11-23: the renderer command line carries `--standard-schemes=dsh-app`, and the
+ * host forwards non-static paths to the loopback backend).
+ *
+ * Why allowing it is safe while allowing `null` is not:
+ *  - `Origin` / `Referer` are forbidden headers: page script cannot set them, so an ordinary
+ *    http(s) page can never produce this value;
+ *  - a local `file://` page is an opaque origin — it sends `null`, never `dsh-app://app`;
+ *  - only DSH's own renderer has this origin, and the host's own forwarder already checks it
+ *    (`forwardWebRequest` rejects anything but absent / `dsh-app://app`), so this is depth, not
+ *    the primary defence.
+ *
+ * **Exact literals only** — no prefix matching, no wildcard, no port. `dsh-app://evil`,
+ * `dsh-app://app:8080` and `dsh-app://app.evil.test` all stay rejected.
+ */
+export function isHostProtocolUrl(value) {
+  if (typeof value !== "string" || value === "") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "dsh-app:" && url.host === "app";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The desktop link evidence recorder.
+ *
+ * It used to record only the shapes the origin guard REJECTED, on the assumption that the desktop
+ * was `file://` and might be blocked. The 2026-11-23 real-machine check reversed that premise: the
+ * desktop renderer is `dsh-app://app/`, the host's forwarder strips `origin` / `sec-fetch-site`, and
+ * the panel has been working all along. A rejection-only recorder therefore cannot answer "is the
+ * desktop blocked?" — on a healthy desktop it never writes anything.
+ *
+ * So it now records BOTH outcomes:
+ *  - a rejected request (any route) — the old behaviour, still useful for real attacks;
+ *  - the first request that PASSES, gated on `debug: true` and on `/api/config` (see the dispatch),
+ *    so a healthy desktop leaves one `PASS` sample with its real header shape.
  *
  * Bounded and best effort on purpose: at most `ORIGIN_SAMPLE_MAX` distinct shapes per process,
  * 200 chars per value, and a failure to write must never affect the response.
@@ -435,7 +470,11 @@ export function apply(ctx, config = {}) {
    *     this guard existed: `/api/file` returned the full body of a ledger document and
    *     `/icon` launched PowerShell, all from a rebinding origin.
    *  2. **Sec-Fetch-Site** must not be cross-site / same-site (a page the user visited).
-   *  3. **Origin / Referer**, when present, must name that same loopback host.
+   *  3. **Origin / Referer**, when present, must name that same loopback host — or be the host's own
+   *     privileged scheme (`dsh-app://app`, the Desktop renderer). `Origin: null` is rejected
+   *     first: a local `file://` page cannot reach loopback anyway (measured: three fetch shapes
+   *     all failed inside the browser network stack, no request ever reached the server), so
+   *     allowing it would only widen the surface to sandboxed iframes and `data:` pages.
    */
   function originProblem(req) {
     const headers = req?.headers ?? {};
@@ -445,19 +484,28 @@ export function apply(ctx, config = {}) {
     if (site === "cross-site" || site === "same-site") return "Sec-Fetch-Site: " + site;
     const origin = headers.origin;
     if (typeof origin === "string" && origin !== "") {
+      // `null` stays rejected BEFORE the host-protocol branch: it is the shape every local file
+      // and every sandboxed frame produces, and it cannot be told apart from an attacker's page.
       if (origin === "null") return "Origin: null";
-      try {
-        if (new URL(origin).host !== host) return "Origin: " + origin;
-      } catch {
-        return "Origin: unparsable";
+      if (!isHostProtocolUrl(origin)) {
+        try {
+          if (new URL(origin).host !== host) return "Origin: " + origin;
+        } catch {
+          return "Origin: unparsable";
+        }
       }
     }
     const referer = headers.referer;
     if (typeof referer === "string" && referer !== "") {
-      try {
-        if (new URL(referer).host !== host) return "Referer: " + referer;
-      } catch {
-        return "Referer: unparsable";
+      // `referer` is the one browser header the host's forwarder does NOT strip (it removes host,
+      // origin, cookie and sec-fetch-site). Without this branch a future Electron that starts
+      // sending Referer would break the desktop build wholesale.
+      if (!isHostProtocolUrl(referer)) {
+        try {
+          if (new URL(referer).host !== host) return "Referer: " + referer;
+        } catch {
+          return "Referer: unparsable";
+        }
       }
     }
     return "";
@@ -2373,7 +2421,7 @@ export function apply(ctx, config = {}) {
    * from a real service lookup. The host's own DSH version is deliberately absent because there
    * is no API for it — the panel must not promise a check that cannot be performed.
    */
-  function runtimeConfigPayload() {
+  function runtimeConfigPayload(req) {
     // O01: the capabilities the panel depends on, each probed rather than assumed. The list is
     // declared once (`HOST_CAPABILITIES`) so a new dependency cannot be added to the client
     // without appearing here — an unprobed capability is exactly how "the menu is a bit shorter"
@@ -2393,9 +2441,24 @@ export function apply(ctx, config = {}) {
     if (process.platform !== "win32") {
       degraded.push({ code: "platform", detail: "This plugin is Windows-only; open-with, program icons and reveal use shell32/Explorer." });
     }
+    // What the guard actually saw. The desktop forwards its requests through the Electron main
+    // process, which strips `host`/`origin`/`cookie`/`sec-fetch-site` before re-issuing them over
+    // Node fetch — so a healthy desktop looks exactly like a non-browser client, and the only way
+    // to tell "forwarded desktop" from "blocked desktop" is to have the host report the headers it
+    // received. Read-only; it never feeds a decision.
+    const observed = req === undefined ? null : {
+      host: String(req?.headers?.host ?? ""),
+      hasOrigin: req?.headers?.origin !== undefined,
+      origin: req?.headers?.origin ?? null,
+      hasReferer: req?.headers?.referer !== undefined,
+      referer: req?.headers?.referer ?? null,
+      secFetchSite: req?.headers?.["sec-fetch-site"] ?? null,
+      hasAuthCookie: /\bdsh-auth-[^=]+=/.test(String(req?.headers?.cookie ?? "")),
+    };
     return {
       debug: config.debug === true,
       maxSessions,
+      observed,
       plugin: { version: PLUGIN_VERSION },
       runtime: {
         platform: process.platform,
@@ -2417,6 +2480,8 @@ export function apply(ctx, config = {}) {
 
   /** Signatures already written for this process, so a probe loop cannot fill the file. */
   const originSampleSeen = new Set();
+  /** The pass sample is written at most once per process (one panel open is enough evidence). */
+  let passSampleRecorded = false;
 
   ctx.effect(() => ctx.webServer.register({
     kind: "prefix",
@@ -2435,6 +2500,19 @@ export function apply(ctx, config = {}) {
         sendJson(res, 403, { ok: false, error: "跨站请求被拒绝（" + blocked + "）" });
         return undefined;
       }
+      // §5.4 of the desktop design: a rejection-only recorder cannot answer "is the desktop
+      // blocked?" (a healthy desktop never triggers it). Record the first PASSING `/api/config`
+      // request instead — that is the one route the panel always calls at startup — so the evidence
+      // file contains either the rejected shape or the healthy forwarded shape. Gated on debug so a
+      // normal install never touches the disk for this.
+      if (!passSampleRecorded && config.debug === true && url.pathname === base + "/api/config") {
+        passSampleRecorded = true;
+        try {
+          recordOriginSample(req, "PASS: first /api/config", { seen: originSampleSeen });
+        } catch {
+          /* evidence collection must never break a request */
+        }
+      }
       if (url.pathname === base + "/api/all") return handleAll(res, url);
       if (url.pathname === base + "/api/open") return handleOpen(req, res, url);
       if (url.pathname === base + "/api/openwith") return handleOpenWith(res, url);
@@ -2452,7 +2530,7 @@ export function apply(ctx, config = {}) {
       // against a bundle that cannot see the host's Loader entry. Without this the client's
       // whole diagnostics channel is dead, because report() gates on a flag nobody set.
       if (url.pathname === base + "/api/config") {
-        sendJson(res, 200, { ok: true, data: runtimeConfigPayload() });
+        sendJson(res, 200, { ok: true, data: runtimeConfigPayload(req) });
         return;
       }
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });

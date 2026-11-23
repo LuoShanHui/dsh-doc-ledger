@@ -166,7 +166,7 @@
 4. **启动程序必须是 POST**：`/api/open` 拒绝 GET，`<img src=...>`、链接、预取都不能把程序拉起来。
 
 插件路由**不经过** GUI 的登录态（宿主只保护 `/`），上面四条就是它自己的全部防线。
-`tools/route-check.mjs` 用 37 项断言（含 rebinding 矩阵与「请求头缺失 / 畸形」矩阵）在 CI 里守着它们；
+`tools/route-check.mjs` 用 46 项断言（含 rebinding 矩阵与「请求头缺失 / 畸形」矩阵）在 CI 里守着它们；
 断言数由 `tools/docs-consistency-check.mjs` 从实际输出派生，摆在这里的数字不可能再单独漂移。
 
 ## 已知限制
@@ -253,7 +253,7 @@ HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，
   不进台账、不进缓存），刷新 / 切换会话 / 重启后仍在；行上出现 ★ 与「备注」标记，筛选行多一个
   「收藏」计数与「仅收藏」视图，生效条件条与导出头部同步显示。
 - **导出为文件**：导出菜单另有「下载为 Markdown / CSV 文件」（Blob + `<a download>`），内容与头部跟复制一致；
-  桌面版 `file://` 若拒绝下载，会回落到剪贴板并明确提示，不会静默失败。导出多一列「收藏 / 备注」（#12 / #13）。
+  桌面版（`dsh-app://app/`）若拒绝下载，会回落到剪贴板并明确提示，不会静默失败。导出多一列「收藏 / 备注」（#12 / #13）。
 - **操作记录抽屉**：行菜单里的「操作记录」按时间列出这个文件在本会话的每一次读 / 写 / 改 / 删除 / 交付，
   带时间、轮次与 `seq`；标题旁的按钮可切换成「跨会话」，此时按会话分组并标出会话名（合并视图的行默认就是这个视角）。
   Esc 关闭，抽屉不挡列表，且`uses` 变了不影响列表轮询的 `rev`（抽屉自带 ETag）。
@@ -561,7 +561,7 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
   由调用方从会话列表播种。
 - **`readTitleSnapshots()` 的值有两种形态。** 现象：标题渲染成 `[object Object]`。
   根因：返回 `[{ status, value: { session, title } }]`，而 `title` 可能是字符串也可能是快照对象。修法：两种都认。
-- **桌面版用 `file://` 加载前端。** 现象：`/plugins/*` 这类客户端资源路由不生效，HTTP 探测不到 tab 是否注册。
+- **桌面版用 `dsh-app://app/` 私有协议加载前端**（不是 `file://`）。2026-11-23 真机实测：renderer 命令行带 `--standard-schemes=dsh-app`，宿主把 `/doc-ledger/*` 交给 `protocol.handle("dsh-app")` 的 `forwardWebRequest`，用主进程 Node `fetch` 转发到回环端口，转发时**剥离 `host`/`origin`/`cookie`/`sec-fetch-site`、注入 `dsh-auth-token`**。所以桌面版请求在插件看来就是「非浏览器客户端」，而 `referer` 是唯一没被剥离的头。
   根因：桌面壳不提供那些路由。修法：客户端 bundle 靠刷新后由 boot 清单注入，要在页面里验证，不要靠 HTTP。
 
 ### 运行时与平台
@@ -723,7 +723,7 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 未验证（需要一次真实安装，已列为 0.8.0 发布门禁，逐项清单见 [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)）：
 
 - 真实 Cordis 运行时下的 slot props 与 iframe 挂载；
-- 桌面版（`file://` 载入）下 iframe 的 origin 解析与**实际请求头形态采样**（当前规则会拒绝 `Origin: null`，
+- 桌面版（`dsh-app://app/` 载入）下的**已经验证**：链路与请求头形态见 `docs/file-origin-sample.md`；规则对 `Origin: null` 仍然拒绝（本机 `file://` 页面根本到不了回环，实测三种 fetch 全部在浏览器网络层失败），
   桌面版可能因此被误挡，也可能因不带该头而放行——未采样前不改规则）；客户端已做 `__DSH_BOOT__` 兜底，
   仍建议先用 Web GUI 验证。
 
@@ -789,7 +789,7 @@ tools/report.mjs     静态报告生成器（复用同一引擎）
 tools/ledger-scan-check.mjs    引擎回归：16 个 PTC 场景
 tools/preview-decode-check.mjs 解码回归：10 个编码场景
 tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合成台账（npm run harness）
-tools/route-check.mjs          宿主路由与安全回归：37 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
+tools/route-check.mjs          宿主路由与安全回归：46 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
 tools/file-uses-check.mjs      操作记录路由回归：14 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404）
 tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分：18 项
 tools/client-core-check.mjs    客户端纯函数回归：105 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
@@ -804,7 +804,7 @@ tools/registry-check.mjs       市场条目：图标路径真实存在、awesome
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 37 + 操作记录 14 + 缓存 18 + 客户端 105 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 16 = **283 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
+`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 46 + 操作记录 14 + 缓存 18 + 客户端 105 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 17 = **293 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，

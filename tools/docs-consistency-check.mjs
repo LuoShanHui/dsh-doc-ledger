@@ -362,12 +362,20 @@ check("验收清单分层：A 层自动化项与脚本一一对应，B 层是唯
   // The B layer is the only security-relevant one: it must name the evidence file and the rule.
   assert.match(gate, /file-origin-sample\.md/, "B 层必须指明产出物文件");
   assert.match(gate, /Origin: null/, "B 层必须点名要裁决的具体规则");
-  assert.ok(existsSync(join(root, "docs/file-origin-sample.md")), "采样产出物模板必须存在");
+  assert.ok(existsSync(join(root, "docs/file-origin-sample.md")), "桌面链路验证记录必须存在");
   const sample = read("docs/file-origin-sample.md");
-  assert.match(sample, /未采样/, "采样模板必须自述尚未采样，不能伪装成已采");
-  assert.match(sample, /doc-ledger-origin-sample\.json/, "模板要说明插件已自动记录被拒请求头");
-  // And the ordering constraint the review insisted on: no tag before the sample.
-  assert.match(gate, /顺序不可反|采样 → .*勾选 → .*tag/, "清单必须写明「采样先于打 tag」");
+  // 2026-11-23: the premise "desktop is file://" was measured false — the desktop loads the panel
+  // from the host's own privileged scheme and forwards API calls to the loopback backend. The
+  // evidence document must therefore describe THAT chain, and must not still claim an unsampled
+  // file:// origin (that wrong claim is exactly what the R4 doc debt was).
+  assert.match(sample, /dsh-app:\/\/app/, "链路记录必须写明桌面版是 dsh-app://app 私有协议");
+  assert.match(sample, /forwardWebRequest/, "必须写明宿主转发层（谁把请求送到回环端口）");
+  assert.match(sample, /observed/, "必须指向 /api/config 的 observed 观测字段");
+  assert.equal(/未采样/.test(sample), false, "链路已实测，不能再自述「未采样」");
+  assert.match(sample, /doc-ledger-origin-sample\.json/, "必须说明证据文件的路径");
+  // The ordering constraint survives the premise change: the desktop link must be verified before
+  // any tag is cut, so the B layer still precedes the release step.
+  assert.match(gate, /顺序不可反|验证 → .*勾选 → .*tag|链路验证/, "清单必须写明「桌面链路验证先于打 tag」");
 });
 
 check("unreleased 挂起有上限与责任人（整改简报 §4 P1-7）", () => {
@@ -383,7 +391,39 @@ check("unreleased 挂起有上限与责任人（整改简报 §4 P1-7）", () =>
   const status = read("docs/review-status.md");
   assert.match(status, /挂起|unreleased/, "review-status 必须说明 unreleased 状态");
   const gate = read("docs/acceptance-" + VERSION + ".md");
-  assert.match(gate, /顺序不可反|采样 → .*勾选 → .*tag/, "验收清单必须写明发布顺序");
+  // The release step is stated in the "发布收尾" section; B-layer verification precedes it.
+  assert.match(gate, /发布收尾/, "验收清单必须保留「发布收尾」段");
+  assert.match(gate, /打 \`?v0\.7\.0\`?/, "验收清单必须写明要打的 tag");
+});
+
+check("桌面版机制口径一致：dsh-app 私有协议 + 白名单，且不再宣称 file://（R4）", () => {
+  // The 2026-11-23 real-machine check found the documents had described the desktop as file://
+  // for weeks, which sent two rounds of design work after a premise that does not hold. The
+  // mechanism is now measured, so the claim is asserted in both directions: the docs must name the
+  // scheme, and the code must carry the allowlist that makes it work.
+  const server = read("index.js");
+  assert.match(server, /export function isHostProtocolUrl/, "host-protocol allowlist must exist");
+  assert.match(server, /url\.protocol === "dsh-app:"/, "allowlist must check the scheme exactly");
+  assert.match(server, /url\.host === "app"/, "allowlist must check the host exactly (no prefix match)");
+  assert.match(server, /observed/, "/api/config must report what it observed");
+  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme], ["SECURITY.md", security]]) {
+    assert.match(text, /dsh-app:\/\/app/, name + " must name the desktop scheme");
+  }
+  // The exact sentences that were wrong must be gone from the mechanism prose.
+  const stale = [
+    "桌面版用 `file://` 加载前端",
+    "桌面版（`file://` 载入）下 iframe 的 origin 解析",
+    "Desktop loads the front end over `file://`",
+    "the desktop `file://` origin"
+  ];
+  for (const phrase of stale) {
+    assert.equal(zhReadme.includes(phrase) || enReadme.includes(phrase), false,
+      "文档仍在宣称桌面版是 file://：" + phrase);
+  }
+  // And the rule matrix must be pinned where the change lives.
+  const route = read("tools/route-check.mjs");
+  assert.match(route, /dsh-app:\/\/evil/, "route-check must reject the host-confusion shape");
+  assert.match(route, /dsh-app:\/\/app:8080/, "route-check must reject the port-confusion shape");
 });
 
 // --- source comments and stale claims --------------------------------------

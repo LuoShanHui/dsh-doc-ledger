@@ -27,7 +27,7 @@
 | ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 18 项（含 3 条不变式 + rev / channelRev 拆分） |
 | O06 状态机（可行内核 + 第一次切片） | `deriveViewState()` 收敛派生视图状态；`115-overlays.js` 移出抽屉 / 收藏 / 备注（`useState` 35 → 32） | `client-core-check` 3 组组合断言 + 1 条切片守卫 |
 
-验证（当前）：`npm test` **283 项 / 14 支**，`npm run check:ui` **13 条**无头契约，
+验证（当前）：`npm test` **293 项 / 14 支**，`npm run check:ui` **13 条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.0.md` 真机清单**0 项勾选**。
 
 > **状态口径**：两个版本的代码与自动断言都完成了，但**都没有真机验收、也没有 git tag**，
@@ -52,6 +52,30 @@
 **仍未做（需人工 / 真机）**：验收清单的 25 + 33 项勾选与 `v0.7.0` / `v0.8.0` tag（P0-A 路径 1 的前置）；
 O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 
+## 桌面版支持（方案 B′，2026-11-23 第二轮实测后落地）
+
+真机只读验证（DSH Desktop 0.8.0 打包版，运行态插件 0.5.0）推翻了此前的前提：
+
+| 项 | 此前假设 | 真机事实 |
+|---|---|---|
+| 页面来源 | `file://` | **`dsh-app://app/`**（宿主私有 scheme：standard+secure+cors+fetch+codeCache） |
+| 请求路径 | 浏览器跨源 `fetch` 到回环 | 不出浏览器网络栈：主进程 `forwardWebRequest` 用 Node `fetch` 转发，剥离 host/origin/cookie/sec-fetch-site 并注入 `dsh-auth-token` |
+| 是否需要 nonce / CORS / 绝对 BASE | 需要 | **都不需要**（原方案 B 的 150–200 行前提全部落空） |
+| 桌面版是否可用 | 「装了没数据」 | **一直可用**（`client.log` 有 `all ok sessions=59`、`href: dsh-app://app/`） |
+
+据此实现的方案 B′（§5 的六项改动全部落地）：
+
+1. `originProblem` 增加 `isHostProtocolUrl` 精确白名单（`dsh-app://app` 放行；`evil` / `:8080` / `null` 仍拒）；
+2. `/api/config` 增加 `observed`（host / origin / referer / sec-fetch-site / hasAuthCookie）；
+3. `debug: true` 下首个通过请求落一条 `PASS` 样本（解「健康桌面永远没有证据」的 R3）；
+4. `route-check` 37 → **46**（9 项桌面断言）；
+5. 15 处「桌面版 = `file://`」文档措辞纠正 + 一条一致性断言（R4）；
+6. 验收 B 层从「采样 `Origin: null`」改为「验证转发链路」。
+
+本机复测（运行态插件 0.5.0）：`Origin: dsh-app://app` → 403、`Referer: dsh-app://app/` → 403、
+仅带 `dsh-auth-token` cookie → 200。前两条正是 R1/R2 要消除的风险，方案 B′ 把前两条改为 200 并保留第三条语义。
+证据与 0.8.0 复验步骤见 `docs/file-origin-sample.md`。
+
 ## 产物归属（`deliverables/`）
 
 三份评审 / 复核文档在 `deliverables/software-company/` 下并已进 git（`4643f67` / `76db9b2` 起）。
@@ -65,7 +89,7 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 
 | 简报项 | 处理 | 验证 |
 |---|---|---|
-| 3.1 P0 真机验收 0/58 + `file://` 采样未做 | 验收清单改 **A/B/C 三层**：A 层 `npm run acceptance:auto` 输出 16 项 PASS 表可直接勾；B 层单列为唯一安全门禁，产出物模板 `docs/file-origin-sample.md` 已建；插件把被 `originProblem` 拒绝的请求头自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出证据，**规则未改** | `acceptance:auto` 16 项 PASS；route-check 37 项（含 2 项采样断言）；docs-consistency 断言三层结构与产出物存在 |
+| 3.1 P0 真机验收 0/58 + 桌面链路采样 | 验收清单改 **A/B/C 三层**：A 层 `npm run acceptance:auto` 输出 16 项 PASS 表可直接勾；B 层单列为唯一安全门禁，产出物模板 `docs/file-origin-sample.md` 已建；插件把被 `originProblem` 拒绝的请求头自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出证据，**规则未改** | `acceptance:auto` 16 项 PASS；route-check 37 项（含 2 项采样断言）；docs-consistency 断言三层结构与产出物存在 |
 | 3.2 P1 状态机总量净增 | 第三次切片 `117-prefs.js`（`useViewPreferences`）；连同上轮 overlays、本轮 export：`FrameInner` 2239 → **2030 行**、`useState` 35 → **27**，守卫同步收紧 | 结构守卫禁止三类状态回迁 |
 | 3.3 P1 检查器文件集合是硬编码白名单 | `CURRENT_DOCS` 枚举 → `docs/` 目录扫描 + 按版本号豁免历史文档 | 实测新建 `docs/probe-tmp.md` 写旧数字会被拦下 |
 | 3.4 P2 i18n 动态前缀让死 key 检测失效 | 无条件展开 → 显式 `DYNAMIC_PREFIX`（theme id 从 `THEME_ORDER` 派生），表外无字面调用即判死键 | 实测临时加 `theme.timeline` 被拦下 |
@@ -96,7 +120,7 @@ C 层目视、打 `v0.7.0` / `v0.8.0` tag。**待你拍板**：桌面版 `file:/
 | **#4 完整 IA 减法**（删第二 / 三行 UI、删同家族互斥规则） | 0.7.0 已做「默认简单态」子集 | 完整减法要重做状态机（依赖 O06 全量），且评审要求「先减法后重切」；与稳定版目标冲突时优先不引入新缺陷 |
 | **#13 批量多选**（Shift / Ctrl + 批量动作） | 只做收藏 / 备注 | 与 roving tabindex 焦点模型冲突，a11y 回归面大；评审明确降到 P2 |
 | **O11 的 A 方案全量**（删 `lib/ui.*` 第二套渲染，报告只吃 `/api/all` 快照） | 只做数据入口收敛 | 删第二套渲染会失去「完全离线、不依赖插件已安装」的能力，评审给的取舍是倾向 A 但需产品确认；本版先把宿主格式绑定收敛到一处 |
-| **#8 预览分流**（按类型前置分流到宿主预览 + 续读） | 未做 | 依赖真机验证宿主对 image / pdf 的解码策略，桌面版 `file://` 行为未采样 |
+| **#8 预览分流**（按类型前置分流到宿主预览 + 续读） | 未做 | 依赖真机验证宿主对 image / pdf 的解码策略；桌面版链路本身已采样（`dsh-app://app/`），但**宿主预览的解码能力**仍未验 |
 | **O02 完整跨平台** | 只做 `os` 声明 + 降级 | 平台专属 API（`reg.exe` / `SHGetFileInfo` / `explorer.exe`）没有跨平台等价物，需宿主配合 |
 | **O12 静态报告 i18n / 主题统一** | 未做 | 评审定为 P2「搭 O06 的车」，而 O06 全量未做 |
 | **O09 / O04 / #17 的完整版** | 未做 | 评审列为「可暂缓」或技术上不成立（#17 的宿主版本读取点不存在） |

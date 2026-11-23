@@ -17,7 +17,10 @@
    用 `/icon` 拉起 PowerShell；**当时**这次修复把 `route-check` 从 14 项扩到 23 项（现在是 35 项，见下方）。
 2. **同源校验**：`Sec-Fetch-Site` 是 `cross-site`/`same-site`、`Origin`/`Referer` 指向别的站点、
    `Origin: null`、或 `Origin` 端口与 `Host` 不一致的请求一律 403。请求完全不带这些头时按
-   「非浏览器客户端」放行（这是 `file://` 桌面版仍需真机采样的原因，见 README「已验证 / 未验证」）。
+   「非浏览器客户端」放行——桌面版正是这个形态：宿主 `forwardWebRequest` 会剥掉 `host` / `origin` /
+   `cookie` / `sec-fetch-site` 再转发（实测 2026-11-23，见 `docs/file-origin-sample.md`）。
+   另外宿主私有协议 `dsh-app://app`（桌面 renderer 的 origin）做**精确白名单**：只认 `protocol === "dsh-app:"`
+   且 `host === "app"` 这一个字面量，`dsh-app://evil` / `dsh-app://app:8080` 仍 403。
 3. **只认台账里的文件，且不暴露「路径是否存在」**：`/api/file`、`/api/open`、`/api/openwith` 只接受
    当前缓存台账中出现过的文件，`C:\Windows\win.ini` 这类路径返回 403。先 stat 会让路由变成
    「路径是否存在」的探针（403 不在台账 / 404 不存在 / 400 是目录），所以白名单必须先行。
@@ -33,15 +36,18 @@
 
 ## 这些防线由什么守着
 
-`tools/route-check.mjs` 用 **37 项断言**在 CI 里守着它们：回环 Host、rebinding 矩阵、同源 /
+`tools/route-check.mjs` 用 **46 项断言**在 CI 里守着它们：回环 Host、rebinding 矩阵、同源 /
 Fetch Metadata / Origin / Referer 的「头缺失与畸形」矩阵、白名单先于 stat、不暴露路径存在性、
 POST-only、400/404/405，以及 `/api/config` 只报告进程真正能证明的能力。
 
 > 这一数字与防线清单由 `tools/docs-consistency-check.mjs` 从 `route-check` 的实际输出派生并校验，
 > 不再靠人工同步；若断言数变了而本文没变，`npm test` 会直接失败。
 
-**桌面版 `file://` 的请求头形态尚未采样**：当前规则会把 `Origin: null` 拒绝，桌面版可能因此被
-误挡（或因为它不带该头而放行）。这是 `docs/acceptance-0.8.0.md` 的发布门禁之一。
+**桌面版链路已采样（2026-11-23）**：桌面版不是 `file://`，而是宿主私有协议 `dsh-app://app/`；
+请求由 Electron 主进程转发到回环端口，转发时剥掉四个头并注入 `dsh-auth-token`，因此插件的四道防线
+在桌面版上表现为「Host 回环 + 无 Origin / 无 Site」的正常放行。`Origin: null` 仍然拒绝：本机
+`file://` 页面实测连不上回环（三种 fetch 全部在浏览器网络层失败），放行它只会扩大攻击面。
+逐项证据见 `docs/file-origin-sample.md`。
 
 ## 报告漏洞
 

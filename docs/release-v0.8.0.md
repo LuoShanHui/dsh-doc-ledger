@@ -21,6 +21,7 @@
 | O06 第五次切片 | `121-menus.js`：三份菜单模型（行 / 排序 / 会话卡）纯函数化，条目顺序与条件项变成可断言的数据。`FrameInner` 1744 → 1737 行；4 项新断言 |
 | O06 第四次切片 | `119-preview.js`（`usePreviewModal`）把快速查看对话框的状态、加载器、焦点陷阱与整棵树搬出面板：`FrameInner` 2030 → 1800 行、`useState` 27 → 24，累计 2239 → 1800 行 / 35 → 24 |
 | unreleased 挂起上限 | `npm run acceptance:auto` 先打印「发布状态：pending N / 45 天（责任人）」并按上限警示，防两个版本变成僵尸版本 |
+| 桌面版支持（方案 B′） | 真机实测推翻「桌面版是 `file://`」的前提：它是宿主私有协议 **`dsh-app://app/`**，`/doc-ledger/*` 由 Electron 主进程转发到回环端口（剥离 host/origin/cookie/sec-fetch-site、注入 `dsh-auth-token`），所以桌面版一直在工作。据此加「宿主协议**精确**白名单」（`dsh-app://app` 放行，`evil` / 带端口 / `null` 仍拒）、`/api/config` 的 `observed` 观测字段、`debug` 下的 PASS 样本，以及 9 项桌面断言（route-check 37 → 46）；15 处 `file://` 文档措辞全部纠正并加一致性断言 |
 | 验收分层 + 采样取证（整改简报 P0） | 验收清单分 A（`npm run acceptance:auto` 直接出 PASS 表）/ B（真机 `file://` 采样，唯一安全门禁）/ C（人工目视）三层；被 `originProblem` 拒绝的请求形态自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出采样证据，规则本身不改 |
 | 检查器去枚举（整改简报 3.3 / 3.4） | `docs-consistency-check` 从 10 文件枚举改为 `docs/` 目录扫描 + 版本号豁免；`i18n-check` 的动态前缀展开改为显式 allowlist（theme id 从 `THEME_ORDER` 派生），死 key 检测恢复效力 |
 | O06 第一 / 二 / 三次切片 | `115-overlays.js`（抽屉 + 收藏备注）、`118-export.js`（导出纯函数）、`117-prefs.js`（排序 / 布局偏好）：`FrameInner` 2239 → **2030 行**、`useState` 35 → **27**，守卫随之下调；切片还暴露并修掉 Markdown 导出少一列的真实缺陷 |
@@ -34,7 +35,7 @@
 
 ## 验证
 
-- `npm test`：**283 项断言，14 支检查**（0.7.0 是 221 / 13），含新增的操作记录路由回归与收藏 / 备注断言。
+- `npm test`：**293 项断言，14 支检查**（0.7.0 是 221 / 13），含新增的操作记录路由回归与收藏 / 备注断言。
 - `npm run check:ui`：13 条用户可见契约，含「抽屉按会话分组」与「收藏标记 + 条件条同步」。
 - `npm run check:client`：提交产物与源码分片逐字节一致。
 

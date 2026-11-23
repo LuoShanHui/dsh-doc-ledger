@@ -198,7 +198,7 @@ exactly four rules, in this order:
    a program.
 
 The plugin's routes do **not** go through the GUI's login state (the host only protects `/`), so those four
-rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**37 assertions**, including
+rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**46 assertions**, including
 the rebinding matrix and a request-header missing/malformed matrix) in CI, so a refactor cannot silently drop
 one of them. That assertion count is derived from the script's real output by
 `tools/docs-consistency-check.mjs`, so the number cannot drift on its own.
@@ -673,10 +673,14 @@ rather than being scattered through the reference above.
 - **`readTitleSnapshots()` has two value shapes.** Symptom: titles render as `[object Object]`. Cause:
   it returns `[{ status, value: { session, title } }]`, and `title` is either a string or a snapshot
   object. Fix: accept both.
-- **Desktop loads the front end over `file://`.** Symptom: `/plugins/*` client-asset routes never
-  resolve, so an HTTP probe cannot tell whether the tab registered. Cause: the desktop shell does not
-  serve those routes. Fix: the client bundle is injected from the boot manifest after a browser reload;
-  verify in the page, not over HTTP.
+- **Desktop loads the front end over `dsh-app://app/`, not `file://`.** Symptom: `/plugins/*`
+  client-asset routes never resolve, so an HTTP probe cannot tell whether the tab registered. Cause: the
+  desktop shell serves the page through its own privileged scheme and forwards every other path to the
+  loopback backend with `protocol.handle("dsh-app")`; the renderer command line carries
+  `--standard-schemes=dsh-app --secure-schemes=dsh-app --cors-schemes=dsh-app`. That forwarder strips
+  `host`/`origin`/`cookie`/`sec-fetch-site` and injects `dsh-auth-token`, so the plugin sees a
+  "non-browser client" and `referer` is the only header that can leak through. Fix: verify in the page,
+  not over HTTP (measured 2026-11-23, see `docs/file-origin-sample.md`).
 - **`locale.getLocale()` returns a snapshot object, not a string.** Symptom: English plurals show `1 files`.
   Cause: it returns `{ active, locales, revision }`, and passing that object to `Intl.PluralRules` throws
   `RangeError` — a `catch` then silently degrades every plural to the `_other` form. Fix: unwrap `.active`.
@@ -808,10 +812,11 @@ Not verified (the 0.8.0 release gate; see the itemised checklist in
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
-- a real Cordis installation (pnpm install + `cordis.patch.yml` insert) and the desktop `file://` origin
-  parsing, including **sampling the actual request headers** (today's rule rejects `Origin: null`, so the
-  desktop panel is either wrongly blocked or — if it omits the header — on a weaker path; no rule changes
-  before that sample);
+- a real Cordis installation (pnpm install + `cordis.patch.yml` insert) — the desktop link itself is
+  **verified**: the page is `dsh-app://app/`, the host forwards `/doc-ledger/*` to the loopback port, and
+  the plugin allows that privileged origin exactly (see `docs/file-origin-sample.md`). `Origin: null`
+  stays rejected: a local `file://` page cannot reach loopback at all (three fetch shapes failed inside
+  the browser stack), so allowing it would only widen the surface;
 - Linux and macOS (the launch and icon code is Windows-only by construction);
 - very large ledgers (thousands of files in one session).
 - **Replay cost, measured and accepted**: a 16.7 MB session costs 446–1 800 ms per replay, of which the
@@ -863,7 +868,7 @@ tools/report.mjs     static report generator (reuses the same engine)
 tools/ledger-scan-check.mjs    engine regression: 16 PTC scenarios
 tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
-tools/route-check.mjs          host route and security regression: 37 assertions (incl. DNS rebinding + header matrix)
+tools/route-check.mjs          host route and security regression: 46 assertions (incl. DNS rebinding + header matrix)
 tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05) and the rev/channelRev split: 18 assertions
 tools/client-core-check.mjs    client pure functions: 105 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
@@ -878,7 +883,7 @@ tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, C
 tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 37 + operation history 14 + cache 18 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 16 = **283 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 18 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 17 = **293 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

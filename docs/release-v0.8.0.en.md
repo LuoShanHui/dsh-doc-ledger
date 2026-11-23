@@ -22,6 +22,7 @@ the issue ids (#n / Oxx) are quoted per item.
 | Fifth O06 slice | `121-menus.js`: the three menu models (row / sort / session card) became pure functions, so item ORDER and conditional entries are assertable data. `FrameInner` 1744 → 1737 lines; 4 new assertions |
 | Fourth O06 slice | `119-preview.js` (`usePreviewModal`) moves the quick-look dialog's state, loaders, focus trap and whole tree out of the panel: `FrameInner` 2030 → 1800 lines, `useState` 27 → 24; 2239 → 1800 / 35 → 24 cumulatively |
 | Unreleased dwell limit | `npm run acceptance:auto` now prints "pending N / 45 days (owner)" first and warns past the limit, so a release cannot silently become a zombie |
+| Desktop support (Plan B′) | The real machine disproved the "desktop is `file://`" premise: the renderer uses the host's privileged scheme **`dsh-app://app/`**, and `/doc-ledger/*` is forwarded to the loopback port by the Electron main process (stripping host/origin/cookie/sec-fetch-site, injecting `dsh-auth-token`) — so the desktop was working all along. Implemented an **exact** host-protocol allowlist (`dsh-app://app` allowed; `evil`, port-confused and `null` still rejected), the `observed` field on `/api/config`, a PASS sample under `debug`, and 9 desktop assertions (route-check 37 → 46); 15 `file://` document claims corrected and guarded by a consistency assertion |
 | Layered acceptance + sample capture (remediation P0) | The checklist is now A (auto-verifiable: `npm run acceptance:auto` prints a PASS table) / B (the one real-machine `file://` sample, the only security-relevant gate) / C (human visual). Every request rejected by `originProblem` has its header shape written to `~/.dsh/doc-ledger-origin-sample.json` (deduped, truncated, capped), so one desktop attempt produces the evidence — the rule itself is untouched |
 | Checkers off the whitelist (remediation 3.3 / 3.4) | `docs-consistency-check` went from a 10-file enumeration to a `docs/` directory scan with a version-based historical exemption; `i18n-check`'s dynamic prefix expansion became an explicit allowlist (theme ids derived from `THEME_ORDER`), restoring dead-key detection |
 | O06 slices 1-3 | `115-overlays.js` (drawer + favourites/notes), `118-export.js` (pure export builders), `117-prefs.js` (sort / layout preferences): `FrameInner` 2239 → **2030 lines**, `useState` 35 → **27**, with the guard tightened each time. The export slice also exposed and fixed a real defect: the Markdown row was one cell short |
@@ -35,7 +36,7 @@ the issue ids (#n / Oxx) are quoted per item.
 
 ## Verification
 
-- `npm test`: **283 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
+- `npm test`: **293 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
   operation-history route suite and the favourites / notes assertions.
 - `npm run check:ui`: thirteen user-visible contracts, including "the drawer groups by session" and
   "a star appears and the condition bar agrees".
