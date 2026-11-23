@@ -36,8 +36,13 @@ const ctx = {
     return dispose;
   },
   // No sessionQuery in the fake context: the routes must answer with empty data and a
-  // warning instead of throwing.
-  get: () => undefined,
+  // warning instead of throwing. The two services this plugin does have are reachable through
+  // `get` like any Cordis service, which is exactly how /api/config probes them (O01).
+  get: (key) => {
+    if (key === "webServer") return ctx.webServer;
+    if (key === "logger") return ctx.logger;
+    return undefined;
+  },
   webServer: {
     register: (spec) => {
       registrations.push(spec);
@@ -278,6 +283,19 @@ check("/api/config 报告版本 / 平台 / 能力 / 降级原因", async () => {
   // degraded reason — that is what the panel turns into a visible banner instead of empty data.
   assert.equal(data.capabilities.sessionQuery, false);
   assert.ok(data.degraded.some((entry) => entry.code === "sessionQuery"), "缺 sessionQuery 必须显式降级");
+  // O01: the capability table is declared once, so the shape is stable and every entry is a real
+  // probe. A capability that silently disappears from the response is how "the menu got shorter"
+  // turns into an unexplained bug report.
+  for (const id of ["sessionQuery", "webServer", "logger"]) {
+    assert.equal(typeof data.capabilities[id], "boolean", "capability " + id + " 必须被探测并报告");
+  }
+  assert.equal(data.capabilities.webServer, true, "假 ctx 提供 webServer，必须报告存在");
+  assert.equal(data.capabilities.logger, true, "假 ctx 提供 logger，必须报告存在");
+  // Every degraded entry names a code the panel can turn into a sentence; no free-form strings.
+  for (const entry of data.degraded) {
+    assert.equal(typeof entry.code, "string");
+    assert.ok(entry.detail.length > 10, "降级原因必须有可读说明：" + JSON.stringify(entry));
+  }
 });
 
 check("/api/file 缺 path 回 400", async () => {

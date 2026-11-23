@@ -291,8 +291,15 @@ async function main() {
     // because that difference IS the feature.
     await check("操作记录抽屉：合并行按路径分组会话，单会话行只看本会话，Esc 关闭", async () => {
       await navigate("");
-      const openDrawer = async function (index) {
-        await evaluate("(function () { var row = window.__h.all('[data-row-index]')[" + index + "]; row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); return true; })()");
+      /**
+       * Open the drawer from a row whose file name contains `needle`.
+       *
+       * The scenario needs a path that MORE THAN ONE session touched: the cross-session grouping is
+       * the whole assertion, and row 0 is whichever file happens to sort first (usually one that
+       * only this session saw, which would make the assertion vacuous or flaky).
+       */
+      const openDrawer = async function (needle) {
+        await evaluate("(function () { var row = window.__h.all('[data-row-index]').filter(function (node) { return node.textContent.indexOf(" + JSON.stringify(needle) + ") >= 0; })[0]; if (!row) throw new Error('no row for ' + " + JSON.stringify(needle) + "); row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); return true; })()");
         await waitFor('[].slice.call(document.querySelectorAll("[data-menu-item]")).some(function (item) { return item.textContent.indexOf("操作记录") >= 0; })', "the operation-history menu entry");
         await evaluate('window.__h.click([].slice.call(document.querySelectorAll("[data-menu-item]")).find(function (item) { return item.textContent.indexOf("操作记录") >= 0; })); true');
         await waitFor('window.__h.q("[data-uses-scope]") !== null', "the operation drawer");
@@ -300,7 +307,8 @@ async function main() {
       };
 
       // Scope 1: this session (the default current-session view renders one real card).
-      await openDrawer(0);
+      // order-notes.md is touched by session-a and session-child, so the widened query has two groups.
+      await openDrawer("order-notes.md");
       const scoped = await evaluate('(function () { var box = window.__h.q("[data-uses-scope]"); return { scope: box.getAttribute("data-uses-scope"), uses: box.querySelectorAll("[data-use]").length, groups: box.querySelectorAll("[data-uses-group]").length, text: box.innerText }; })()');
       assert(scoped.scope === "session", "会话卡的行应查本会话，实际 " + scoped.scope);
       assert(scoped.uses >= 3, "抽屉必须列出逐次操作，实际 " + scoped.uses);
@@ -324,7 +332,7 @@ async function main() {
       await waitFor('window.__h.all("[data-card]").length >= 2', "the per-session cards");
       await evaluate('window.__h.click(window.__h.btn("区分会话")); true');
       await waitFor('window.__h.q("[data-card=\'__flat__\']") !== null', "the merged all-sessions card");
-      await openDrawer(0);
+      await openDrawer("order-notes.md");
       const mergedScope = await evaluate('window.__h.q("[data-uses-scope]").getAttribute("data-uses-scope")');
       assert(mergedScope === "path", "合并卡的行本身就是跨会话的，应直接按路径查询，实际 " + mergedScope);
     });

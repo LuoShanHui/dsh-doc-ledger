@@ -242,7 +242,9 @@ const server = createServer((req, res) => {
         plugin: { version: "0.8.0-harness" },
         runtime: { platform: "win32", node: process.versions.node, electron: false },
         compatibility: { dsh: ">=0.2.0-rc.1 <0.3.0-0", os: ["win32"] },
-        capabilities: { sessionQuery: !none },
+        // The same shape the host reports (O01's capability table): every dependency is probed and
+        // named, so the panel's degraded banner can be driven from a fixture instead of by hand.
+        capabilities: { sessionQuery: !none, webServer: true, logger: true },
         degraded: none ? [{ code: "sessionQuery", detail: "harness: sessionQuery capability disabled" }] : []
       }
     });

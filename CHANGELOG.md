@@ -32,6 +32,10 @@
 
 ### Changed
 
+- **能力探测表声明化（O01 轻量层）**：`/api/config` 的 `capabilities` 不再逐个手写，而是遍历
+  `HOST_CAPABILITIES`（`sessionQuery` / `webServer` / `logger`，各有 `probe()` 与缺位说明）。
+  新增一个宿主依赖时，声明处与面板的降级提示是同一份数据；`route-check` 断言每个能力都被探测并报告、
+  每条 `degraded` 都带可读说明，且假 ctx 里真实存在的服务必须报 `true`（而不是恒 `false`）。
 - **缓存失效依赖图（O05 的可行子集）**：新增导出的 `CACHE_GRAPH` / `CACHE_SOURCES` /
   `cachesInvalidatedBy(reason)` / `cacheGraphProblems()`，把 9 个缓存（ledger / knownPaths / exists /
   titles / snapshot / uses / openWith / icons / registry）的「介质 + 依赖 + 被什么原因清掉」声明在一处，

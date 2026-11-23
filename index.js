@@ -2242,6 +2242,33 @@ export function apply(ctx, config = {}) {
   }
 
   /**
+   * The host services this plugin depends on, as probed capabilities (O01's light layer).
+   *
+   * Each entry has a `probe()` that answers from a real lookup and a `detail` the panel shows when
+   * it is missing. The point is not the four entries — it is that the list is the single place a
+   * dependency is declared, so `/api/config` cannot quietly stop reporting one that the client
+   * still uses, and `docs-consistency-check` can assert every capability the client reads is
+   * declared here.
+   */
+  const HOST_CAPABILITIES = [
+    {
+      id: "sessionQuery",
+      detail: "sessionQuery is unavailable in this profile: the ledger cannot list or replay sessions.",
+      probe: () => ctx.get("sessionQuery") !== undefined && ctx.get("sessionQuery") !== null,
+    },
+    {
+      id: "webServer",
+      detail: "The host has no webServer service: every route this plugin serves is unavailable.",
+      probe: () => ctx.get("webServer") !== undefined && ctx.get("webServer") !== null,
+    },
+    {
+      id: "logger",
+      detail: "The host has no logger service: warnings are dropped instead of being written to the log.",
+      probe: () => ctx.get("logger") !== undefined && ctx.get("logger") !== null,
+    },
+  ];
+
+  /**
    * What this runtime actually is, for the panel's degraded banner (item #14 / O01's light subset).
 
    *
@@ -2251,19 +2278,24 @@ export function apply(ctx, config = {}) {
    * is no API for it — the panel must not promise a check that cannot be performed.
    */
   function runtimeConfigPayload() {
-    let sessionQuery;
-    try {
-      sessionQuery = ctx.get("sessionQuery");
-    } catch {
-      sessionQuery = undefined;
-    }
-    const capabilities = { sessionQuery: sessionQuery !== undefined && sessionQuery !== null };
+    // O01: the capabilities the panel depends on, each probed rather than assumed. The list is
+    // declared once (`HOST_CAPABILITIES`) so a new dependency cannot be added to the client
+    // without appearing here — an unprobed capability is exactly how "the menu is a bit shorter"
+    // becomes an unexplained bug report.
+    const capabilities = {};
     const degraded = [];
+    for (const capability of HOST_CAPABILITIES) {
+      let present = false;
+      try {
+        present = capability.probe() === true;
+      } catch {
+        present = false;
+      }
+      capabilities[capability.id] = present;
+      if (!present) degraded.push({ code: capability.id, detail: capability.detail });
+    }
     if (process.platform !== "win32") {
       degraded.push({ code: "platform", detail: "This plugin is Windows-only; open-with, program icons and reveal use shell32/Explorer." });
-    }
-    if (capabilities.sessionQuery !== true) {
-      degraded.push({ code: "sessionQuery", detail: "sessionQuery is unavailable in this profile" });
     }
     return {
       debug: config.debug === true,
