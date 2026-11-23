@@ -930,88 +930,6 @@
         return function () { window.removeEventListener("keydown", onKey); };
       }, [menu, preview, previewMenu]);
 
-      // Two rows, so a narrow sidebar cannot push the last buttons off-screen.
-      // A single wrapped flex row put "Theme" past the right edge at 380px: it stayed
-      // clickable in the DOM but half of it was outside the viewport, which is exactly
-      // why only some of the four themes seemed reachable.
-      // Why auto-refresh is (or is not) running. The tooltip names the exact reason, so "paused"
-      // never leaves the reader guessing: manual off, all-sessions view, an open quick look, or a
-      // hidden panel. Ordering follows the poll gate below.
-      var pauseReason = "";
-      if (autoRefresh !== true) pauseReason = "manual";
-      else if (preview !== null) pauseReason = "preview";
-      else if (scope !== "current") pauseReason = "all";
-      else if (hidden === true) pauseReason = "hidden";
-      // Literal keys in a table (the i18n checker proves existence from literals; concatenation
-      // would show up as a dangling reference and the variants as dead entries).
-      var PAUSE_TITLE = {
-        manual: "toolbar.pausedManual",
-        preview: "toolbar.pausedPreview",
-        all: "toolbar.pausedAll",
-        hidden: "toolbar.pausedHidden"
-      };
-      var autoTitle = pauseReason === ""
-        ? t("toolbar.autoDesc")
-        : t(PAUSE_TITLE[pauseReason] || PAUSE_TITLE.manual) + t("toolbar.pausedResume");
-
-      var header = h("div", { style: S.bar },
-        h("div", { style: S.barRow },
-          h("span", { style: S.title }, t("toolbar.title")),
-          h("button", { style: scope === "current" ? S.buttonOn : S.button, onClick: function () { setScope("current"); } }, t("export.scopeCurrent")),
-          h("button", { style: scope === "all" ? S.buttonOn : S.button, onClick: function () { setScope("all"); } }, t("export.scopeAll"))
-        ),
-        h("div", { style: S.barRow },
-          h(SearchBox, { inputRef: searchRef, onQuery: setQuery, resetToken: searchToken })
-        ),
-        h("div", { style: S.barRow },
-          h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
-          h("button", {
-            style: autoRefresh ? S.buttonOn : S.button,
-            title: autoTitle,
-            onClick: function () { setAutoRefresh(!autoRefresh); }
-          }, autoRefresh ? t("toolbar.auto") : t("toolbar.paused")),
-          h("button", {
-            style: menu !== null && menu.kind === "export" ? S.buttonOn : S.button,
-            title: t("toolbar.export"),
-            onClick: function (event) { event.stopPropagation(); openExportMenu(event); }
-          }, t("toolbar.exportShort")),
-          h("button", {
-            style: S.button,
-            onClick: function () {
-              fetchScope(scope === "all" ? "all" : "current", function () { return true; }, { force: true, silent: true });
-              notify(t("toast.refreshed"));
-            }
-          }, t("toolbar.refresh")),
-          h("button", {
-            style: menu !== null && menu.kind === "theme" ? S.buttonOn : S.button,
-            title: t("theme.title") + t("theme." + theme),
-            "aria-haspopup": "menu",
-            "aria-expanded": menu !== null && menu.kind === "theme",
-            onClick: function (event) { event.stopPropagation(); openThemeMenu(event); }
-          }, t("theme.next") + ": " + t("theme." + theme) + " ▾"),
-          // A build tag on the toolbar. Without it there is no way to tell a stale bundle from a
-          // broken layout: the DSH window keeps its client bundle until the process restarts, so
-          // "I fixed it" and "you are looking at the old code" look identical from both sides.
-          h("span", {
-            style: { marginLeft: "auto", fontSize: "10px", opacity: 0.45, letterSpacing: "0.02em" },
-            title: runtimeConfig !== null ? "doc-ledger build · v" + ((runtimeConfig.plugin && runtimeConfig.plugin.version) || "?") : "doc-ledger build"
-          }, BUILD_TAG),
-          // The review's #14: "experimental / Windows-only / narrow compatibility" must be visible
-          // in the product itself, not only in the README. This tag is always present; its tooltip
-          // carries the exact plugin version, platform, Node and the declared compatibility range.
-          h("span", {
-            style: S.experimental,
-            title: runtimeConfig !== null
-              ? t("toolbar.experimentalTitle", {
-                version: "v" + ((runtimeConfig.plugin && runtimeConfig.plugin.version) || "?"),
-                platform: (runtimeConfig.runtime && runtimeConfig.runtime.platform) || "?",
-                node: (runtimeConfig.runtime && runtimeConfig.runtime.node) || "?",
-                compat: (runtimeConfig.compatibility && runtimeConfig.compatibility.dsh) || "?"
-              })
-              : t("toolbar.experimental")
-          }, t("toolbar.experimental"))
-        )
-      );
 
       /**
        * The preview lives outside the data-view branch: a refresh (or a load error)
@@ -1441,6 +1359,100 @@
         return right.count - left.count || left.key.localeCompare(right.key);
       });
 
+      // The view state every later branch reads (O06): scope, theme, pause reason, whether the
+      // filter bar / extension row is mounted, and whether the empty state must explain a filter.
+      // Derived from one input object so a combination cannot be half-updated — the defect class
+      // that produced "paused" labels contradicting the poll gate, and a scope switch leaving a
+      // card collapsed in a way the new layout cannot render.
+      var view = deriveViewState({
+        scope: scope,
+        separate: separate,
+        autoRefresh: autoRefresh,
+        previewOpen: preview !== null,
+        hidden: hidden,
+        familyCount: categoryChips.length,
+        selectedFamilyCount: families.length,
+        filterActive: filterActive,
+        extSelectionCount: selectedExts.length,
+        filterMode: filterMode,
+        theme: theme
+      });
+
+      // Why auto-refresh is (or is not) running. The tooltip names the exact reason, so "paused"
+      // never leaves the reader guessing: manual off, all-sessions view, an open quick look, or a
+      // hidden panel. Ordering is the derived precedence, not a second copy of it.
+      var pauseReason = view.pauseReason;
+      // Literal keys in a table (the i18n checker proves existence from literals; concatenation
+      // would show up as a dangling reference and the variants as dead entries).
+      var PAUSE_TITLE = {
+        manual: "toolbar.pausedManual",
+        preview: "toolbar.pausedPreview",
+        all: "toolbar.pausedAll",
+        hidden: "toolbar.pausedHidden"
+      };
+      var autoTitle = pauseReason === ""
+        ? t("toolbar.autoDesc")
+        : t(PAUSE_TITLE[pauseReason] || PAUSE_TITLE.manual) + t("toolbar.pausedResume");
+
+      var header = h("div", { style: S.bar },
+        h("div", { style: S.barRow },
+          h("span", { style: S.title }, t("toolbar.title")),
+          h("button", { style: scope === "current" ? S.buttonOn : S.button, onClick: function () { setScope("current"); } }, t("export.scopeCurrent")),
+          h("button", { style: scope === "all" ? S.buttonOn : S.button, onClick: function () { setScope("all"); } }, t("export.scopeAll"))
+        ),
+        h("div", { style: S.barRow },
+          h(SearchBox, { inputRef: searchRef, onQuery: setQuery, resetToken: searchToken })
+        ),
+        h("div", { style: S.barRow },
+          h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
+          h("button", {
+            style: autoRefresh ? S.buttonOn : S.button,
+            title: autoTitle,
+            onClick: function () { setAutoRefresh(!autoRefresh); }
+          }, autoRefresh ? t("toolbar.auto") : t("toolbar.paused")),
+          h("button", {
+            style: menu !== null && menu.kind === "export" ? S.buttonOn : S.button,
+            title: t("toolbar.export"),
+            onClick: function (event) { event.stopPropagation(); openExportMenu(event); }
+          }, t("toolbar.exportShort")),
+          h("button", {
+            style: S.button,
+            onClick: function () {
+              fetchScope(scope === "all" ? "all" : "current", function () { return true; }, { force: true, silent: true });
+              notify(t("toast.refreshed"));
+            }
+          }, t("toolbar.refresh")),
+          h("button", {
+            style: menu !== null && menu.kind === "theme" ? S.buttonOn : S.button,
+            title: t("theme.title") + t("theme." + theme),
+            "aria-haspopup": "menu",
+            "aria-expanded": menu !== null && menu.kind === "theme",
+            onClick: function (event) { event.stopPropagation(); openThemeMenu(event); }
+          }, t("theme.next") + ": " + t("theme." + theme) + " ▾"),
+          // A build tag on the toolbar. Without it there is no way to tell a stale bundle from a
+          // broken layout: the DSH window keeps its client bundle until the process restarts, so
+          // "I fixed it" and "you are looking at the old code" look identical from both sides.
+          h("span", {
+            style: { marginLeft: "auto", fontSize: "10px", opacity: 0.45, letterSpacing: "0.02em" },
+            title: runtimeConfig !== null ? "doc-ledger build · v" + ((runtimeConfig.plugin && runtimeConfig.plugin.version) || "?") : "doc-ledger build"
+          }, BUILD_TAG),
+          // The review's #14: "experimental / Windows-only / narrow compatibility" must be visible
+          // in the product itself, not only in the README. This tag is always present; its tooltip
+          // carries the exact plugin version, platform, Node and the declared compatibility range.
+          h("span", {
+            style: S.experimental,
+            title: runtimeConfig !== null
+              ? t("toolbar.experimentalTitle", {
+                version: "v" + ((runtimeConfig.plugin && runtimeConfig.plugin.version) || "?"),
+                platform: (runtimeConfig.runtime && runtimeConfig.runtime.platform) || "?",
+                node: (runtimeConfig.runtime && runtimeConfig.runtime.node) || "?",
+                compat: (runtimeConfig.compatibility && runtimeConfig.compatibility.dsh) || "?"
+              })
+              : t("toolbar.experimental")
+          }, t("toolbar.experimental"))
+        )
+      );
+
       // What the export actions copy: the rows currently visible after scope + search.
       var exportRows = [];
       sessions.forEach(function (session) {
@@ -1757,7 +1769,7 @@
           modifiedLabel: labelOf(MODIFIED_KEYS, modifiedSort),
           // The current-session view is a single card, open by default; any other view honours the
           // per-card collapse state.
-          open: override !== undefined ? override : (scope === "current"),
+          open: override !== undefined ? override : view.cardsOpenByDefault,
           usedOpen: sections.usedOpen,
           createdOpen: sections.createdOpen,
           modifiedOpen: sections.modifiedOpen,
@@ -1807,7 +1819,7 @@
 
       var emptyText = missingCurrent
         ? t("empty.noCurrent")
-        : (filterActive
+        : (view.emptyStateNeedsConditions
           ? t("empty.noMatchConditions", { conditions: conditionText === "" ? t("condition.none") : conditionText })
           : t("empty.noDocs"));
       var placeholder = activeState.status === "error"
@@ -1832,7 +1844,7 @@
         : null;
 
       // Kept in the tree even when hidden: a new child index would remount the list.
-      var showFilterBar = categoryChips.length >= 2 || (scope === "all" && separate);
+      var showFilterBar = view.showFilterBar;
       // The second level appears only when a single family is selected AND that family actually
       // has more than one extension in the current data. Otherwise it would be a row of one chip
       // repeating the family the reader just clicked.
@@ -2093,8 +2105,7 @@
       // Simple mode shows row 2 only when a selection makes it meaningful (a ticked family or a
       // ticked extension), so an active extension filter can never become invisible. Advanced mode
       // keeps the full three-row model.
-      var extRowVisible = extRow.length > 0
-        && (filterMode === "advanced" || families.length > 0 || selectedExts.length > 0);
+      var extRowVisible = extRow.length > 0 && view.showExtRow;
       var filterBar = h("div", {
         style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }),
         "data-filter-mode": filterMode

@@ -942,7 +942,7 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
     "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive",
     "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred",
     "freshnessOf", "foldCase", "parseQuery", "queryPlan", "fieldValueMatches",
-  "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote"
+  "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote", "deriveViewState"
   ];
 
   const unreferenced = names.filter((name) => {
@@ -1118,6 +1118,51 @@ check("收藏名单不会漏进字典以外的状态：空名单就是空结果�
   const on = f("filterConditions")({ favouriteOnly: true, favourites: [] });
   assert.equal(f("rowPasses")(file({}), on), false, "一个都没收藏时不能退化成「全部通过」");
   assert.equal(f("countInferred")([{ files: [file({ created: "inferred" })] }], on), 0);
+});
+
+// --- derived view state (O06's feasible core) -----------------------------
+// The defects these pin are all "two booleans disagree": a paused label contradicting the poll
+// gate, a filter bar missing where it is the only way to narrow, an extension row appearing on a
+// fresh panel. Each was a combination nobody had enumerated, which is why the combinations are
+// enumerated here instead.
+check("deriveViewState: 暂停原因有唯一优先级，polling 与它互斥", () => {
+  const base = { scope: "current", separate: true, autoRefresh: true, previewOpen: false, hidden: false };
+  assert.equal(f("deriveViewState")(base).pauseReason, "");
+  assert.equal(f("deriveViewState")(base).polling, true, "没有任何原因时轮询在跑");
+  // Manual off wins over everything: the user turned it off, that is the answer.
+  assert.equal(f("deriveViewState")(Object.assign({}, base, { autoRefresh: false, previewOpen: true, hidden: true })).pauseReason, "manual");
+  assert.equal(f("deriveViewState")(Object.assign({}, base, { previewOpen: true, hidden: true })).pauseReason, "preview");
+  assert.equal(f("deriveViewState")(Object.assign({}, base, { scope: "all", hidden: true })).pauseReason, "all");
+  assert.equal(f("deriveViewState")(Object.assign({}, base, { hidden: true })).pauseReason, "hidden");
+  for (const input of [{ autoRefresh: false }, { previewOpen: true }, { scope: "all" }, { hidden: true }]) {
+    const view = f("deriveViewState")(Object.assign({}, base, input));
+    assert.equal(view.polling, false, "有暂停原因时 polling 必须为 false：" + JSON.stringify(input));
+  }
+});
+
+check("deriveViewState: 筛选条与扩展名行各自回答一个问题", () => {
+  // filterBar: does the data have more than one family to choose between, or is this the split
+  // all-sessions view where the bar is the only way to narrow?
+  assert.equal(f("deriveViewState")({ scope: "current", familyCount: 1 }).showFilterBar, false, "只有一类时不必占一行");
+  assert.equal(f("deriveViewState")({ scope: "current", familyCount: 3 }).showFilterBar, true);
+  assert.equal(f("deriveViewState")({ scope: "all", separate: false, familyCount: 1 }).showFilterBar, false);
+  assert.equal(f("deriveViewState")({ scope: "all", separate: true, familyCount: 1 }).showFilterBar, true, "分开成卡片时筛选条是唯一的收窄入口");
+  // extRow: only when a selection exists (so an active condition cannot be invisible) or advanced.
+  assert.equal(f("deriveViewState")({ familyCount: 9 }).showExtRow, false, "数据里有很多家族不等于读者勾了家族");
+  assert.equal(f("deriveViewState")({ familyCount: 9, selectedFamilyCount: 1 }).showExtRow, true);
+  assert.equal(f("deriveViewState")({ familyCount: 1, extSelectionCount: 1 }).showExtRow, true, "已选扩展名必须可见");
+  assert.equal(f("deriveViewState")({ filterMode: "advanced", familyCount: 1 }).showExtRow, true, "高级态总是展开");
+});
+
+check("deriveViewState: 卡片默认开合与空态说明都由 scope / 筛选决定", () => {
+  assert.equal(f("deriveViewState")({ scope: "current" }).cardsOpenByDefault, true, "当前会话是一张卡，默认展开");
+  assert.equal(f("deriveViewState")({ scope: "all" }).cardsOpenByDefault, false, "全部会话尊重每卡的记忆状态");
+  assert.equal(f("deriveViewState")({ filterActive: true }).emptyStateNeedsConditions, true, "有筛选时空态必须说明条件");
+  assert.equal(f("deriveViewState")({}).emptyStateNeedsConditions, false);
+  // Unknown theme ids fall back instead of propagating undefined into the style table.
+  assert.equal(f("deriveViewState")({ theme: "" }).theme, "card");
+  assert.equal(f("deriveViewState")({ theme: "compact" }).theme, "compact");
+  assert.equal(f("deriveViewState")(null).scope, "current", "缺输入时给出安全默认");
 });
 
 let passed = 0;

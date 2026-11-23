@@ -128,6 +128,77 @@
     }
 
     /**
+     * The derived view state (O06's feasible core).
+     *
+     * The review's complaint is not "there are many useState calls" — it is that the *legal
+     * combinations* of them were maintained by hand, and the panel's worst defects came from a
+     * combination nobody had thought about: a theme switch leaving a card collapsed in a way the
+     * new layout cannot render, "only deleted" armed while the type filter excluded everything,
+     * a paused poll whose reason contradicted the toolbar label. Those are not component bugs;
+     * they are the same bug — several independent booleans each deciding a piece of one answer.
+     *
+     * `deriveViewState()` answers the questions the render tree actually asks, from one input
+     * object, in one place:
+     *   - is the filter bar mounted at all, and is the extension row visible?
+     *   - which pause reason applies (and in which precedence)?
+     *   - is the list in a "narrowed" state, and does the empty state have to explain it?
+     *   - is a card open by default (current-session view) or by remembered state?
+     *
+     * It is a pure function so the combinations can be enumerated in tests, which is the only
+     * way "every legal combination renders" becomes checkable instead of remembered.
+     */
+    function deriveViewState(input) {
+      var source = input || {};
+      var scope = source.scope === "all" ? "all" : "current";
+      var separate = source.separate === true;
+      var autoRefresh = source.autoRefresh !== false;
+      var previewOpen = source.previewOpen === true;
+      var hidden = source.hidden === true;
+      // Two different counts, and conflating them was a real defect while this was inline:
+      // `familyCount` is how many families the DATA has (does the filter bar make sense at all),
+      // `selectedFamilyCount` is how many the READER ticked (does the extension row have something
+      // to say). Using the first for the second showed the extension row on a fresh panel.
+      var familyCount = Number(source.familyCount) || 0;
+      var selectedFamilyCount = Number(source.selectedFamilyCount) || 0;
+      var filterActive = source.filterActive === true;
+      var extSelectionCount = Number(source.extSelectionCount) || 0;
+      var advanced = source.filterMode === "advanced";
+      var theme = typeof source.theme === "string" && source.theme !== "" ? source.theme : "card";
+
+      // Precedence matters and is user-visible: the toolbar label must name the reason that is
+      // actually in effect. Manual off wins over everything (the user turned it off), then an open
+      // quick look, then the all-sessions view, then a hidden panel.
+      var pauseReason = "";
+      if (autoRefresh !== true) pauseReason = "manual";
+      else if (previewOpen === true) pauseReason = "preview";
+      else if (scope !== "current") pauseReason = "all";
+      else if (hidden === true) pauseReason = "hidden";
+
+      // The filter bar stays mounted whenever there is more than one family to choose between, or
+      // when the all-sessions view is split into cards (where the bar is the only way to narrow).
+      var showFilterBar = familyCount >= 2 || (scope === "all" && separate === true);
+      // The extension row appears only when it can say something: a selection exists (so an active
+      // condition cannot be invisible) or advanced mode asked for the full model.
+      var showExtRow = advanced === true || selectedFamilyCount > 0 || extSelectionCount > 0;
+
+      return Object.freeze({
+        scope: scope,
+        theme: theme,
+        separate: separate,
+        pauseReason: pauseReason,
+        polling: pauseReason === "",
+        showFilterBar: showFilterBar,
+        showExtRow: showExtRow,
+        narrowed: filterActive === true,
+        // The current-session view is one card, open by default; the all-sessions view honours the
+        // remembered per-card state. Encoding it here means a scope switch cannot leave a card in a
+        // state its layout cannot render.
+        cardsOpenByDefault: scope === "current",
+        emptyStateNeedsConditions: filterActive === true
+      });
+    }
+
+    /**
      * The one predicate a file must pass to be listed.
      *
      * Callers pass the whole condition set; there are no per-term options to forget.
