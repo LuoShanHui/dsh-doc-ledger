@@ -59,6 +59,22 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 若不想让它们随仓库分发，执行 `git rm -r --cached deliverables` 并加一行 `.gitignore` 即可；
 在那之前它们是「本轮改动的依据文件」，建议保留。
 
+## 第三轮整改（2026-11-23 整改核实简报）
+
+简报 §3 的 5 条问题，本轮逐条处理（代码侧可做的全部完成）：
+
+| 简报项 | 处理 | 验证 |
+|---|---|---|
+| 3.1 P0 真机验收 0/58 + `file://` 采样未做 | 验收清单改 **A/B/C 三层**：A 层 `npm run acceptance:auto` 输出 16 项 PASS 表可直接勾；B 层单列为唯一安全门禁，产出物模板 `docs/file-origin-sample.md` 已建；插件把被 `originProblem` 拒绝的请求头自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出证据，**规则未改** | `acceptance:auto` 16 项 PASS；route-check 37 项（含 2 项采样断言）；docs-consistency 断言三层结构与产出物存在 |
+| 3.2 P1 状态机总量净增 | 第三次切片 `117-prefs.js`（`useViewPreferences`）；连同上轮 overlays、本轮 export：`FrameInner` 2239 → **2030 行**、`useState` 35 → **27**，守卫同步收紧 | 结构守卫禁止三类状态回迁 |
+| 3.3 P1 检查器文件集合是硬编码白名单 | `CURRENT_DOCS` 枚举 → `docs/` 目录扫描 + 按版本号豁免历史文档 | 实测新建 `docs/probe-tmp.md` 写旧数字会被拦下 |
+| 3.4 P2 i18n 动态前缀让死 key 检测失效 | 无条件展开 → 显式 `DYNAMIC_PREFIX`（theme id 从 `THEME_ORDER` 派生），表外无字面调用即判死键 | 实测临时加 `theme.timeline` 被拦下 |
+| 3.5 提示 `deliverables/` 已进 git | 保留追踪（不进 npm 包），并在本文件写明一行取消追踪的方法 | — |
+
+**仍需你/真机完成**：A 层勾选（`npm run acceptance:auto` 已可一键出结果）、B 层采样（`docs/file-origin-sample.md`）、
+C 层目视、打 `v0.7.0` / `v0.8.0` tag。**待你拍板**：桌面版 `file://` 是否在支持范围内（决定 `Origin: null`
+是加白名单还是写成明确设计决定）；0.7.0 / 0.8.0 是否在验收后发布。
+
 ## 明确未做（附原因）
 
 | 项 | 状态 | 原因 |
