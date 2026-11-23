@@ -77,6 +77,12 @@
 
 ### Changed
 
+- **O06 第四次切片：快速查看对话框整体移出**：新增 `119-preview.js`（`usePreviewModal`），把它们的状态、
+  三个加载器、焦点陷阱与整个对话框树搬到一处；面板只保留两个决定（行点击走哪条路、轮询是否要暂停）。
+  `120-frame-inner.js` 2030 → **1800 行**、`useState` 27 → **24**，分片 19 个。
+- **unreleased 挂起有上限与责任人（整改简报 §4 P1-7）**：`npm run acceptance:auto` 现在先打印
+  「发布状态：pending N / 45 天（责任人 LuoShanHui）」，超过上限给出警示——「两个版本长期挂着」
+  从「要人记得」变成每次都能看见的数字；配一条断言钉住起始日期 / 上限 / 责任人三项都在。
 - **验收清单分三层（整改简报 P0）**：A 自动可验（新增 `tools/acceptance-auto.mjs` / `npm run acceptance:auto`，
   跑四个门禁并打印 16 项 PASS/FAIL 表，可据此直接勾选）、B 真机一次性采样（唯一涉及安全的门禁，
   产出物 `docs/file-origin-sample.md` 模板已建）、C 人工目视。原来的 33 项混在一张表里，导致

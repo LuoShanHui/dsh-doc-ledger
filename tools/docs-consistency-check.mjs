@@ -370,6 +370,22 @@ check("验收清单分层：A 层自动化项与脚本一一对应，B 层是唯
   assert.match(gate, /顺序不可反|采样 → .*勾选 → .*tag/, "清单必须写明「采样先于打 tag」");
 });
 
+check("unreleased 挂起有上限与责任人（整改简报 §4 P1-7）", () => {
+  // The remediation review warned that two versions can sit unreleased until they become zombie
+  // releases nobody has ever run. A clock in the evidence script plus a stated owner is the
+  // smallest thing that makes the state visible instead of remembered.
+  const automation = read("tools/acceptance-auto.mjs");
+  assert.match(automation, /RELEASE_PENDING_SINCE\s*=/, "acceptance-auto 必须声明挂起起始日期");
+  assert.match(automation, /RELEASE_PENDING_MAX_DAYS\s*=\s*\d+/, "必须声明最长挂起天数");
+  assert.match(automation, /RELEASE_PENDING_OWNER\s*=\s*"[^"]+"/, "必须声明责任人");
+  assert.match(automation, /发布状态/, "运行时必须把挂起状态打印出来");
+  // The policy is also stated where a human would look for it.
+  const status = read("docs/review-status.md");
+  assert.match(status, /挂起|unreleased/, "review-status 必须说明 unreleased 状态");
+  const gate = read("docs/acceptance-" + VERSION + ".md");
+  assert.match(gate, /顺序不可反|采样 → .*勾选 → .*tag/, "验收清单必须写明发布顺序");
+});
+
 // --- source comments and stale claims --------------------------------------
 check("源码注释不再宣称旧行为", () => {
   assert.equal(read("index.js").includes("ledger stays empty"), false, "index.js header still claims PTC ledgers are empty");

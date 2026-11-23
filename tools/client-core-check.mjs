@@ -993,8 +993,15 @@ check("O06 切片：抽屉与收藏 / 备注的状态已移出 FrameInner，且�
   assert.ok(readFileSync(join(dir, "117-prefs.js"), "utf8").includes("function useViewPreferences"));
   assert.ok(readFileSync(join(dir, "118-export.js"), "utf8").includes("function buildExportText"));
   assert.equal(/var buildExport = function \(format\) \{\s*var data = exportRef/.test(frame), false, "导出构建逻辑不得回到 FrameInner");
+  // Slice 4 (119-preview) moved the whole quick-look dialog out. The baseline drops again.
+  assert.ok(frame.includes("usePreviewModal("), "FrameInner 必须使用 usePreviewModal()");
+  assert.equal(/var previewState = react\.useState/.test(frame), false, "预览状态不得回到 FrameInner");
+  assert.equal(/var renderModal = function/.test(frame), false, "对话框树不得回到 FrameInner");
+  const previewFragment = readFileSync(join(dir, "119-preview.js"), "utf8");
+  assert.ok(previewFragment.includes("function usePreviewModal"));
+  assert.ok(previewFragment.includes("role: \"dialog\""), "对话框的无障碍角色必须跟着搬走，不能丢");
   const useStateCount = (frame.match(/react\.useState/g) || []).length;
-  assert.ok(useStateCount <= 27, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 27）");
+  assert.ok(useStateCount <= 24, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 24）");
 });
 
 check("渲染接线：高亮必须从 conditions 取查询词，不能有第二条通道", () => {

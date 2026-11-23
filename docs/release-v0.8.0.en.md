@@ -16,6 +16,8 @@ the issue ids (#n / Oxx) are quoted per item.
 | Cross-session attribution (#11) | A path-only query aggregates every resident ledger and returns one group per session, which is what lets the drawer answer "which sessions touched this file" |
 | Favourites and notes (#13, the part without multi-select) | The row menu can star a file and attach a one-line note. Both live in local `localStorage` keyed by absolute path — never in the ledger or its cache. Rows show a star / note marker, the filter row gains a "Favourites" count and an "only favourites" view, and the active-conditions bar names the term |
 | One data entry point (part of O11) | The host's on-disk format (multi-frame zstd decoding, projcache metadata, the session-directory walk) now lives in one module, `lib/session-log.js`, shared by the static report and the parity assertion. `buildReport()` also **seeds the header** like the plugin does (falling back to the projcache cwd / createdAt when a log has no `session` event), so both chains produce the same rows for the same log |
+| Fourth O06 slice | `119-preview.js` (`usePreviewModal`) moves the quick-look dialog's state, loaders, focus trap and whole tree out of the panel: `FrameInner` 2030 → 1800 lines, `useState` 27 → 24; 2239 → 1800 / 35 → 24 cumulatively |
+| Unreleased dwell limit | `npm run acceptance:auto` now prints "pending N / 45 days (owner)" first and warns past the limit, so a release cannot silently become a zombie |
 | Layered acceptance + sample capture (remediation P0) | The checklist is now A (auto-verifiable: `npm run acceptance:auto` prints a PASS table) / B (the one real-machine `file://` sample, the only security-relevant gate) / C (human visual). Every request rejected by `originProblem` has its header shape written to `~/.dsh/doc-ledger-origin-sample.json` (deduped, truncated, capped), so one desktop attempt produces the evidence — the rule itself is untouched |
 | Checkers off the whitelist (remediation 3.3 / 3.4) | `docs-consistency-check` went from a 10-file enumeration to a `docs/` directory scan with a version-based historical exemption; `i18n-check`'s dynamic prefix expansion became an explicit allowlist (theme ids derived from `THEME_ORDER`), restoring dead-key detection |
 | O06 slices 1-3 | `115-overlays.js` (drawer + favourites/notes), `118-export.js` (pure export builders), `117-prefs.js` (sort / layout preferences): `FrameInner` 2239 → **2030 lines**, `useState` 35 → **27**, with the guard tightened each time. The export slice also exposed and fixed a real defect: the Markdown row was one cell short |
@@ -29,7 +31,7 @@ the issue ids (#n / Oxx) are quoted per item.
 
 ## Verification
 
-- `npm test`: **278 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
+- `npm test`: **279 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
   operation-history route suite and the favourites / notes assertions.
 - `npm run check:ui`: thirteen user-visible contracts, including "the drawer groups by session" and
   "a star appears and the condition bar agrees".

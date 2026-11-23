@@ -43,6 +43,7 @@ const manifest = [
   "115-overlays.js",     // useAnnotations / useUsesDrawer: state extracted from FrameInner (O06 slice)
   "117-prefs.js",        // useViewPreferences: the three sort keys + two layout switches
   "118-export.js",       // buildExportText et al: pure export builders extracted from FrameInner
+  "119-preview.js",      // usePreviewModal: quick-look dialog state, loaders, focus trap and tree
   "120-frame-inner.js",  // FrameInner: the main panel render (largest; split in a later pass)
   "130-apply.js"         // TabTitle, apply, applyInner, exports
 ];

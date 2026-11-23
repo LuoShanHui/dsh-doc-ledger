@@ -26,6 +26,23 @@ const run = (script, args = []) => {
   return { ok: result.status === 0, stdout, stderr: String(result.stderr || ""), status: result.status };
 };
 
+/**
+ * How long the pending release may sit unreleased, and who owns it.
+ *
+ * The remediation review §4-P1-7: "两个版本长期挂在 unreleased 会积累『已写好但没人用过』的风险".
+ * A date plus an owner in one place, reported on every run, turns "someone should remember" into a
+ * visible number. Bump RELEASE_PENDING_SINCE only when a new release candidate replaces this one.
+ */
+const RELEASE_PENDING_SINCE = "2026-11-23";
+const RELEASE_PENDING_OWNER = "LuoShanHui";
+const RELEASE_PENDING_MAX_DAYS = 45;
+
+function pendingDays() {
+  const started = Date.parse(RELEASE_PENDING_SINCE + "T00:00:00Z");
+  if (Number.isNaN(started)) return null;
+  return Math.floor((Date.now() - started) / (24 * 60 * 60 * 1000));
+}
+
 const results = [];
 function item(id, label, prove) {
   const outcome = prove();
@@ -63,6 +80,18 @@ item("A13", "主题只剩卡片 / 紧凑，切换不丢行", () => ({ ok: headle
 item("A14", "能力缺席时降级提示可见且预览回落弹窗", () => ({ ok: headless.ok && /能力缺席：/.test(headlessText) }));
 item("A15", "双语无裸 key", () => ({ ok: headless.ok && /双语：/.test(headlessText) }));
 item("A16", "a11y：每卡一个行 Tab 停靠点、chip 是带 aria-pressed 的真按钮", () => ({ ok: headless.ok && /可访问性：/.test(headlessText) }));
+
+// The pending-release clock is reported first: it is the one thing no automated gate can fix.
+{
+  const days = pendingDays();
+  if (days === null) {
+    console.log("  发布状态：pending（开始日期无法解析，检查 RELEASE_PENDING_SINCE）\n");
+  } else if (days > RELEASE_PENDING_MAX_DAYS) {
+    console.log("  ⚠ 发布状态：已挂起 " + days + " 天（上限 " + RELEASE_PENDING_MAX_DAYS + "，责任人 " + RELEASE_PENDING_OWNER + "）——超过上限应发布或明确降级\n");
+  } else {
+    console.log("  发布状态：pending " + days + " / " + RELEASE_PENDING_MAX_DAYS + " 天（责任人 " + RELEASE_PENDING_OWNER + "）\n");
+  }
+}
 
 let failed = 0;
 for (const result of results) {
