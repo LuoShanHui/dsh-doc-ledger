@@ -174,10 +174,16 @@ check("验收清单里的断言总数与 UI 条数来自当前真源（两份文
   for (const hit of statedNumbers(gate, ["条用户可见契约", "条契约", "条无头契约"])) {
     assert.equal(hit.value, uiChecks, "docs/acceptance-" + VERSION + ".md 的 UI 条数必须是 " + uiChecks + "，实际 " + hit.raw);
   }
-  // Any hard-coded suite total in the current checklist must equal the live total.
+  // Any hard-coded suite total in the current checklist must equal the live total, and the
+  // branch count must equal the number of scripts `npm test` actually runs. Both used to be
+  // remembered by hand (the review found 244 / 11 there while review-status said 256 / 12).
   const liveTotal = counts.concat([cases.length]).reduce((a, b) => a + b, 0);
-  for (const hit of statedNumbers(gate, ["项 /", "项，", "checks"])) {
-    if (hit.raw.includes("支")) continue;
+  const liveSuites = counts.length + 1;
+  for (const match of gate.matchAll(/(\d+)\s*项\s*\/\s*(\d+)\s*支/g)) {
+    assert.equal(Number(match[1]), liveTotal, "docs/acceptance-" + VERSION + ".md 的断言总数必须是 " + liveTotal + "，实际 " + match[0]);
+    assert.equal(Number(match[2]), liveSuites, "docs/acceptance-" + VERSION + ".md 的检查支数必须是 " + liveSuites + "，实际 " + match[0]);
+  }
+  for (const hit of statedNumbers(gate, ["项，", "checks"])) {
     assert.equal(hit.value, liveTotal, "docs/acceptance-" + VERSION + ".md 的断言总数必须是 " + liveTotal + "，实际 " + hit.raw);
   }
   // `review-status.md` states the same total in prose; the review found it quoting 256 while the
