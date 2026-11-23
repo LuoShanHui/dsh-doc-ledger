@@ -15,6 +15,9 @@
 | 跨会话归属（#11） | 合并视图的行按路径查询时，接口聚合所有常驻台账并分组返回；抽屉的「跨会话」视角因此能回答「哪些会话动过这个文件」 |
 | 收藏与备注（#13，只做非多选部分） | 行菜单可收藏（★）与写一句备注；两者都存在本机 `localStorage`（按绝对路径），不进台账、不进缓存；行上出现 ★ / 备注标记，筛选行多一个「收藏」计数与「仅收藏」视图，生效条件条同步显示 |
 | 统一数据入口（O11 的一部分） | 宿主落盘格式（zstd 多帧解码、projcache 元数据、会话目录遍历）收敛到 `lib/session-log.js`，静态报告与对拍断言共用同一份绑定；`buildReport()` 现在会像插件一样**播种 header**（日志缺 `session` 事件时用 projcache 的 cwd / createdAt），两条链路对同一份日志给出同样的行 |
+| 验收分层 + 采样取证（整改简报 P0） | 验收清单分 A（`npm run acceptance:auto` 直接出 PASS 表）/ B（真机 `file://` 采样，唯一安全门禁）/ C（人工目视）三层；被 `originProblem` 拒绝的请求形态自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出采样证据，规则本身不改 |
+| 检查器去枚举（整改简报 3.3 / 3.4） | `docs-consistency-check` 从 10 文件枚举改为 `docs/` 目录扫描 + 版本号豁免；`i18n-check` 的动态前缀展开改为显式 allowlist（theme id 从 `THEME_ORDER` 派生），死 key 检测恢复效力 |
+| O06 第一 / 二 / 三次切片 | `115-overlays.js`（抽屉 + 收藏备注）、`118-export.js`（导出纯函数）、`117-prefs.js`（排序 / 布局偏好）：`FrameInner` 2239 → **2030 行**、`useState` 35 → **27**，守卫随之下调；切片还暴露并修掉 Markdown 导出少一列的真实缺陷 |
 | O06 第一次切片 | 新增 `src/client/115-overlays.js`（`useAnnotations` / `useUsesDrawer`），把抽屉与收藏 / 备注的状态移出 `FrameInner`：2239 → 2110 行、`useState` 35 → 32，并加结构守卫禁止回迁。这是「先止住增长曲线、再谈全量重切」的第一步 |
 | 复核整改（`dsh-doc-ledger-implementation-review-2026-11-23.md`） | ① 发布口径改为 **unreleased**（验收清单 0 勾选、无 tag 时不得写「已发布」）；② 一致性检查从「任意一处正确即通过」改为「**每一处提及都必须等于真源**」并扩到 review-status / 验收清单 / release notes / ci.yml 注释；③ UI 回归转硬门禁（失败重试一次，Windows leg 要求必须找到浏览器）；④ `/api/file-uses` 补 3 项 rebinding 断言；⑤ `via` 拆出独立 `channelRev`，恢复「轮询 0 重渲染」契约；⑥ 补齐 `before:` / `after:` 搜索语法；⑦ 备注输入框说明持久化边界 |
 | 派生视图状态收敛（O06 的可行内核） | 新增纯函数 `deriveViewState()`：暂停原因、筛选条是否挂载、扩展名行是否可见、卡片默认开合、空态是否需要解释条件，全部从一处派生。断言按组合枚举——这类缺陷的共同形状就是「两个布尔互相矛盾」 |

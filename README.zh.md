@@ -774,7 +774,7 @@ PTC 会话的日志里没有逐个 `read`/`write` 的 `tool/call`，只有一段
 ```
 index.js             host 插件：路由、快照与缓存、注册表枚举、图标抽取
 client.js            客户端插件：Sidebar tab（由 src/client/*.js 拼接生成，勿直接编辑）
-src/client/*.js      客户端源码分片（17 个，按职责切分；改这里再 npm run build:client）
+src/client/*.js      客户端源码分片（18 个，按职责切分；改这里再 npm run build:client）
 lib/ledger.js        引擎：事件折叠 -> 文件台账（纯函数，无依赖）
 lib/ui.js            仅静态报告用：把数据拼成自包含 HTML
 lib/ui.css           仅静态报告用

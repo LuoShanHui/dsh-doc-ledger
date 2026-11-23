@@ -75,6 +75,28 @@
 - **升级提示写进 release notes**：`lib/ledger.js` 源码字节变化 → 引擎指纹变化 → 旧缓存整批作废，
   升级后第一次打开会有一次停顿（本机 82 会话约 4.5 秒），之后 `via` 随缓存落盘，无额外成本。
 
+### Changed
+
+- **验收清单分三层（整改简报 P0）**：A 自动可验（新增 `tools/acceptance-auto.mjs` / `npm run acceptance:auto`，
+  跑四个门禁并打印 16 项 PASS/FAIL 表，可据此直接勾选）、B 真机一次性采样（唯一涉及安全的门禁，
+  产出物 `docs/file-origin-sample.md` 模板已建）、C 人工目视。原来的 33 项混在一张表里，导致
+  「已经能自动验的」和「只能真机做的」一起被无限推迟。
+- **被拒请求的真实请求头自动落盘（整改简报 3.1 的张力）**：插件把 `originProblem` 拒绝的请求形态写进
+  `~/.dsh/doc-ledger-origin-sample.json`（最多 5 条、按形态去重、值截断 200 字符）。
+  这样桌面版 `file://` 的一次尝试就能产出采样证据，**不需要 DevTools，规则本身不动**——
+  评审要求「采样前不改规则」，而这次让采样变得可得。`route-check` 新增 2 项钉住去重 / 截断 / 上限 / 端到端落盘。
+- **O06 第二、三次切片**：`118-export.js`（五个导出闭包 → 纯函数 `buildExportText` 等）与
+  `117-prefs.js`（排序 / 布局偏好 → `useViewPreferences`）。`120-frame-inner.js` 2113 → **2030 行**、
+  `useState` 32 → **27**；守卫同步收紧到 27，防止增长曲线反弹。
+- **导出形成真实缺陷被切片暴露**：Markdown 表头有「收藏 / 备注」列而行数据没有，每行少一格。
+  现在表头与行由同一张列定义驱动，5 项断言钉住两种格式的列数一致。
+- **docs-consistency-check 去掉文件枚举（整改简报 3.3）**：`CURRENT_DOCS` 硬编码 10 个文件改为
+  `docs/` 目录扫描 + 版本号豁免历史文档（`release-v*` / `acceptance-v*` 非当前版本）。
+  实测新建 `docs/probe-tmp.md` 写旧数字会被当场拦下。
+- **i18n 动态前缀改为显式 allowlist（整改简报 3.4）**：`t("theme." + theme)` 不再无条件展开成所有同前缀 key，
+  而是从 `70-styles.js` 的 `THEME_ORDER` 取值；表外且无字面调用的键判为死 key。实测临时加
+  `theme.timeline` 会被拦下。
+
 ### Fixed
 
 - **发布口径与真机证据脱节（复核 P0-1）**：`CHANGELOG` 的 0.7.0 / 0.8.0 段落改为「未发布（unreleased）」，

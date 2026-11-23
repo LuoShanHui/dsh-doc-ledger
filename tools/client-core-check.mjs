@@ -984,8 +984,17 @@ check("O06 切片：抽屉与收藏 / 备注的状态已移出 FrameInner，且�
   assert.ok(overlays.includes("react.useState"), "115-overlays.js must use real React state");
   assert.ok(overlays.includes("react.useEffect"), "115-overlays.js must persist through an effect");
   // The growth curve the review flagged must not be going back up in this fragment.
+  // Slice 2 (118-export) and slice 3 (117-prefs) moved more out: the export builders became pure
+  // functions and the sort / layout preferences became one hook. The baseline moves down with
+  // every slice, on purpose — a guard that stays put would let growth resume silently.
+  assert.ok(frame.includes("useViewPreferences("), "FrameInner 必须使用 useViewPreferences()");
+  assert.equal(/var usedSortState = react\.useState/.test(frame), false, "排序状态不得回到 FrameInner");
+  assert.equal(/var splitWritesState = react\.useState/.test(frame), false, "布局开关不得回到 FrameInner");
+  assert.ok(readFileSync(join(dir, "117-prefs.js"), "utf8").includes("function useViewPreferences"));
+  assert.ok(readFileSync(join(dir, "118-export.js"), "utf8").includes("function buildExportText"));
+  assert.equal(/var buildExport = function \(format\) \{\s*var data = exportRef/.test(frame), false, "导出构建逻辑不得回到 FrameInner");
   const useStateCount = (frame.match(/react\.useState/g) || []).length;
-  assert.ok(useStateCount <= 32, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 32）");
+  assert.ok(useStateCount <= 27, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 27）");
 });
 
 check("渲染接线：高亮必须从 conditions 取查询词，不能有第二条通道", () => {

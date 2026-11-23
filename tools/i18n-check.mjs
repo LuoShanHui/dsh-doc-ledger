@@ -21,7 +21,7 @@ const dir = join(root, "src", "client");
 const names = [
   "00-head.js", "05-runtime.js", "10-locale.js", "20-assets.js", "30-network.js",
   "40-format.js", "50-host.js", "60-search.js", "70-styles.js", "80-core.js",
-  "90-widgets.js", "100-sections.js", "110-frame.js", "115-overlays.js", "118-export.js",
+  "90-widgets.js", "100-sections.js", "110-frame.js", "115-overlays.js", "117-prefs.js", "118-export.js",
   "120-frame-inner.js", "130-apply.js"
 ];
 

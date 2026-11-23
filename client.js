@@ -3771,6 +3771,51 @@ window.__ModuleLoader__.load({
       };
     }
     /**
+     * Persisted view preferences: the three sort keys and the two layout switches.
+     *
+     * Extracted from FrameInner (O06 slice 3). These are not "derived view state" — they are the
+     * reader's remembered choices, and they were five separate `useState` calls each paired with
+     * its own save effect, which is exactly the "no single source" shape the optimization review
+     * named. One hook keeps the defaults, the persistence and the shapes together; the panel keeps
+     * reading plain values, so no render branch had to change.
+     *
+     * SORT_DEFAULTS is exported through the closure's scope (this fragment is evaluated before the
+     * frame), so both the hook and the sort menu label helper agree on the same default directions.
+     */
+    var SORT_DEFAULTS = {
+      used: { key: "lastUsed", dir: "desc" },
+      created: { key: "createdAt", dir: "desc" },
+      modified: { key: "updatedAt", dir: "desc" }
+    };
+
+    function useViewPreferences() {
+      var usedSortState = react.useState(function () { return loadPref("usedSort", SORT_DEFAULTS.used); });
+      var createdSortState = react.useState(function () { return loadPref("createdSort", SORT_DEFAULTS.created); });
+      var modifiedSortState = react.useState(function () { return loadPref("modifiedSort", SORT_DEFAULTS.modified); });
+      var splitWritesState = react.useState(function () { return loadPref("splitWrites", false) === true; });
+      var separateState = react.useState(function () { return loadPref("separate", true) !== false; });
+
+      var usedSort = usedSortState[0];
+      var createdSort = createdSortState[0];
+      var modifiedSort = modifiedSortState[0];
+      var splitWrites = splitWritesState[0];
+      var separate = separateState[0];
+
+      react.useEffect(function () { savePref("usedSort", usedSort); }, [usedSort.key, usedSort.dir]);
+      react.useEffect(function () { savePref("createdSort", createdSort); }, [createdSort.key, createdSort.dir]);
+      react.useEffect(function () { savePref("modifiedSort", modifiedSort); }, [modifiedSort.key, modifiedSort.dir]);
+      react.useEffect(function () { savePref("splitWrites", splitWrites); }, [splitWrites]);
+      react.useEffect(function () { savePref("separate", separate); }, [separate]);
+
+      return {
+        usedSort: usedSort, setUsedSort: usedSortState[1],
+        createdSort: createdSort, setCreatedSort: createdSortState[1],
+        modifiedSort: modifiedSort, setModifiedSort: modifiedSortState[1],
+        splitWrites: splitWrites, setSplitWrites: splitWritesState[1],
+        separate: separate, setSeparate: separateState[1]
+      };
+    }
+    /**
      * Export text builders (extracted from FrameInner: O06 slice 2).
      *
      * These were inside the component as five closures whose only state was `exportRef.current`,
@@ -3929,25 +3974,19 @@ window.__ModuleLoader__.load({
       var setSearchToken = searchTokenState[1];
       var exportRef = react.useRef({ sessions: [], scope: "current", query: "" });
 
-      var usedSortState = react.useState(function () { return loadPref("usedSort", { key: "lastUsed", dir: "desc" }); });
-      var usedSort = usedSortState[0];
-      var setUsedSort = usedSortState[1];
-
-      var createdSortState = react.useState(function () { return loadPref("createdSort", { key: "createdAt", dir: "desc" }); });
-      var createdSort = createdSortState[0];
-      var setCreatedSort = createdSortState[1];
-
-      var modifiedSortState = react.useState(function () { return loadPref("modifiedSort", { key: "updatedAt", dir: "desc" }); });
-      var modifiedSort = modifiedSortState[0];
-      var setModifiedSort = modifiedSortState[1];
-
-      var splitWritesState = react.useState(function () { return loadPref("splitWrites", false) === true; });
-      var splitWrites = splitWritesState[0];
-      var setSplitWrites = splitWritesState[1];
-
-      var separateState = react.useState(function () { return loadPref("separate", true) !== false; });
-      var separate = separateState[0];
-      var setSeparate = separateState[1];
+      // Sort + layout preferences live in 117-prefs.js (O06 slice 3): one hook owns the defaults,
+      // the persistence and the shapes, instead of five useState calls and five save effects here.
+      var prefs = useViewPreferences();
+      var usedSort = prefs.usedSort;
+      var setUsedSort = prefs.setUsedSort;
+      var createdSort = prefs.createdSort;
+      var setCreatedSort = prefs.setCreatedSort;
+      var modifiedSort = prefs.modifiedSort;
+      var setModifiedSort = prefs.setModifiedSort;
+      var splitWrites = prefs.splitWrites;
+      var setSplitWrites = prefs.setSplitWrites;
+      var separate = prefs.separate;
+      var setSeparate = prefs.setSeparate;
 
       var autoState = react.useState(function () { return loadPref("autoRefresh", true) !== false; });
       var autoRefresh = autoState[0];
@@ -3987,7 +4026,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-23 15:26";
+      var BUILD_TAG = "2026-11-23 15:30";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -4178,12 +4217,8 @@ window.__ModuleLoader__.load({
         return onRuntimeConfig(function (info) { setRuntimeConfig(info); });
       }, []);
 
-      // Persist the view switches; they are cheap to store and annoying to lose.
-      react.useEffect(function () { savePref("usedSort", usedSort); }, [usedSort.key, usedSort.dir]);
-      react.useEffect(function () { savePref("createdSort", createdSort); }, [createdSort.key, createdSort.dir]);
-      react.useEffect(function () { savePref("modifiedSort", modifiedSort); }, [modifiedSort.key, modifiedSort.dir]);
-      react.useEffect(function () { savePref("splitWrites", splitWrites); }, [splitWrites]);
-      react.useEffect(function () { savePref("separate", separate); }, [separate]);
+      // Sort / layout persistence now happens inside useViewPreferences(); only auto-refresh,
+      // which is a poll switch rather than a view preference, is saved here.
       react.useEffect(function () { savePref("autoRefresh", autoRefresh); }, [autoRefresh]);
 
       // A chunked expand-all must not keep setting state on an unmounted panel.

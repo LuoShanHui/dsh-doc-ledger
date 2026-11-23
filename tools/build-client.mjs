@@ -41,6 +41,7 @@ const manifest = [
   "100-sections.js",     // Section, Menu, panelRect, labelOf, Frame
   "110-frame.js",        // PREF_PREFIX, loadPref, savePref
   "115-overlays.js",     // useAnnotations / useUsesDrawer: state extracted from FrameInner (O06 slice)
+  "117-prefs.js",        // useViewPreferences: the three sort keys + two layout switches
   "118-export.js",       // buildExportText et al: pure export builders extracted from FrameInner
   "120-frame-inner.js",  // FrameInner: the main panel render (largest; split in a later pass)
   "130-apply.js"         // TabTitle, apply, applyInner, exports
