@@ -848,7 +848,7 @@ any extra round trip.
 ```
 index.js             host plugin: routes, snapshots and caches, registry enumeration, icon extraction
 client.js            client plugin: the sidebar tab (assembled from src/client/*.js — do not edit by hand)
-src/client/*.js      client sources, 20 fragments by responsibility; run npm run build:client after editing
+src/client/*.js      client sources, 21 fragments by responsibility; run npm run build:client after editing
 lib/ledger.js        engine: events -> per-file ledger (pure functions, no dependencies)
 lib/ui.js            static report only: assembles a self-contained HTML file
 lib/ui.css           static report only

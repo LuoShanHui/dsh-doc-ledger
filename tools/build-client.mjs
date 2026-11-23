@@ -41,6 +41,7 @@ const manifest = [
   "100-sections.js",     // Section, Menu, panelRect, labelOf, Frame
   "110-frame.js",        // PREF_PREFIX, loadPref, savePref
   "115-overlays.js",     // useAnnotations / useUsesDrawer: state extracted from FrameInner (O06 slice)
+  "116-filter.js",       // useFilterState: type filter, ext expansion, the three view toggles
   "117-prefs.js",        // useViewPreferences: the three sort keys + two layout switches
   "118-export.js",       // buildExportText et al: pure export builders extracted from FrameInner
   "119-preview.js",      // usePreviewModal: quick-look dialog state, loaders, focus trap and tree

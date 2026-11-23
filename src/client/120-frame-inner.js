@@ -83,62 +83,27 @@
         setStyleTheme(theme);
       }, [theme]);
 
-      // Both filter levels are one value, so their relationship cannot be forgotten: see
-      // `typeFilterOf` in 80-core. A family and its own extensions are mutually exclusive there.
-      var typeFilterState = react.useState(function () {
-        var savedFamilies = loadPref("typeFilter", []);
-        var families = {};
-        if (Array.isArray(savedFamilies)) {
-          savedFamilies.forEach(function (key) { if (typeof key === "string" && key !== "") families[key] = true; });
-        }
-        // Stored as `[{ family, ext }]`; "" survives because it is a real extension value.
-        var savedExts = loadPref("extFilterPairs", []);
-        var exts = {};
-        if (Array.isArray(savedExts)) {
-          savedExts.forEach(function (pair) {
-            if (pair === null || pair === undefined) return;
-            if (typeof pair.family !== "string" || pair.family === "") return;
-            if (typeof pair.ext !== "string") return;
-            exts[pair.family] = exts[pair.family] || {};
-            exts[pair.family][pair.ext] = true;
-          });
-        }
-        return typeFilterOf(families, exts);
-      });
-      var typeFilter = typeFilterState[0];
-      var setTypeFilter = typeFilterState[1];
-      // Whether the extension row is showing everything. Transient on purpose: it answers "let me
-      // look at the rest", not "remember this view", so it resets with the panel.
-      var extExpandedState = react.useState(false);
-      var extExpanded = extExpandedState[0];
-      var setExtExpanded = extExpandedState[1];
-
-      var families = familiesOf(typeFilter);
-      var familyKey = families.join(",");
-      var typeKeys = families;
-      var typeKey = familyKey;
-      var selectedExts = extensionsOf(typeFilter);
-      var extKey = selectedExts.map(function (pair) { return pair.family + "/" + pair.ext; }).join(",");
+      // The type filter (both levels), the extension expansion and the three view toggles live in
+      // 116-filter.js (O06 slice 6). Everything derived comes back with the state, so the panel
+      // does not re-derive the same shapes at its own call site.
+      var filters = useFilterState();
+      var typeFilter = filters.typeFilter;
+      var families = filters.families;
+      var selectedExts = filters.selectedExts;
+      var typeSet = filters.typeSet;
+      var extSet = filters.extSet;
+      var extExpanded = filters.extExpanded;
+      var setExtExpanded = filters.setExtExpanded;
+      var deletedOnly = filters.deletedOnly;
+      var setDeletedOnly = filters.setDeletedOnly;
+      var inferredOnly = filters.inferredOnly;
+      var setInferredOnly = filters.setInferredOnly;
+      var favouriteOnly = filters.favouriteOnly;
+      var setFavouriteOnly = filters.setFavouriteOnly;
       var persistTypeFilter = function (next) {
         savePref("typeFilter", familiesOf(next));
         savePref("extFilterPairs", extensionsOf(next));
       };
-      // One stable object per selection, so memoised cards are not invalidated by a re-render.
-      var typeSet = react.useMemo(function () {
-        if (typeKey === "") return null;
-        var set = {};
-        typeKeys.forEach(function (key) { set[key] = true; });
-        return set;
-      }, [typeKey]);
-      var extSet = react.useMemo(function () {
-        if (extKey === "") return null;
-        var set = {};
-        selectedExts.forEach(function (pair) {
-          set[pair.family] = set[pair.family] || {};
-          set[pair.family][pair.ext] = true;
-        });
-        return set;
-      }, [extKey]);
 
       // Which cards may build their rows: only those near the scroll position (plus
       // anything already built). Forty-three expanded cards would otherwise commit
@@ -155,16 +120,7 @@
       var bulkBusy = bulkState[0];
       var setBulkBusy = bulkState[1];
 
-      // "只看已删除" is a transient drill-down, not a remembered preference.
-      var deletedState = react.useState(false);
-      var deletedOnly = deletedState[0];
-      var setDeletedOnly = deletedState[1];
-
-      // "Only inferred" is the honesty drill-down: rows whose creation the engine guessed. It is
-      // a view term, counted through the same condition set the rows use (see countInferred).
-      var inferredState = react.useState(false);
-      var inferredOnly = inferredState[0];
-      var setInferredOnly = inferredState[1];
+      // The deleted / inferred view toggles are part of useFilterState() (116-filter.js).
 
       // Favourites and notes (#13) live in their own hook (115-overlays): they are the reader's
       // annotations, not list state, so keeping them out of FrameInner is the first slice of the
@@ -172,10 +128,7 @@
       var annotations = useAnnotations();
       var favourites = annotations.favourites;
       var notes = annotations.notes;
-      // "Only favourites" IS list state (it narrows through the condition set), so it stays here.
-      var favouriteOnlyState = react.useState(false);
-      var favouriteOnly = favouriteOnlyState[0];
-      var setFavouriteOnly = favouriteOnlyState[1];
+      // "Only favourites" is a view term too; the hook owns it alongside the other two.
 
       // The simple/advanced filter switch (#4's low-risk subset). Simple is the default: one row of
       // families plus, at the end of that row, the "clear" action whenever anything is active.
@@ -998,33 +951,11 @@
         setSplitWrites(function (previous) { return previous !== true; });
       }, []);
 
-      /** Tick a family on the first row. Its own extensions are dropped by `withFamilyToggled`. */
-      var pickFamily = function (key) {
-        var next = withFamilyToggled(typeFilter, key);
-        setTypeFilter(next);
-        persistTypeFilter(next);
-      };
-
-      /** Tick an extension on the second row; other families keep their ticks. */
-      var pickExtension = function (family, ext) {
-        var next = withExtensionToggled(typeFilter, family, ext);
-        setTypeFilter(next);
-        persistTypeFilter(next);
-      };
-
-      /** The × on the "selected" row: remove exactly that one tick. */
-      var removeType = function (family, ext) {
-        var next = withoutType(typeFilter, family, ext);
-        setTypeFilter(next);
-        persistTypeFilter(next);
-      };
-
-      /** Clear both levels. Lives on the "selected" row, where the ticks are listed. */
-      var clearTypes = function () {
-        var cleared = typeFilterOf(null, null);
-        setTypeFilter(cleared);
-        persistTypeFilter(cleared);
-      };
+      // Filter mutations live in the hook (116-filter.js); the panel binds them for its chips.
+      var pickFamily = filters.pickFamily;
+      var pickExtension = filters.pickExtension;
+      var removeType = filters.removeType;
+      var clearTypes = filters.clearTypes;
 
       /** Widen the all-sessions page and refetch it, keeping the current scroll target. */
       var loadEarlier = function (currentMax) {
@@ -1694,12 +1625,11 @@
           onFocus: ringOn,
           onBlur: ringOff,
           onClick: function () {
-            var cleared = typeFilterOf(null, null);
-            setTypeFilter(cleared);
-            persistTypeFilter(cleared);
-            setDeletedOnly(false);
-            setInferredOnly(false);
-            setFavouriteOnly(false);
+            // The type levels and the three view toggles are one gesture from the reader's point of
+            // view, so they reset through the hook rather than through five separate setters that
+            // could drift apart again.
+            clearTypes();
+            filters.clearViews();
             setQuery("");
             setSearchToken(searchToken + 1);
           }

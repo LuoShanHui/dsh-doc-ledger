@@ -1001,8 +1001,17 @@ check("O06 切片：抽屉与收藏 / 备注的状态已移出 FrameInner，且�
   const previewFragment = readFileSync(join(dir, "119-preview.js"), "utf8");
   assert.ok(previewFragment.includes("function usePreviewModal"));
   assert.ok(previewFragment.includes("role: \"dialog\""), "对话框的无障碍角色必须跟着搬走，不能丢");
+  // Slice 6 (116-filter) moved the type filter, its two levels, the extension expansion and the
+  // three view toggles out. FrameInner keeps only the derived shapes the chips read.
+  assert.ok(frame.includes("useFilterState("), "FrameInner 必须使用 useFilterState()");
+  assert.equal(/var typeFilterState = react\.useState/.test(frame), false, "类型筛选状态不得回到 FrameInner");
+  assert.equal(/var extExpandedState = react\.useState/.test(frame), false, "扩展名展开态不得回到 FrameInner");
+  assert.equal(/var favouriteOnlyState = react\.useState/.test(frame), false, "只看收藏不得回到 FrameInner");
+  const filterFragment = readFileSync(join(dir, "116-filter.js"), "utf8");
+  assert.ok(filterFragment.includes("function useFilterState"));
+  assert.ok(filterFragment.includes("withFamilyToggled"), "筛选不变式必须继续由 80-core 的纯函数维护");
   const useStateCount = (frame.match(/react\.useState/g) || []).length;
-  assert.ok(useStateCount <= 24, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 24）");
+  assert.ok(useStateCount <= 19, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 19）");
 });
 
 check("渲染接线：高亮必须从 conditions 取查询词，不能有第二条通道", () => {

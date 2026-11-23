@@ -77,6 +77,11 @@
 
 ### Changed
 
+- **O06 第六次切片：类型筛选与三个视图开关进 hook**：新增 `116-filter.js`（`useFilterState`），
+  把两级类型筛选、扩展名展开态与「已删除 / 仅推断 / 仅收藏」三个开关及各自的变更函数收进一处；
+  「清除筛选」改走 `clearTypes()` + `filters.clearViews()`，不再由五个 setter 各自为政
+  （切片后当场发现旧处理器仍引用已删除的 `setTypeFilter`，无头回归的「清除后收起筛选区」断言抓到）。
+  `120-frame-inner.js` 1737 → **1667 行**、`useState` 24 → **19**；分片 21 个。
 - **O06 第五次切片：三份菜单模型纯函数化**：新增 `121-menus.js`（`menuItemsForFile` /
   `menuItemsForSort` / `menuItemsForSession`），把行菜单、排序菜单、会话卡的条目**顺序**、
   条件项（已删除 / 缺宿主预览 / 缺跳转能力）与 i18n 键解析从 2000 行组件里拿出来，变成可断言的数据。
