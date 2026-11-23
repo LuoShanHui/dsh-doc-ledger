@@ -61,6 +61,9 @@
       react.useEffect(function () {
         return function () { if (timer.current !== null) clearTimeout(timer.current); };
       }, []);
+      // Clear the visible draft when the query is cleared elsewhere (the active-conditions bar).
+      // Without this the input would keep a term that no longer narrows the list.
+      react.useEffect(function () { setDraft(""); }, [props.resetToken]);
       return h("input", {
         ref: props.inputRef,
         style: S.input,
@@ -275,7 +278,27 @@
           "data-created-badge": "inferred",
           title: t("row.createdInferredTitle")
         }, t("row.createdInferred")) : null,
+        // The data channel (O03-A): exact tool/dispatch evidence needs no badge; a row built from
+        // program-text scanning or an absolute-path guess is marked so the reader can discount it.
+        file.via === "code" || file.via === "literal" ? react.createElement("span", {
+          style: S.inferredTag,
+          "data-via": file.via,
+          title: t(file.via === "code" ? "row.viaCodeTitle" : "row.viaLiteralTitle")
+        }, t(file.via === "code" ? "row.viaCode" : "row.viaLiteral")) : null,
         missing ? react.createElement("span", { style: S.tagMissing, title: t("row.missingTitle"), "data-missing": "1" }, t("row.missingTag")) : null,
+        // A star and a note marker are the reader's own annotations (#13). They are props rather
+        // than fields on the row because they live in localStorage, not in the ledger: the row
+        // object stays a pure projection of the session log.
+        props.favourite === true ? react.createElement("span", {
+          style: S.createdTag,
+          "data-favourite": "1",
+          title: t("row.favouriteTitle")
+        }, "\u2605") : null,
+        props.note !== "" && props.note !== undefined ? react.createElement("span", {
+          style: S.inferredTag,
+          "data-note": "1",
+          title: t("row.noteTitle") + props.note
+        }, t("row.noteTag")) : null,
         file.sessionTitle ? react.createElement("span", { style: S.tag, title: file.sessionId }, file.sessionTitle) : null,
         react.createElement("span", { style: S.dir }, highlight(shortPath(file.rel, 34), props.query)),
         // Size rides in the same cell as the counters instead of taking a column of its own:
@@ -287,7 +310,10 @@
     }, function (prev, next) {
       return prev.file === next.file && prev.query === next.query
         && prev.active === next.active && prev.index === next.index
-        && prev.mode === next.mode && prev.parity === next.parity;
+        && prev.mode === next.mode && prev.parity === next.parity
+        // Without these two the star / note marker would freeze on the first render: the row is
+        // memoised, and marking a favourite does not change the file object at all.
+        && prev.favourite === next.favourite && prev.note === next.note;
     });
 
     /**

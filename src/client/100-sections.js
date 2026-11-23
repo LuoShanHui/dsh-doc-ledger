@@ -167,7 +167,11 @@
             onMenu: props.onMenu,
             onFocusIndex: setActiveRow,
             onMove: moveRow,
-            onEdge: edgeRow
+            onEdge: edgeRow,
+            // The reader's own annotations (#13). They come from props, not from the row object:
+            // they live in localStorage, so the row stays a pure projection of the session log.
+            favourite: isFavourite(props.favourites, file.path),
+            note: noteOf(props.notes, file.path)
           });
         });
         if (sorted.length > limit) {
@@ -302,7 +306,11 @@
         && prev.modifiedSort === next.modifiedSort
         && prev.usedLabel === next.usedLabel
         && prev.createdLabel === next.createdLabel
-        && prev.modifiedLabel === next.modifiedLabel;
+        && prev.modifiedLabel === next.modifiedLabel
+        // The annotations (#13) change what a row shows without changing the session object, so
+        // leaving them out of the comparator would freeze the star on the first render.
+        && prev.favourites === next.favourites
+        && prev.notes === next.notes;
     });
 
     /** One popup for both the row context menu and the sort picker. */

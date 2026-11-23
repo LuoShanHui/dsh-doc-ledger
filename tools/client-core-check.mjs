@@ -56,8 +56,8 @@ for (const name of [
   "shortPath", "highlight", "hostFileAddress", "iconUrl", "pad",
   "sortSpecOf", "rowModeOf", "rowsReachable", "rowLimitOf", "clampRowIndex",
   "isActiveRow", "hasActiveRow", "nextRowLimit", "extOf", "fileIconUrl",
-  "extensionCensus", "extensionChips", "foldCase",
-  "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType", "familiesOf", "extensionsOf", "typeSelections", "typeFilterActive", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive", "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred", "freshnessOf"
+  "extensionCensus", "extensionChips", "foldCase", "parseQuery", "queryPlan", "fieldValueMatches",
+  "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType", "familiesOf", "extensionsOf", "typeSelections", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive", "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred", "freshnessOf"
 ]) {
   assert.equal(typeof f(name), "function", "missing function from fragments: " + name);
 }
@@ -69,6 +69,65 @@ const file = (extra = {}) => Object.assign({
   category: "code", sessionTitle: "订单服务", reads: 1, writes: 0,
   firstUsedAt: 100, lastUsedAt: 200, createdAt: null, updatedAt: null, exists: true
 }, extra);
+
+// --- search grammar (#7) ----------------------------------------------------
+check("parseQuery: ext/type/session 前缀、同字段并集、-排除与普通词", () => {
+  const plan = f("parseQuery")("order ext:java type:code session:s1 -draft -ext:md");
+  assert.deepEqual(Array.from(plan.free), ["order"]);
+  assert.deepEqual(Array.from(plan.fields.ext), ["java"]);
+  assert.deepEqual(Array.from(plan.fields.type), ["code"]);
+  assert.deepEqual(Array.from(plan.fields.session), ["s1"]);
+  assert.equal(JSON.stringify(plan.negated.map((n) => [n.field, n.value])), JSON.stringify([[null, "draft"], ["ext", "md"]]));
+
+  // Several values inside one field are a union; a leading dot is tolerated on ext: values.
+  const union = f("parseQuery")("ext:.md ext:txt");
+  assert.deepEqual(Array.from(union.fields.ext), ["md", "txt"]);
+  // An unrecognised prefix is a free word, so Windows paths stay searchable.
+  const path = f("parseQuery")("C:\\work\\a.md");
+  assert.deepEqual(Array.from(path.free), ["c:\\work\\a.md"]);
+  // A lone "-" is not a negation marker.
+  assert.deepEqual(Array.from(f("parseQuery")("-").free), ["-"]);
+  assert.deepEqual(Array.from(f("parseQuery")("").free), []);
+});
+
+check("matches: 字段前缀与 -排除参与筛选，自由词仍是 AND", () => {
+  const java = file({ name: "OrderService.java", path: "C:/w/OrderService.java", category: "code", sessionTitle: "订单服务", sessionId: "session-a1" });
+  const md = file({ name: "order-notes.md", path: "C:/w/order-notes.md", category: "doc", sessionTitle: "设计", sessionId: "session-b2" });
+
+  assert.equal(f("matches")(java, "ext:java"), true);
+  assert.equal(f("matches")(md, "ext:java"), false);
+  assert.equal(f("matches")(md, "ext:md"), true, "同字段并集/精确扩展名");
+  assert.equal(f("matches")(java, "type:code"), true);
+  assert.equal(f("matches")(md, "type:code"), false);
+  assert.equal(f("matches")(java, "session:a1"), true, "会话 id 片段");
+  assert.equal(f("matches")(java, "session:设计"), false);
+  assert.equal(f("matches")(md, "session:设计"), true, "会话标题也可 session: 命中");
+
+  // AND across free words and fields; union inside one field.
+  assert.equal(f("matches")(java, "order ext:java"), true);
+  assert.equal(f("matches")(md, "order ext:java"), false, "字段组与自由词是 AND");
+  assert.equal(f("matches")(md, "ext:md ext:txt"), true);
+
+  // Negation applies to free words and field terms.
+  assert.equal(f("matches")(java, "-draft"), true);
+  assert.equal(f("matches")(java, "-orderservice"), false, "否定自由词命中 haystack 就排除");
+  assert.equal(f("matches")(md, "-ext:java"), true);
+  assert.equal(f("matches")(java, "-ext:java"), false);
+  assert.equal(f("matches")(java, "order type:code -doc"), true);
+
+  // Unknown prefixes do not become field filters.
+  assert.equal(f("matches")(java, "foo:bar"), false);
+});
+
+check("termsOf: 只返回自由词（高亮不标字段 / 排除项）", () => {
+  assert.deepEqual(Array.from(f("termsOf")("order md")), ["order", "md"]);
+  assert.deepEqual(Array.from(f("termsOf")("order ext:java -draft type:code")), ["order"], "字段与排除项不参与高亮");
+  assert.deepEqual(Array.from(f("termsOf")("ext:java")), []);
+  // The parser is memoised on the query string; the same query must answer identically.
+  const a = f("queryPlan")("ext:java order");
+  const b = f("queryPlan")("ext:java order");
+  assert.equal(a, b, "同一查询应命中解析缓存（热路径不能每行重解析）");
+});
 
 // --- termsOf / matches ------------------------------------------------------
 check("termsOf: 空查询返回空数组", () => {
@@ -462,7 +521,7 @@ check("typeFilterOf: 一级与二级互斥，二级可跨家族多选", () => {
   // cannot be forgotten by a caller: a family means "all of it", an extension means "part of it",
   // and holding both for the same family would be a filter that cannot be explained.
   const empty = f("typeFilterOf")(null, null);
-  assert.equal(f("typeFilterActive")(empty), false, "什么都没有勾时不构成筛选");
+  assert.equal(f("filterIsActive")(f("filterConditions")(null)), false, "什么都没有勾时不构成筛选");
   assert.equal(JSON.stringify(f("familiesOf")(empty)), "[]");
   assert.equal(JSON.stringify(f("extensionsOf")(empty)), "[]");
 
@@ -477,12 +536,12 @@ check("typeFilterOf: 一级与二级互斥，二级可跨家族多选", () => {
   assert.equal(JSON.stringify(f("extensionsOf")(cross)),
     JSON.stringify([{ family: "code", ext: "java" }, { family: "config", ext: "yml" }]),
     "二级可以跨家族多选");
-  assert.equal(f("typeFilterActive")(cross), true);
+  assert.equal(f("filterIsActive")(f("filterConditions")({ extSet: { code: { java: true }, config: { yml: true } } })), true);
 
   // Rule 3: "" is the no-extension bucket and is a real value, not "nothing chosen".
   const bucket = f("typeFilterOf")({}, { config: { "": true } });
   assert.equal(JSON.stringify(f("extensionsOf")(bucket)), JSON.stringify([{ family: "config", ext: "" }]), "无扩展名要保留成空串");
-  assert.equal(f("typeFilterActive")(bucket), true);
+  assert.equal(f("filterIsActive")(f("filterConditions")({ extSet: { config: { "": true } } })), true);
   assert.equal(JSON.stringify(f("familiesOf")(f("typeFilterOf")({ doc: true }, null))), JSON.stringify(["doc"]));
 });
 
@@ -514,7 +573,7 @@ check("withExtensionToggled: 勾二级取消同家族的一级", () => {
   // Toggling the same extension again removes it.
   state = f("withExtensionToggled")(state, "code", "java");
   assert.equal(JSON.stringify(f("extensionsOf")(state)), "[]");
-  assert.equal(f("typeFilterActive")(state), false);
+  assert.equal(f("filterIsActive")(f("filterConditions")(null)), false);
 
   // A second family is untouched.
   let mixed = f("typeFilterOf")({ doc: true }, null);
@@ -535,7 +594,7 @@ check("withoutType / typeSelections: 第三行的 × 只移除那一项", () => 
   assert.equal(JSON.stringify(f("extensionsOf")(state)), JSON.stringify([{ family: "code", ext: "java" }]), "别的项不受影响");
 
   state = f("withoutType")(state, "code", "java");
-  assert.equal(f("typeFilterActive")(state), false, "移除二级");
+  assert.equal(f("filterIsActive")(f("filterConditions")(null)), false, "移除二级");
 
   // The third row's content: families first, then extensions, stable order.
   const both = f("typeFilterOf")({ doc: true }, { code: { java: true }, config: { "": true } });
@@ -880,9 +939,10 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
     "highlight", "hostFileAddress", "iconUrl", "pad", "sortSpecOf", "rowModeOf", "rowsReachable",
     "rowLimitOf", "clampRowIndex", "isActiveRow", "hasActiveRow", "nextRowLimit", "extOf",
     "fileIconUrl", "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType",
-    "typeFilterActive", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive",
+    "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive",
     "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred",
-    "freshnessOf", "foldCase"
+    "freshnessOf", "foldCase", "parseQuery", "queryPlan", "fieldValueMatches",
+  "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote"
   ];
 
   const unreferenced = names.filter((name) => {
@@ -990,6 +1050,74 @@ check("readActiveLocale: 缺失/异常时回退 en（不谎报中文）", () => 
 });
 check("快照对象直接喂给 Intl.PluralRules 会抛（复现原始 bug）", () => {
   assert.throws(() => new Intl.PluralRules(String({ active: "en" })), RangeError);
+});
+
+// --- favourites and notes (#13) -------------------------------------------
+check("favouriteList: 归一化为小写去重（旧偏好里的脏数据不能炸掉列表）", () => {
+  assert.equal(JSON.stringify(f("favouriteList")(null)), "[]");
+  assert.equal(JSON.stringify(f("favouriteList")([])), "[]");
+  assert.equal(JSON.stringify(f("favouriteList")("C:\\W\\A.md")), JSON.stringify(["c:\\w\\a.md"]), "接受单个字符串");
+  assert.equal(JSON.stringify(f("favouriteList")(["C:\\W\\A.md", "c:\\w\\a.md", "", null, 3])),
+    JSON.stringify(["c:\\w\\a.md"]), "去掉重复、空串与非字符串");
+});
+
+check("isFavourite: 大小写不敏感，空路径永远不是收藏", () => {
+  const list = f("withFavourite")([], "C:\\Work\\Notes.MD", true);
+  assert.equal(f("isFavourite")(list, "c:\\work\\notes.md"), true);
+  assert.equal(f("isFavourite")(list, "C:\\Work\\Notes.MD"), true);
+  assert.equal(f("isFavourite")(list, "C:\\Work\\other.md"), false);
+  assert.equal(f("isFavourite")(list, ""), false);
+  assert.equal(f("isFavourite")(list, null), false);
+  assert.equal(f("isFavourite")(null, "C:\\Work\\Notes.MD"), false, "未初始化时不是崩溃");
+});
+
+check("withFavourite: 添加 / 取消都是新数组，最新加入排在最前", () => {
+  const empty = f("withFavourite")([], "C:\\W\\a.md", true);
+  assert.equal(empty.length, 1);
+  const two = f("withFavourite")(empty, "C:\\W\\b.md", true);
+  assert.equal(JSON.stringify(two), JSON.stringify(["c:\\w\\b.md", "c:\\w\\a.md"]), "最近的排前面");
+  assert.equal(empty.length, 1, "原数组不能被改写（React 状态依赖新引用）");
+  assert.equal(f("withFavourite")(two, "C:\\W\\A.md", false).length, 1, "取消时大小写不敏感");
+  assert.equal(f("withFavourite")(two, "C:\\W\\A.md", true).length, 2, "重复加入不会产生重复项");
+  assert.equal(f("withFavourite")(two, "", true).length, 2, "空路径不写入");
+});
+
+check("withNote: 空白即删除，且不会留下空字符串", () => {
+  let notes = f("withNote")({}, "C:\\W\\a.md", "接口还没定");
+  assert.equal(f("noteOf")(notes, "c:\\w\\A.md"), "接口还没定", "大小写不敏感");
+  assert.equal(f("noteOf")(notes, "C:\\W\\other.md"), "");
+  notes = f("withNote")(notes, "C:\\W\\a.md", "  ");
+  assert.equal(JSON.stringify(notes), "{}", "全空白等于删除");
+  notes = f("withNote")({ "C:\\W\\a.md": "x", "C:\\W\\b.md": "" }, "C:\\W\\c.md", "y");
+  assert.equal(JSON.stringify(Object.keys(notes).sort()), JSON.stringify(["c:\\w\\a.md", "c:\\w\\c.md"]),
+    "写入时顺手清掉历史空值");
+  assert.equal(f("noteOf")(null, "C:\\W\\a.md"), "");
+  assert.equal(f("noteOf")({ }, null), "");
+});
+
+check("favouriteOnly: 是条件集的一项，且只能通过 favorites 名单放行", () => {
+  const starred = file({ path: "C:\\W\\a.md", name: "a.md" });
+  const plain = file({ path: "C:\\W\\b.md", name: "b.md" });
+  const list = ["c:\\w\\a.md"];
+  const off = f("filterConditions")({ favourites: list });
+  assert.equal(off.favouriteOnly, false);
+  assert.equal(f("rowPasses")(plain, off), true, "未开启时不影响任何行");
+  const on = f("filterConditions")({ favouriteOnly: true, favourites: list });
+  assert.equal(f("rowPasses")(starred, on), true);
+  assert.equal(f("rowPasses")(plain, on), false);
+  assert.equal(f("filterIsActive")(on), true, "必须让 bar 认为有生效条件（否则是隐形筛选）");
+  assert.notEqual(f("filterSignature")(off), f("filterSignature")(on), "记忆化卡片要能察觉变化");
+  // It composes with the other terms instead of replacing them.
+  const crossed = f("filterConditions")({ favouriteOnly: true, favourites: list, query: "zzz" });
+  assert.equal(f("rowPasses")(starred, crossed), false, "收藏也必须通过搜索词");
+  const deletedBoth = f("filterConditions")({ favouriteOnly: true, favourites: list, deletedOnly: true });
+  assert.equal(f("rowPasses")(starred, deletedBoth), false, "收藏不覆盖「已删除」视图");
+});
+
+check("收藏名单不会漏进字典以外的状态：空名单就是空结果而非全部", () => {
+  const on = f("filterConditions")({ favouriteOnly: true, favourites: [] });
+  assert.equal(f("rowPasses")(file({}), on), false, "一个都没收藏时不能退化成「全部通过」");
+  assert.equal(f("countInferred")([{ files: [file({ created: "inferred" })] }], on), 0);
 });
 
 let passed = 0;

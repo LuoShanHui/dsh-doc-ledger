@@ -75,6 +75,8 @@ const DYNAMIC = new Set([
   "summary.updatedSeconds",
   "summary.updatedMinutes",
   "summary.updatedHours",
+  // reached through the data-channel badge's conditional lookup (O03-A)
+  "row.viaCode", "row.viaLiteral", "row.viaCodeTitle", "row.viaLiteralTitle",
   // reached through the pause-reason key table
   "toolbar.pausedManual",
   "toolbar.pausedPreview",

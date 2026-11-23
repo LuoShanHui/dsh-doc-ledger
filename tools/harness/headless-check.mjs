@@ -268,6 +268,156 @@ async function main() {
       assert(cleared.rows > 0, "清除后列表必须恢复");
     });
 
+    // 1a. The data channel (O03-A): a heuristic row must be visibly marked, an exact row not.
+    await check("数据通道：code / literal 启发式行带可见标记，dispatch 行不标", async () => {
+      await navigate("");
+      await waitFor('document.querySelectorAll("[data-via]").length >= 2', "at least one heuristic row");
+      const via = await evaluate('({ code: Array.from(document.querySelectorAll("[data-via=\\"code\\"]")).length, literal: Array.from(document.querySelectorAll("[data-via=\\"literal\\"]")).length, dispatch: Array.from(document.querySelectorAll("[data-row-index]")).filter(function (row) { return row.querySelector("[data-via]") === null; }).length })');
+      assert(via.code >= 1, "程序文本扫描的行要标「文本推断」");
+      assert(via.literal >= 1, "字面量猜测的行要标「路径推断」");
+      assert(via.dispatch >= 1, "精确通道的行不标（否则标记失去意义）");
+      const literalText = await evaluate('document.querySelector("[data-via=\\"literal\\"]").textContent');
+      assert(literalText.indexOf("路径推断") >= 0, "标记文字要说明来源：" + literalText);
+      const tip = await evaluate('document.querySelector("[data-via=\\"code\\"]").getAttribute("title")');
+      assert(typeof tip === "string" && tip.length > 4, "标记要有说明性 title");
+    });
+
+    // 1a2. The operation drawer (#10 phase 2): the timeline is reachable from the row menu, it
+    // renders the calls, and the merged view names the sessions that touched the file.
+    //
+    // Which scope opens first is decided by the ROW, not the drawer: a row of a real session card
+    // asks "this session's timeline" (the host verifies the path belongs to it), while a row of the
+    // merged card stands for several sessions and asks by path. Both branches are asserted here
+    // because that difference IS the feature.
+    await check("操作记录抽屉：合并行按路径分组会话，单会话行只看本会话，Esc 关闭", async () => {
+      await navigate("");
+      const openDrawer = async function (index) {
+        await evaluate("(function () { var row = window.__h.all('[data-row-index]')[" + index + "]; row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); return true; })()");
+        await waitFor('[].slice.call(document.querySelectorAll("[data-menu-item]")).some(function (item) { return item.textContent.indexOf("操作记录") >= 0; })', "the operation-history menu entry");
+        await evaluate('window.__h.click([].slice.call(document.querySelectorAll("[data-menu-item]")).find(function (item) { return item.textContent.indexOf("操作记录") >= 0; })); true');
+        await waitFor('window.__h.q("[data-uses-scope]") !== null', "the operation drawer");
+        await waitFor('window.__h.q("[data-uses-scope]").getAttribute("data-uses-status") === "ok"', "the drawer payload");
+      };
+
+      // Scope 1: this session (the default current-session view renders one real card).
+      await openDrawer(0);
+      const scoped = await evaluate('(function () { var box = window.__h.q("[data-uses-scope]"); return { scope: box.getAttribute("data-uses-scope"), uses: box.querySelectorAll("[data-use]").length, groups: box.querySelectorAll("[data-uses-group]").length, text: box.innerText }; })()');
+      assert(scoped.scope === "session", "会话卡的行应查本会话，实际 " + scoped.scope);
+      assert(scoped.uses >= 3, "抽屉必须列出逐次操作，实际 " + scoped.uses);
+      assert(scoped.groups === 0, "单会话视图不分组，实际 " + scoped.groups);
+      assert(/读|写/.test(scoped.text), "操作要带类型标签：" + scoped.text.slice(0, 120));
+
+      // Scope 2: every session that touched the path (#11 attribution).
+      await evaluate('window.__h.click(window.__h.q("[data-uses-scope-toggle]")); true');
+      await waitFor('window.__h.q("[data-uses-scope]").getAttribute("data-uses-scope") === "path"', "the cross-session scope");
+      const cross = await evaluate('(function () { var box = window.__h.q("[data-uses-scope]"); return { uses: box.querySelectorAll("[data-use]").length, groups: box.querySelectorAll("[data-uses-group]").length, text: box.innerText }; })()');
+      assert(cross.groups >= 2, "跨会话视图要为每个会话分组，实际 " + cross.groups);
+      assert(cross.text.indexOf("重构订单服务") >= 0, "分组标题要用会话名而不是裸 id：" + cross.text.slice(0, 200));
+      assert(cross.uses >= scoped.uses, "拓宽作用域后不应减少记录");
+
+      await evaluate('window.__h.key(document.body, "Escape"); true');
+      await waitFor('window.__h.q("[data-uses-scope]") === null', "the drawer to close on Escape");
+
+      // A merged-card row opens in the cross-session scope by itself. "区分会话" is on by default,
+      // so the all-sessions view has to be merged explicitly to get that one card.
+      await evaluate('window.__h.click(window.__h.btn("全部会话")); true');
+      await waitFor('window.__h.all("[data-card]").length >= 2', "the per-session cards");
+      await evaluate('window.__h.click(window.__h.btn("区分会话")); true');
+      await waitFor('window.__h.q("[data-card=\'__flat__\']") !== null', "the merged all-sessions card");
+      await openDrawer(0);
+      const mergedScope = await evaluate('window.__h.q("[data-uses-scope]").getAttribute("data-uses-scope")');
+      assert(mergedScope === "path", "合并卡的行本身就是跨会话的，应直接按路径查询，实际 " + mergedScope);
+    });
+
+    // 1a3. Favourites and notes (#13): the menu entry toggles the star, the marker reaches the row,
+    // the chip narrows the list, and the condition bar explains why — a favourite filter that is on
+    // but invisible would be the same defect class the whole filter panel was rebuilt for.
+    await check("收藏与备注：菜单可收藏、行上出现标记、筛选 chip 与生效条件条同步", async () => {
+      await navigate("");
+      // The same document can appear in more than one section of a card ("created" and "used"), so
+      // the marker is counted per occurrence, never assumed to be one node.
+      const starCount = function () { return 'document.querySelectorAll("[data-favourite]").length'; };
+      const openRowMenu = async function () {
+        await evaluate('(function () { var row = window.__h.q("[data-row-index]"); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); return true; })()');
+        await waitFor('document.querySelectorAll("[data-menu-item]").length > 0', "the row menu");
+      };
+      const pickMenu = async function (text) {
+        await evaluate('(function () { var item = [].slice.call(document.querySelectorAll("[data-menu-item]")).filter(function (node) { return node.textContent.indexOf(' + JSON.stringify(text) + ') >= 0; })[0]; if (!item) throw new Error("no menu item: " + ' + JSON.stringify(text) + '); item.click(); return true; })()');
+      };
+
+      assert((await evaluate(starCount())) === 0, "初始不应有任何收藏标记");
+      const targetName = await evaluate('window.__h.q("[data-row-index]").textContent');
+
+      await openRowMenu();
+      await pickMenu("收藏");
+      await waitFor(starCount() + ' > 0', "the star marker on the row");
+      const starred = await evaluate('({ markers: document.querySelectorAll("[data-favourite]").length, title: document.querySelector("[data-favourite]").getAttribute("title"), stored: window.localStorage.getItem("dsh.docLedger.v1.favourites") })');
+      assert(starred.markers > 0, "收藏后行上要出现标记");
+      assert(starred.title.length > 4, "收藏标记要有说明性 title");
+      assert(starred.stored !== null && starred.stored.indexOf("order") < 0, "收藏必须按绝对路径存进本机偏好：" + starred.stored);
+
+      // The chip narrows the list, and the always-visible condition bar names the term.
+      await evaluate('window.__h.click(window.__h.q("[data-favourite-toggle]")); true');
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "1"', "the favourite condition chip");
+      const narrowed = await evaluate('({ rows: window.__h.all("[data-row-index]").map(function (row) { return row.textContent; }), chips: document.querySelectorAll("[data-condition-favourite]").length, text: window.__h.q("[data-active-conditions]").innerText })');
+      assert(narrowed.rows.length > 0, "只看收藏时至少要有那一行");
+      assert(narrowed.rows.length < 10, "只看收藏应显著缩短列表，实际 " + narrowed.rows.length);
+      assert(narrowed.chips === 1, "生效条件条要列出「仅收藏」，实际 " + narrowed.chips);
+      assert(narrowed.text.indexOf("收藏") >= 0, "条件条文字要说明是收藏：" + narrowed.text.slice(0, 120));
+      assert(narrowed.rows.every(function (text) { return text.indexOf("2026-11-06") >= 0; }), "剩下的行必须都是收藏的那个文件");
+
+      // Removing it from the bar restores the list.
+      await evaluate('window.__h.click(window.__h.q("[data-condition-favourite] button")); true');
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "0"', "the condition to clear");
+      const restored = await evaluate('({ rows: window.__h.all("[data-row-index]").length, armed: window.__h.q("[data-favourite-toggle]").getAttribute("aria-pressed") })');
+      assert(restored.armed === "false", "移除条件后 chip 必须复位，实际 " + restored.armed);
+      assert(restored.rows > 10, "移除条件后列表必须恢复，实际 " + restored.rows);
+
+      // Unstar through the menu: the marker disappears again.
+      await openRowMenu();
+      await pickMenu("收藏");
+      await waitFor(starCount() + ' === 0', "the star marker to disappear");
+
+      // A note is stored and shows as a marker on the row.
+      await openRowMenu();
+      await evaluate('(function () { window.prompt = function () { return "接口还没定"; }; return true; })()');
+      await pickMenu("备注");
+      await waitFor('document.querySelectorAll("[data-note]").length > 0', "the note marker");
+      const noted = await evaluate('({ title: document.querySelector("[data-note]").getAttribute("title"), text: document.querySelector("[data-note]").textContent })');
+      assert(noted.title.indexOf("接口还没定") >= 0, "备注内容的悬停提示要带上正文：" + noted.title);
+      assert(noted.text.length > 0, "备注标记要有可见文字");
+    });
+
+    // 1b. The single active-conditions bar (#5) and the search grammar (#7).
+    await check("生效条件条：每个条件可单独移除，空态列出全部条件；搜索语法可用", async () => {
+      await navigate("");
+      const initial = await evaluate('({ bar: Boolean(window.__h.q("[data-active-conditions]")), active: window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions"), buttons: window.__h.q("[data-active-conditions]").querySelectorAll("button").length })');
+      assert(initial.bar === true, "面板必须常驻一条生效条件条");
+      assert(initial.active === "0", "没有筛选时条件条应为空态");
+      assert(initial.buttons === 0, "没有筛选时不应有清除按钮");
+
+      // ext: scopes the search to that extension; the condition bar must show the term as a chip.
+      await evaluate('(function () { var input = window.__h.q("input"); var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set; input.focus(); setter.call(input, "ext:java"); input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "1"', "the search condition chip");
+      const scoped = await evaluate('({ rows: window.__h.all("[data-row-index]").map(function (row) { return row.textContent; }), buttons: window.__h.q("[data-active-conditions]").querySelectorAll("button").length })');
+      assert(scoped.rows.length > 0, "ext:java 应仍有行");
+      assert(scoped.rows.every(function (text) { return /java/i.test(text); }), "ext:java 只应留下 .java 行");
+      assert(scoped.buttons >= 2, "条件条应有单条移除与清除全部两个动作");
+
+      // Removing the chip clears the term AND the visible draft.
+      await evaluate('window.__h.click(window.__h.q("[data-active-conditions]").querySelectorAll("button")[0]); true');
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "0"', "the condition bar to reset");
+      const reset = await evaluate('({ value: window.__h.q("input").value, rows: window.__h.all("[data-row-index]").length })');
+      assert(reset.value === "", "移除搜索条件后输入框也必须清空（否则用户看到的是一个不再生效的词）");
+      assert(reset.rows > 0, "移除后列表必须恢复");
+
+      // Empty state must name the conditions that produced it.
+      await evaluate('(function () { var input = window.__h.q("input"); var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set; setter.call(input, "zzz-no-such-doc"); input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
+      await waitFor('document.body.innerText.indexOf("zzz-no-such-doc") >= 0 && document.body.innerText.indexOf("生效条件") >= 0', "the empty state to list the active conditions");
+      const empty = await evaluate('document.body.innerText');
+      assert(empty.indexOf("没有匹配当前生效条件") >= 0, "空态应说明是条件导致的无匹配：" + empty.slice(0, 200));
+    });
+
     // 2. Theme switch keeps the tree mounted and only offers the two surviving presets.
     await check("主题：只剩卡片 / 紧凑两项，切换后卡片与行不丢", async () => {
       await navigate("");

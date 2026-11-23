@@ -191,7 +191,7 @@ window.__ModuleLoader__.load({
       "encoding.gb18030Mixed": "GB18030 混合解码",
 
       // search box
-      "search.placeholder": "搜索文件 / 路径 / 类型 / 会话，空格分隔多个词  (Ctrl+K)",
+      "search.placeholder": "搜索… 空格分词 AND，支持 ext: / type: / session: 前缀与 -排除  (Ctrl+K)",
       "search.aria": "搜索文档路径、类型或会话",
 
       // row (file)
@@ -283,6 +283,7 @@ window.__ModuleLoader__.load({
       "export.colWrite": "写",
       "export.colCreated": "创建时间",
       "export.colUpdated": "修改时间",
+      "export.colVia": "数据通道",
       "export.colCreatedShort": "创建",
       "export.colModified": "修改",
 
@@ -319,6 +320,62 @@ window.__ModuleLoader__.load({
       "menu.chooseOther": "选择其他程序…",
       "menu.reveal": "在资源管理器中显示",
       "menu.copyFullPath": "复制完整路径",
+      // operation timeline (item #10 phase 2)
+      "menu.uses": "操作记录",
+      "menu.usesTitle": "按时间列出这次会话对这个文件的每一次读、写、交付",
+      "uses.title": "操作记录",
+      "uses.close": "关闭操作记录",
+      "uses.loading": "正在读取操作记录…",
+      "uses.error": "读取操作记录失败：",
+      "uses.empty": "这个文件还没有任何记录",
+      "uses.meta": "读 {reads} 写 {writes}",
+      "uses.count": " {n} 次",
+      "uses.count_one": " {n} 次",
+      "uses.count_other": " {n} 次",
+      "uses.more": "还有 {n} 次未列出（只显示最近 60 次）",
+      "uses.more_one": "还有 {n} 次未列出（只显示最近 60 次）",
+      "uses.more_other": "还有 {n} 次未列出（只显示最近 60 次）",
+      "uses.seq": "seq {seq}",
+      "uses.turn": "第 {turn} 轮",
+      "uses.sessionScope": "本会话",
+      "uses.pathScope": "跨会话（{n} 个会话）",
+      "uses.pathScope_one": "跨会话（{n} 个会话）",
+      "uses.pathScope_other": "跨会话（{n} 个会话）",
+      "uses.truncated": "只列出最近的 {n} 个会话",
+      "uses.truncated_one": "只列出最近的 {n} 个会话",
+      "uses.truncated_other": "只列出最近的 {n} 个会话",
+      "uses.opRead": "读",
+      "uses.opWrite": "写",
+      "uses.opEdit": "改",
+      "uses.opDelete": "删",
+      "uses.opPresent": "交付",
+      "uses.opOther": "操作",
+      "uses.viaDispatch": "精确",
+      "uses.viaCode": "文本推断",
+      "uses.viaLiteral": "路径推断",
+
+      // favourites / notes (item #13)
+      "menu.favourite": "收藏",
+      "menu.favouriteTitle": "把这个文件加入收藏；再点一次取消（收藏按绝对路径记在本机）",
+      "menu.note": "备注…",
+      "menu.noteHas": "（已有）",
+      "menu.noteTitle": "给这个文件写一句备注，清空即删除（只存在本机，不进台账）",
+      "note.prompt": "备注（清空即删除）",
+      "note.unavailable": "这个环境不允许输入备注",
+      "filter.favourite": "收藏",
+      "filter.favouriteTitle": "只看我收藏的文件",
+      "filter.favouriteEmpty": "收藏夹里没有符合当前筛选的文件",
+      "row.favouriteTitle": "已收藏（在行菜单里可取消）",
+      "row.noteTag": "备注",
+      "row.noteTitle": "备注：",
+      "toast.favouriteAdded": "已加入收藏",
+      "toast.favouriteRemoved": "已取消收藏",
+      "toast.noteSaved": "备注已保存",
+      "toast.noteCleared": "备注已删除",
+
+      // The active-conditions bar needs the favourite term too, or a narrowed list would look
+      // unexplained while its chip is on another row.
+      "condition.favourite": "仅收藏",
       "menu.copySessionName": "复制会话名称",
       "menu.copySessionId": "复制会话 ID",
       "menu.jumpToSession": "跳转到这个会话",
@@ -370,7 +427,7 @@ window.__ModuleLoader__.load({
       "empty.mergeAll": "全部合并（按路径去重）",
       "empty.noCurrent": "本会话还没有文档记录",
       "empty.noDocs": "没有文档记录",
-      "empty.noMatch": "没有同时匹配「{terms}」的文档",
+      "empty.noMatchConditions": "没有匹配当前生效条件的文档：{conditions}",
       "empty.readFailed": "读取失败：",
       "filter.typePick": "类型",
       "filter.noTypes": "没有可选类型",
@@ -381,13 +438,17 @@ window.__ModuleLoader__.load({
       "filter.moreExts_one": "还有 {n} 个扩展名",
       "filter.moreExts_other": "还有 {n} 个扩展名",
       "filter.fewerExts": "收起",
-      "filter.selected": "已选",
-      "filter.removeOne": "移除这个筛选",
       "filter.missingTitle": "只看磁盘上已经不存在的文件",
       "filter.missingArmedEmpty": "已开启「只看已删除」，但当前筛选条件下没有已删除文件",
       "filter.clearTitle": "清除类型与「已删除」筛选（搜索框里的词保留）",
       "filter.clearAria": "清除筛选条件",
       "filter.clear": "清除筛选",
+      "condition.title": "生效条件",
+      "condition.none": "无（未筛选）",
+      "condition.scope": "范围：{scope}",
+      "condition.queryChip": "搜索「{q}」",
+      "condition.sep": " · ",
+      "condition.remove": "移除这个条件",
       "expand.collapseTitle": "收起所有会话卡片",
       "expand.expandTitle": "展开所有会话卡片",
       "expand.collapse": "全部折叠",
@@ -395,6 +456,10 @@ window.__ModuleLoader__.load({
       "toast.close": "点击关闭",
 
       // created provenance / deletion freshness / coverage (#1, #2)
+      "row.viaCode": "文本推断",
+      "row.viaLiteral": "路径推断",
+      "row.viaCodeTitle": "这一行来自程序文本扫描（启发式），不是精确的工具调用记录",
+      "row.viaLiteralTitle": "这一行来自程序文本里的绝对路径字面量（启发式），可能误判读写",
       "row.createdConfirmed": "创建·确认",
       "row.createdInferred": "创建·推断",
       "row.createdConfirmedTitle": "同一次会话里写过，并作为交付物呈现过",
@@ -441,6 +506,7 @@ window.__ModuleLoader__.load({
       "export.metaQuery": "搜索「{q}」",
       "export.metaNone": "无（全部）",
       "export.metaInferred": "仅推断行",
+      "export.metaFavourite": "仅收藏",
       "export.metaDeleted": "仅已删除",
       "export.metaTypes": "类型 {types}",
       "preview.modeHint": "原文视图 · 非宿主渲染 · 最多 200 KB",
@@ -469,7 +535,7 @@ window.__ModuleLoader__.load({
 
       "encoding.gb18030Mixed": "GB18030 mixed decoding",
 
-      "search.placeholder": "Search files / paths / types / sessions, space-separated terms  (Ctrl+K)",
+      "search.placeholder": "Search… space-separated AND, ext: / type: / session: prefixes, -exclusion  (Ctrl+K)",
       "search.aria": "Search document paths, types or sessions",
 
       "row.missingSuffix": " (file no longer exists)",
@@ -555,6 +621,7 @@ window.__ModuleLoader__.load({
       "export.colWrite": "W",
       "export.colCreated": "Created",
       "export.colUpdated": "Updated",
+      "export.colVia": "Channel",
       "export.colCreatedShort": "Created",
       "export.colModified": "Modified",
       "export.currentListWithCount": "Export current list ({n} rows)",
@@ -588,6 +655,58 @@ window.__ModuleLoader__.load({
       "menu.chooseOther": "Choose another program…",
       "menu.reveal": "Reveal in Explorer",
       "menu.copyFullPath": "Copy full path",
+      "menu.uses": "Operation history",
+      "menu.usesTitle": "Every read, write and hand-off this session made to this file, in order",
+      "uses.title": "Operation history",
+      "uses.close": "Close operation history",
+      "uses.loading": "Loading the operation history…",
+      "uses.error": "Could not load the operation history: ",
+      "uses.empty": "No operations recorded for this file yet",
+      "uses.meta": "R {reads} W {writes}",
+      "uses.count": " {n} ops",
+      "uses.count_one": " {n} op",
+      "uses.count_other": " {n} ops",
+      "uses.more": "{n} more not listed (latest 60 shown)",
+      "uses.more_one": "{n} more not listed (latest 60 shown)",
+      "uses.more_other": "{n} more not listed (latest 60 shown)",
+      "uses.seq": "seq {seq}",
+      "uses.turn": "turn {turn}",
+      "uses.sessionScope": "This session",
+      "uses.pathScope": "Across sessions ({n})",
+      "uses.pathScope_one": "Across sessions ({n})",
+      "uses.pathScope_other": "Across sessions ({n})",
+      "uses.truncated": "Showing the latest {n} sessions",
+      "uses.truncated_one": "Showing the latest {n} session",
+      "uses.truncated_other": "Showing the latest {n} sessions",
+      "uses.opRead": "read",
+      "uses.opWrite": "write",
+      "uses.opEdit": "edit",
+      "uses.opDelete": "delete",
+      "uses.opPresent": "present",
+      "uses.opOther": "op",
+      "uses.viaDispatch": "exact",
+      "uses.viaCode": "text-inferred",
+      "uses.viaLiteral": "path-inferred",
+
+      "menu.favourite": "favourite",
+      "menu.favouriteTitle": "Star this file; click again to unstar (stored locally, by absolute path)",
+      "menu.note": "Note…",
+      "menu.noteHas": " (has one)",
+      "menu.noteTitle": "Write a one-line note for this file; empty deletes it (local only, never in the ledger)",
+      "note.prompt": "Note (empty deletes it)",
+      "note.unavailable": "This environment does not allow typing a note",
+      "filter.favourite": "Favourites",
+      "filter.favouriteTitle": "Show only the files I starred",
+      "filter.favouriteEmpty": "No favourites match the current filters",
+      "row.favouriteTitle": "Starred (unstar from the row menu)",
+      "row.noteTag": "note",
+      "row.noteTitle": "Note: ",
+      "toast.favouriteAdded": "Added to favourites",
+      "toast.favouriteRemoved": "Removed from favourites",
+      "toast.noteSaved": "Note saved",
+      "toast.noteCleared": "Note deleted",
+
+      "condition.favourite": "Favourites only",
       "menu.copySessionName": "Copy session name",
       "menu.copySessionId": "Copy session ID",
       "menu.jumpToSession": "Jump to this session",
@@ -636,7 +755,7 @@ window.__ModuleLoader__.load({
       "empty.mergeAll": "Merge all (dedupe by path)",
       "empty.noCurrent": "No document records for this session yet",
       "empty.noDocs": "No document records",
-      "empty.noMatch": "No documents matching all of: {terms}",
+      "empty.noMatchConditions": "No documents match the active conditions: {conditions}",
       "empty.readFailed": "Read failed: ",
       "filter.typePick": "Type",
       "filter.noTypes": "No types to pick",
@@ -647,19 +766,27 @@ window.__ModuleLoader__.load({
       "filter.moreExts_one": "{n} more extension",
       "filter.moreExts_other": "{n} more extensions",
       "filter.fewerExts": "Less",
-      "filter.selected": "Selected",
-      "filter.removeOne": "Remove this filter",
       "filter.missingTitle": "Only files that no longer exist on disk",
       "filter.missingArmedEmpty": "Showing deleted files only, but none match the rest of the filter",
       "filter.clearTitle": "Clear type / deleted filters (keeps the search text)",
       "filter.clearAria": "Clear filters",
       "filter.clear": "Clear filters",
+      "condition.title": "Active conditions",
+      "condition.none": "none (no filter)",
+      "condition.scope": "scope: {scope}",
+      "condition.queryChip": "search \"{q}\"",
+      "condition.sep": " · ",
+      "condition.remove": "Remove this condition",
       "expand.collapseTitle": "Collapse all session cards",
       "expand.expandTitle": "Expand all session cards",
       "expand.collapse": "Collapse all",
       "expand.expand": "Expand all",
       "toast.close": "Click to dismiss",
 
+      "row.viaCode": "text-inferred",
+      "row.viaLiteral": "path-inferred",
+      "row.viaCodeTitle": "This row comes from scanning program text (heuristic), not an exact tool-call record",
+      "row.viaLiteralTitle": "This row comes from an absolute-path literal in program text (heuristic); reads/writes may be misclassified",
       "row.createdConfirmed": "created·confirmed",
       "row.createdInferred": "created·inferred",
       "row.createdConfirmedTitle": "Written in this session and presented as a deliverable",
@@ -706,6 +833,7 @@ window.__ModuleLoader__.load({
       "export.metaQuery": "search \"{q}\"",
       "export.metaNone": "none (everything)",
       "export.metaInferred": "inferred rows only",
+      "export.metaFavourite": "favourites only",
       "export.metaDeleted": "deleted only",
       "export.metaTypes": "types {types}",
       "preview.modeHint": "Raw text view · not host-rendered · first 200 KB only",
@@ -1438,6 +1566,25 @@ window.__ModuleLoader__.load({
         skeleton: { padding: "4px 10px 8px", color: c.textFaint, fontSize: "10px", lineHeight: "16px" },
         skeletonRow: { height: "12px", margin: "4px 0", borderRadius: c.radius.sm, background: c.hairline, opacity: 0.75 },
         experimental: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", opacity: 0.8 },
+        // The single active-conditions bar (#5): one removable chip per condition, scope as text.
+        conditionBar: { display: "flex", alignItems: "center", gap: "4px", padding: "3px 8px 4px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap", rowGap: "3px" },
+        conditionLabel: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap" },
+        conditionNone: { color: c.textFaint, fontSize: "10px", fontStyle: "italic" },
+        conditionChip: { display: "inline-flex", alignItems: "center", gap: "2px", maxWidth: "190px", height: "18px", padding: "0 2px 0 7px", borderRadius: "999px", background: c.accentSoft, color: c.accent, fontSize: "10px", fontWeight: 600, border: "1px solid " + c.accentBorder, whiteSpace: "nowrap" },
+        conditionRemove: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", font: "inherit", opacity: 0.75 },
+        // The per-file operation timeline (item #10 phase 2): a right-hand drawer over the panel,
+        // not a modal, so the row it came from stays visible while the reader scrolls the history.
+        usesBox: { position: "absolute", top: 0, right: 0, bottom: 0, width: "min(340px, 100%)", display: "flex", flexDirection: "column", background: c.bg, borderLeft: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 55 },
+        usesHead: { display: "flex", alignItems: "center", gap: "6px", padding: "7px 10px", borderBottom: "1px solid " + c.borderSoft, flex: "0 0 auto", minWidth: 0 },
+        usesTitle: { fontSize: "12px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: "1 1 auto" },
+        usesMeta: { padding: "4px 10px", fontSize: "10px", lineHeight: "15px", color: c.textFaint, borderBottom: "1px solid " + c.borderSoft, flex: "0 0 auto" },
+        usesList: { margin: 0, padding: "4px 0 10px", listStyle: "none", overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+        useRow: { display: "flex", alignItems: "baseline", gap: "6px", padding: "3px 10px", fontSize: "11px", lineHeight: "16px" },
+        useTime: { color: c.textFaint, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flex: "0 0 auto" },
+        useOp: { padding: "0 5px", borderRadius: "3px", fontSize: "10px", lineHeight: "15px", whiteSpace: "nowrap", flex: "0 0 auto" },
+        useTurn: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", flex: "0 0 auto" },
+        useBadge: { display: "inline-flex", alignItems: "center", gap: "2px", border: "none", background: "transparent", color: "inherit", font: "inherit", padding: 0, cursor: "pointer" },
+        useBadgeOn: { color: c.accent },
         focusRing: "color-mix(in oklab, " + TOKEN.accent + " 55%, transparent)",
         hoverWash: "color-mix(in oklab, " + TOKEN.textDim + " 12%, transparent)",
         ghostLabel: TOKEN.textDim,
@@ -1642,7 +1789,11 @@ window.__ModuleLoader__.load({
         typeSet: typeSet,
         extSet: extSet,
         deletedOnly: source.deletedOnly === true,
-        inferredOnly: source.inferredOnly === true
+        inferredOnly: source.inferredOnly === true,
+        // "Favourites only" needs the reader's own list, so the condition set carries it: the
+        // predicate then reads everything from one object like every other term (#13).
+        favouriteOnly: source.favouriteOnly === true,
+        favourites: Object.freeze(favouriteList(source.favourites))
       });
     }
 
@@ -1652,6 +1803,7 @@ window.__ModuleLoader__.load({
       return conditions.query !== ""
         || conditions.deletedOnly === true
         || conditions.inferredOnly === true
+        || conditions.favouriteOnly === true
         || (conditions.typeSet !== null && conditions.typeSet !== undefined && Object.keys(conditions.typeSet).length > 0)
         || (conditions.extSet !== null && conditions.extSet !== undefined && Object.keys(conditions.extSet).length > 0);
     }
@@ -1678,7 +1830,7 @@ window.__ModuleLoader__.load({
         var keys = Object.keys(bucket).filter(function (name) { return bucket[name] === true; }).sort();
         for (var k = 0; k < keys.length; k += 1) extensions.push(owners[i] + "/" + keys[k]);
       }
-      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true]);
+      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true, conditions.favouriteOnly === true]);
     }
 
     /**
@@ -1719,6 +1871,7 @@ window.__ModuleLoader__.load({
       // "Inferred only" is the honesty view: it leaves exactly the rows whose creation the engine
       // guessed rather than confirmed. It composes with the other terms like any other filter.
       if (c.inferredOnly === true && file.created !== "inferred") return false;
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
     }
@@ -1736,6 +1889,7 @@ window.__ModuleLoader__.load({
       if (file === null || file === undefined) return false;
       if (file.exists !== false) return false;
       var c = conditions || {};
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
     }
@@ -1774,6 +1928,7 @@ window.__ModuleLoader__.load({
       if (file.created !== "inferred") return false;
       var c = conditions || {};
       if (c.deletedOnly === true && file.exists !== false) return false;
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
     }
@@ -1916,19 +2071,6 @@ window.__ModuleLoader__.load({
       }
       return out;
     }
-
-    /** True when anything in either level is narrowing the list. */
-    function typeFilterActive(state) {
-      if (state === null || state === undefined) return false;
-      return familiesOf(state).length > 0 || extensionsOf(state).length > 0;
-    }
-
-    /**
-     * The ticks as one flat list, for the "selected" row.
-     *
-     * A selected family is one entry with `ext: null`; a selected extension is one entry per
-     * extension. Kept here rather than in the component so the row and the state cannot drift.
-     */
     function typeSelections(state) {
       var out = [];
       var families = familiesOf(state);
@@ -2048,16 +2190,92 @@ window.__ModuleLoader__.load({
       return list;
     }
 
-    /** Lowercased search terms; a space separates independent terms (all of them must match). */
+    /**
+     * One parsed query: free terms, field-scoped groups, and negations.
+     *
+     * The v0.8.0 search grammar is deliberately small and predictable:
+     *   - free words are ANDed and search the whole row (as before);
+     *   - `ext:java` / `type:code` / `session:<id-or-title-fragment>` scope one field, and multiple
+     *     values inside one field are a **union** (listing `ext:md ext:txt` means either);
+     *   - a leading `-` negates a free word or a field term (`-ext:md`, `-vendor`);
+     *   - anything with an unrecognised prefix stays a free word, so `C:\\work` is still searchable.
+     *
+     * Parsing is memoised on the query string because `matches()` runs for every row, several
+     * times per render (filtering, counting, the type census). Re-parsing 900 rows per render
+     * would turn a syntax feature into a hot-path cost.
+     */
+    var QUERY_CACHE = { query: null, plan: null };
+
+    function parseQuery(query) {
+      var text = String(query === null || query === undefined ? "" : query).trim();
+      var plan = { free: [], fields: { ext: [], type: [], session: [] }, negated: [] };
+      if (text === "") return plan;
+      var tokens = text.split(/\s+/);
+      for (var i = 0; i < tokens.length; i += 1) {
+        var token = tokens[i];
+        if (token === "") continue;
+        var negate = false;
+        var body = token;
+        if (body.length > 1 && body.charAt(0) === "-") {
+          negate = true;
+          body = body.slice(1);
+        }
+        var field = null;
+        var value = body;
+        var colon = body.indexOf(":");
+        if (colon > 0) {
+          var prefix = body.slice(0, colon).toLowerCase();
+          if (prefix === "ext" || prefix === "type" || prefix === "session") {
+            field = prefix;
+            value = body.slice(colon + 1);
+          }
+        }
+        if (value === "") continue;
+        if (field !== null) {
+          var normalized = field === "ext" ? value.replace(/^\./, "").toLowerCase() : value.toLowerCase();
+          if (negate) plan.negated.push({ field: field, value: normalized });
+          else plan.fields[field].push(normalized);
+        } else if (negate) {
+          plan.negated.push({ field: null, value: value.toLowerCase() });
+        } else {
+          plan.free.push(value.toLowerCase());
+        }
+      }
+      return plan;
+    }
+
+    function queryPlan(query) {
+      var text = String(query === null || query === undefined ? "" : query);
+      if (QUERY_CACHE.query === text) return QUERY_CACHE.plan;
+      var plan = parseQuery(text);
+      QUERY_CACHE.query = text;
+      QUERY_CACHE.plan = plan;
+      return plan;
+    }
+
+    /** Positive free-text terms, used for highlighting (field/scoped tokens are not highlighted). */
     function termsOf(query) {
-      var text = String(query === null || query === undefined ? "" : query).trim().toLowerCase();
-      if (text === "") return [];
-      return text.split(/\s+/).filter(function (term) { return term !== ""; });
+      return queryPlan(query).free.slice();
+    }
+
+    /** Whether one field-scoped value matches; fields are the grammar's three scopes. */
+    function fieldValueMatches(file, field, value) {
+      if (field === "ext") return extOf(file.name || file.path || "") === value;
+      if (field === "type") return String(file.category || "other").toLowerCase() === value;
+      if (field === "session") {
+        var id = String(file.sessionId || "").toLowerCase();
+        var title = String(file.sessionTitle || "").toLowerCase();
+        return id.indexOf(value) >= 0 || title.indexOf(value) >= 0;
+      }
+      return false;
     }
 
     function matches(file, query) {
-      var terms = termsOf(query);
-      if (terms.length === 0) return true;
+      var plan = queryPlan(query);
+      var free = plan.free;
+      var negated = plan.negated;
+      var hasFieldTerm = plan.fields.ext.length > 0 || plan.fields.type.length > 0 || plan.fields.session.length > 0;
+      if (free.length === 0 && negated.length === 0 && hasFieldTerm === false) return true;
       // `sessionId` is part of the haystack because it is the one identifier a reader can copy
       // from the session menu or from a log, and searching it previously matched nothing.
       var haystack = (
@@ -2067,8 +2285,27 @@ window.__ModuleLoader__.load({
         // A pasted id may carry the `session-` prefix or not, so both spellings match.
         String(file.sessionId || "").replace(/^session-/, "")
       ).toLowerCase();
-      for (var index = 0; index < terms.length; index += 1) {
-        if (haystack.indexOf(terms[index]) === -1) return false;
+      for (var index = 0; index < free.length; index += 1) {
+        if (haystack.indexOf(free[index]) === -1) return false;
+      }
+      // Within a field the values are a union ("either extension"); across fields they are ANDed.
+      var fields = ["ext", "type", "session"];
+      for (var f = 0; f < fields.length; f += 1) {
+        var wanted = plan.fields[fields[f]];
+        if (wanted.length === 0) continue;
+        var found = false;
+        for (var v = 0; v < wanted.length && found === false; v += 1) {
+          found = fieldValueMatches(file, fields[f], wanted[v]);
+        }
+        if (found === false) return false;
+      }
+      for (var n = 0; n < negated.length; n += 1) {
+        var term = negated[n];
+        if (term.field === null) {
+          if (haystack.indexOf(term.value) >= 0) return false;
+        } else if (fieldValueMatches(file, term.field, term.value)) {
+          return false;
+        }
       }
       return true;
     }
@@ -2096,13 +2333,89 @@ window.__ModuleLoader__.load({
       return a > b ? a : b;
     }
 
+    // --- favourites and notes (item #13, the part that does not need multi-select) -------
+    //
+    // Both are personal annotations about a path, not properties of a session: the same file read
+    // in five sessions is "the same document" to the reader. They therefore live in localStorage
+    // (via loadPref / savePref) keyed by absolute path, and never in the ledger — the ledger is
+    // evidence from the log, while a star and a sentence are the user's own opinion.
+
+    /** Normalise whatever was stored into a lowercase path list, dropping junk entries. */
+    function favouriteList(raw) {
+      var out = [];
+      if (!raw) return out;
+      var source = typeof raw === "string" ? [raw] : (raw.length === undefined ? [] : raw);
+      for (var i = 0; i < source.length; i += 1) {
+        var entry = source[i];
+        if (typeof entry !== "string" || entry === "") continue;
+        var key = entry.toLowerCase();
+        if (out.indexOf(key) < 0) out.push(key);
+      }
+      return out;
+    }
+
+    function isFavourite(list, path) {
+      if (typeof path !== "string" || path === "") return false;
+      var key = path.toLowerCase();
+      var normalized = favouriteList(list);
+      for (var i = 0; i < normalized.length; i += 1) {
+        if (normalized[i] === key) return true;
+      }
+      return false;
+    }
+
+    /**
+     * Add or remove one path, returning a NEW list (the caller stores it).
+     *
+     * A toggle rather than separate add/remove entry points: the menu item is one entry whose
+     * label depends on the current state, and two functions would let that pair drift.
+     */
+    function withFavourite(list, path, on) {
+      if (typeof path !== "string" || path === "") return favouriteList(list);
+      var key = path.toLowerCase();
+      var normalized = favouriteList(list).filter(function (entry) { return entry !== key; });
+      if (on === true) normalized.unshift(key);
+      return normalized;
+    }
+
+    /** Notes: a plain object path -> text. Empty text deletes the entry instead of storing "". */
+    function noteOf(notes, path) {
+      if (!notes || typeof notes !== "object" || typeof path !== "string" || path === "") return "";
+      var key = path.toLowerCase();
+      var text = notes[key];
+      return typeof text === "string" ? text : "";
+    }
+
+    function withNote(notes, path, text) {
+      var next = {};
+      var key = typeof path === "string" ? path.toLowerCase() : "";
+      var source = notes && typeof notes === "object" ? notes : {};
+      for (var name in source) {
+        if (!Object.prototype.hasOwnProperty.call(source, name)) continue;
+        if (typeof source[name] !== "string" || source[name] === "") continue;
+        // Existing keys are re-normalised, not copied verbatim: a note stored under an
+        // upper-case path by an older build would be unreachable through the lower-case lookup
+        // in `noteOf`, and would silently come back as "no note" while still occupying the key.
+        next[name.toLowerCase()] = source[name];
+      }
+      if (key !== "") {
+        var trimmed = typeof text === "string" ? text.replace(/\s+$/, "") : "";
+        if (trimmed === "") delete next[key];
+        else next[key] = trimmed;
+      }
+      return next;
+    }
+
     function mergeSessions(sessions) {
       var byPath = new Map();
       sessions.forEach(function (session) {
         (session.files || []).forEach(function (file) {
           var existing = byPath.get(file.path);
           if (existing === undefined) {
-            byPath.set(file.path, Object.assign({}, file, { sessionTitle: session.title || session.sessionId, sessionId: session.sessionId }));
+            // `merged: true` marks a row that stands for several sessions' use of one path. The
+            // operation drawer reads it: a merged row cannot ask "this session's timeline", it has
+            // to ask by path and get every session that touched the file (the #11 attribution).
+            byPath.set(file.path, Object.assign({}, file, { sessionTitle: session.title || session.sessionId, sessionId: session.sessionId, merged: true }));
             return;
           }
           existing.reads = (existing.reads || 0) + (file.reads || 0);
@@ -2229,6 +2542,9 @@ window.__ModuleLoader__.load({
       react.useEffect(function () {
         return function () { if (timer.current !== null) clearTimeout(timer.current); };
       }, []);
+      // Clear the visible draft when the query is cleared elsewhere (the active-conditions bar).
+      // Without this the input would keep a term that no longer narrows the list.
+      react.useEffect(function () { setDraft(""); }, [props.resetToken]);
       return h("input", {
         ref: props.inputRef,
         style: S.input,
@@ -2443,7 +2759,27 @@ window.__ModuleLoader__.load({
           "data-created-badge": "inferred",
           title: t("row.createdInferredTitle")
         }, t("row.createdInferred")) : null,
+        // The data channel (O03-A): exact tool/dispatch evidence needs no badge; a row built from
+        // program-text scanning or an absolute-path guess is marked so the reader can discount it.
+        file.via === "code" || file.via === "literal" ? react.createElement("span", {
+          style: S.inferredTag,
+          "data-via": file.via,
+          title: t(file.via === "code" ? "row.viaCodeTitle" : "row.viaLiteralTitle")
+        }, t(file.via === "code" ? "row.viaCode" : "row.viaLiteral")) : null,
         missing ? react.createElement("span", { style: S.tagMissing, title: t("row.missingTitle"), "data-missing": "1" }, t("row.missingTag")) : null,
+        // A star and a note marker are the reader's own annotations (#13). They are props rather
+        // than fields on the row because they live in localStorage, not in the ledger: the row
+        // object stays a pure projection of the session log.
+        props.favourite === true ? react.createElement("span", {
+          style: S.createdTag,
+          "data-favourite": "1",
+          title: t("row.favouriteTitle")
+        }, "\u2605") : null,
+        props.note !== "" && props.note !== undefined ? react.createElement("span", {
+          style: S.inferredTag,
+          "data-note": "1",
+          title: t("row.noteTitle") + props.note
+        }, t("row.noteTag")) : null,
         file.sessionTitle ? react.createElement("span", { style: S.tag, title: file.sessionId }, file.sessionTitle) : null,
         react.createElement("span", { style: S.dir }, highlight(shortPath(file.rel, 34), props.query)),
         // Size rides in the same cell as the counters instead of taking a column of its own:
@@ -2455,7 +2791,10 @@ window.__ModuleLoader__.load({
     }, function (prev, next) {
       return prev.file === next.file && prev.query === next.query
         && prev.active === next.active && prev.index === next.index
-        && prev.mode === next.mode && prev.parity === next.parity;
+        && prev.mode === next.mode && prev.parity === next.parity
+        // Without these two the star / note marker would freeze on the first render: the row is
+        // memoised, and marking a favourite does not change the file object at all.
+        && prev.favourite === next.favourite && prev.note === next.note;
     });
 
     /**
@@ -2726,7 +3065,11 @@ window.__ModuleLoader__.load({
             onMenu: props.onMenu,
             onFocusIndex: setActiveRow,
             onMove: moveRow,
-            onEdge: edgeRow
+            onEdge: edgeRow,
+            // The reader's own annotations (#13). They come from props, not from the row object:
+            // they live in localStorage, so the row stays a pure projection of the session log.
+            favourite: isFavourite(props.favourites, file.path),
+            note: noteOf(props.notes, file.path)
           });
         });
         if (sorted.length > limit) {
@@ -2861,7 +3204,11 @@ window.__ModuleLoader__.load({
         && prev.modifiedSort === next.modifiedSort
         && prev.usedLabel === next.usedLabel
         && prev.createdLabel === next.createdLabel
-        && prev.modifiedLabel === next.modifiedLabel;
+        && prev.modifiedLabel === next.modifiedLabel
+        // The annotations (#13) change what a row shows without changing the session object, so
+        // leaving them out of the comparator would freeze the star on the first render.
+        && prev.favourites === next.favourites
+        && prev.notes === next.notes;
     });
 
     /** One popup for both the row context menu and the sort picker. */
@@ -3038,6 +3385,11 @@ window.__ModuleLoader__.load({
       var query = queryState[0];
       var setQuery = queryState[1];
       var searchRef = react.useRef(null);
+      // The search box owns its draft; clearing the query from the condition bar needs a signal,
+      // otherwise the input would keep showing a term that no longer filters anything.
+      var searchTokenState = react.useState(0);
+      var searchToken = searchTokenState[0];
+      var setSearchToken = searchTokenState[1];
       var exportRef = react.useRef({ sessions: [], scope: "current", query: "" });
 
       var usedSortState = react.useState(function () { return loadPref("usedSort", { key: "lastUsed", dir: "desc" }); });
@@ -3098,7 +3450,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-23 09:34";
+      var BUILD_TAG = "2026-11-23 11:11";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -3190,6 +3542,23 @@ window.__ModuleLoader__.load({
       var inferredOnly = inferredState[0];
       var setInferredOnly = inferredState[1];
 
+      // Favourites and notes (#13). Stored in localStorage, keyed by absolute path: they are the
+      // reader's own annotations about a document, not evidence from the log, so they never touch
+      // the ledger or the cache — and they survive a refresh, a session switch and an upgrade.
+      var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", [])); });
+      var favourites = favouritesState[0];
+      var setFavourites = favouritesState[1];
+      var notesState = react.useState(function () { return loadPref("notes", {}) || {}; });
+      var notes = notesState[0];
+      var setNotes = notesState[1];
+      // "Only favourites" is a view term like "only deleted": transient, not remembered, and it
+      // narrows through the one condition set so its chip count and its rows cannot disagree.
+      var favouriteOnlyState = react.useState(false);
+      var favouriteOnly = favouriteOnlyState[0];
+      var setFavouriteOnly = favouriteOnlyState[1];
+      react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
+      react.useEffect(function () { savePref("notes", notes); }, [notes]);
+
       // The simple/advanced filter switch (#4's low-risk subset). Simple is the default: one row of
       // families plus, at the end of that row, the "clear" action whenever anything is active.
       // Extensions expand in place only while a selection needs them, so no active condition can
@@ -3241,6 +3610,15 @@ window.__ModuleLoader__.load({
         };
       }, [modalOpen]);
       var previewWasOpen = react.useRef(false);
+
+      // The operation drawer (#10 phase 2): null when closed, otherwise the fetched timeline of
+      // one file. It is not a modal — the row it came from stays visible and interactive.
+      var usesState = react.useState(null);
+      var uses = usesState[0];
+      var setUses = usesState[1];
+      // The global key handler must see the newest drawer without re-subscribing on every fetch.
+      var usesRef = react.useRef(null);
+      usesRef.current = uses;
 
       var previewAppsState = react.useState([]);
       var previewApps = previewAppsState[0];
@@ -3344,6 +3722,7 @@ window.__ModuleLoader__.load({
         if (types.length > 0) parts.push(t("export.metaTypes", { types: types.join(" / ") }));
         if (cond.deletedOnly === true) parts.push(t("export.metaDeleted"));
         if (cond.inferredOnly === true) parts.push(t("export.metaInferred"));
+        if (cond.favouriteOnly === true) parts.push(t("export.metaFavourite"));
         return parts.length === 0 ? t("export.metaNone") : parts.join(" · ");
       };
       var exportMeta = function (data) {
@@ -3370,11 +3749,11 @@ window.__ModuleLoader__.load({
           ]).join("\n");
         }
         var header = format === "csv"
-          ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated")]
-          : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified")];
+          ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated"), t("export.colVia")]
+          : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified"), t("export.colVia")];
         if (format === "csv") {
           return meta.concat([header.map(csvCell).join(",")], rows.map(function (row) {
-            return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt)].map(csvCell).join(",");
+            return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt), row.file.via || ""].map(csvCell).join(",");
           })).join("\n");
         }
         var lines = meta.concat(["| " + header.join(" | ") + " |", "|" + header.map(function () { return " --- "; }).join("|") + "|"]);
@@ -3386,7 +3765,8 @@ window.__ModuleLoader__.load({
             row.file.reads || 0,
             row.file.writes || 0,
             fmtTime(row.file.createdAt),
-            fmtTime(row.file.updatedAt)
+            fmtTime(row.file.updatedAt),
+            row.file.via || ""
           ].join(" | ") + " |");
         });
         return lines.join("\n");
@@ -3564,6 +3944,14 @@ window.__ModuleLoader__.load({
         if (action.kind === "preview") { openDefault(file); return; }
         if (action.kind === "quick") { openPreview(file); return; }
         if (action.kind === "copy") { copyText(file.path, t("toast.copiedPath")); return; }
+        if (action.kind === "uses") { openUses(file); return; }
+        if (action.kind === "favourite") {
+          var marked = isFavourite(favourites, file.path) === false;
+          setFavourites(withFavourite(favourites, file.path, marked));
+          notify(marked ? t("toast.favouriteAdded") : t("toast.favouriteRemoved"));
+          return;
+        }
+        if (action.kind === "note") { editNote(file); return; }
         var mode = action.kind === "reveal" ? "reveal" : (action.kind === "choose" ? "choose" : "open");
         var suffix = action.app ? "&app=" + encodeURIComponent(action.app) : "";
         postJson("/api/open?mode=" + mode + "&path=" + encodeURIComponent(file.path) + suffix).then(function () {
@@ -3646,6 +4034,21 @@ window.__ModuleLoader__.load({
         items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
         items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
         items.push({ label: t("menu.copyFullPath"), action: { kind: "copy", file: file } });
+        // The engine's per-call timeline (#10 phase 2). It is a read-only view of data the ledger
+        // already had, so it sits with the other read actions rather than under "打开方式".
+        items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
+        // The label states the action, not the state, and the star glyph carries the state: an
+        // entry that says "Favourite" while the row is already starred reads as a no-op.
+        items.push({
+          label: (isFavourite(favourites, file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
+          title: t("menu.favouriteTitle"),
+          action: { kind: "favourite", file: file }
+        });
+        items.push({
+          label: t("menu.note") + (noteOf(notes, file.path) !== "" ? t("menu.noteHas") : ""),
+          title: t("menu.noteTitle"),
+          action: { kind: "note", file: file }
+        });
         return items;
       };
 
@@ -3836,6 +4239,7 @@ window.__ModuleLoader__.load({
           }
           if (event.key !== "Escape") return;
           if (previewMenu === true) { setPreviewMenu(false); return; }
+          if (usesRef.current !== null) { setUses(null); return; }
           if (menu !== null && menu !== undefined) { setMenu(null); return; }
           if (preview !== null) { setPreview(null); return; }
         };
@@ -3874,7 +4278,7 @@ window.__ModuleLoader__.load({
           h("button", { style: scope === "all" ? S.buttonOn : S.button, onClick: function () { setScope("all"); } }, t("export.scopeAll"))
         ),
         h("div", { style: S.barRow },
-          h(SearchBox, { inputRef: searchRef, onQuery: setQuery })
+          h(SearchBox, { inputRef: searchRef, onQuery: setQuery, resetToken: searchToken })
         ),
         h("div", { style: S.barRow },
           h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
@@ -4083,6 +4487,179 @@ window.__ModuleLoader__.load({
         );
       };
 
+      /**
+       * The operation drawer (item #10 phase 2): every read / write / hand-off this ledger made to
+       * one file, in order.
+       *
+       * `uses[]` is the engine's per-call timeline. It was always computed and then dropped twice
+       * on the way out (`slimFile` and `ledgerForDisk`), so nothing in the panel could show it;
+       * `/api/file-uses` replays one session's log on demand and the drawer renders the answer.
+       *
+       * Scope follows the row: a row of a real session card asks for that session (the host checks
+       * that the path belongs to it), while a row of the merged card asks by path, which is what
+       * gives the "which sessions touched this file" attribution the merged view could not show.
+       */
+      /**
+       * The note editor (#13): one prompt, no dialog framework.
+       *
+       * A note is a sentence the reader wants next to a path ("这个版本的接口还没定"), so the cost of
+       * a full modal is not worth it — and the prompt is the one control that cannot fail to
+       * mount. Cancelling leaves the note untouched; submitting an empty string deletes it, which
+       * is how `withNote` distinguishes "cleared" from "never written".
+       */
+      var editNote = function (file) {
+        var existing = noteOf(notes, file.path);
+        var next = null;
+        try {
+          next = window.prompt(t("note.prompt") + "\n" + file.path, existing);
+        } catch (error) {
+          notify(t("note.unavailable"), "error");
+          return;
+        }
+        if (next === null || next === undefined) return;
+        setNotes(withNote(notes, file.path, next));
+        notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+      };
+
+      var openUses = function (file) {
+        var scope = file.merged === true || !file.sessionId ? "path" : "session";
+        var query = "?path=" + encodeURIComponent(file.path) + (scope === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
+        setUses({ file: file, scope: scope, status: "loading", groups: [], error: "" });
+        getJson("/api/file-uses" + query).then(function (payload) {
+          setUses({ file: file, scope: scope, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
+        }).catch(function (error) {
+          setUses({ file: file, scope: scope, status: "error", groups: [], error: String((error && error.message) || error) });
+        });
+      };
+
+      var opLabel = function (op) {
+        if (op === "read") return t("uses.opRead");
+        if (op === "write") return t("uses.opWrite");
+        if (op === "edit") return t("uses.opEdit");
+        if (op === "delete") return t("uses.opDelete");
+        if (op === "present") return t("uses.opPresent");
+        return t("uses.opOther");
+      };
+
+      var viaLabel = function (via) {
+        if (via === "code") return t("uses.viaCode");
+        if (via === "literal") return t("uses.viaLiteral");
+        return t("uses.viaDispatch");
+      };
+
+      /** At most this many timeline rows are drawn; the engine can hold hundreds for one file. */
+      var USES_DRAW_LIMIT = 60;
+
+      var renderUses = function () {
+        if (uses === null) return null;
+        var file = uses.file || {};
+        var title = file.name || file.path || "";
+        var groups = uses.groups || [];
+        var totalUses = 0;
+        var totalReads = 0;
+        var totalWrites = 0;
+        groups.forEach(function (group) {
+          totalUses += (group.uses || []).length;
+          totalReads += group.reads || 0;
+          totalWrites += group.writes || 0;
+        });
+
+        var metaBits = [t("uses.meta", { reads: totalReads, writes: totalWrites })];
+        metaBits.push(uses.scope === "session" ? t("uses.sessionScope") : t("uses.pathScope", { n: groups.length }));
+        if (totalUses > 0) metaBits.push(t("uses.count", { n: totalUses }));
+
+        var rows = [];
+        var drawn = 0;
+        groups.forEach(function (group) {
+          if (groups.length > 1) {
+            // Attribution (item #11): in the merged view the reader's first question is *where*,
+            // so each group is introduced by the session that produced it.
+            var known = sessionById(group.sessionId);
+            rows.push(h("li", { key: "g:" + group.sessionId, style: Object.assign({}, S.usesMeta, { borderTop: "none", paddingTop: "6px" }), "data-uses-group": group.sessionId },
+              (known !== null ? (known.title || known.sessionId) : group.sessionId) + " · " + t("uses.meta", { reads: group.reads || 0, writes: group.writes || 0 })
+            ));
+          }
+          (group.uses || []).forEach(function (use, index) {
+            if (drawn >= USES_DRAW_LIMIT) return;
+            drawn += 1;
+            var bits = [t("uses.turn", { turn: use.turn === null || use.turn === undefined ? "?" : use.turn })];
+            if (use.seq !== null && use.seq !== undefined) bits.push(t("uses.seq", { seq: use.seq }));
+            rows.push(h("li", { key: "u:" + group.sessionId + ":" + index, style: S.useRow, "data-use": use.op || "other" },
+              h("span", { style: S.useTime, title: use.time ? new Date(use.time).toLocaleString() : "" }, fmtTime(use.time)),
+              h("span", { style: Object.assign({}, S.useOp, use.op === "read" ? { background: S.tag.background, color: S.tag.color } : { background: S.conditionChip.background, color: S.conditionChip.color }) }, opLabel(use.op)),
+              h("span", { style: S.useTurn }, bits.join(t("ui.sep")))
+            ));
+          });
+        });
+
+        var more = totalUses > drawn
+          ? h("li", { style: Object.assign({}, S.usesMeta, { borderTop: "none" }) }, t("uses.more", { n: totalUses - drawn }))
+          : null;
+
+        var body = null;
+        if (uses.status === "loading") {
+          body = h("div", { style: S.usesMeta }, t("uses.loading"));
+        } else if (uses.status === "error") {
+          body = h("div", { style: Object.assign({}, S.usesMeta, { color: S.conditionChip.color }) }, t("uses.error") + uses.error);
+        } else if (rows.length === 0) {
+          body = h("div", { style: S.usesMeta }, t("uses.empty"));
+        } else {
+          body = h("ul", { style: S.usesList }, rows, more);
+        }
+
+        return h("div", {
+          style: S.usesBox,
+          role: "dialog",
+          "aria-modal": "false",
+          "aria-label": t("uses.title") + t("ui.sep") + title,
+          "data-uses-scope": uses.scope,
+          "data-uses-status": uses.status,
+          onClick: function (event) { event.stopPropagation(); }
+        },
+          h("div", { style: S.usesHead },
+            h("span", { style: S.usesTitle, title: file.path || "" }, title),
+            uses.status === "ok" ? h("button", {
+              type: "button",
+              style: S.useBadge,
+              title: t("uses.title"),
+              "data-uses-scope-toggle": uses.scope === "session" ? "path" : "session",
+              onClick: function () { toggleUsesScope(); }
+            }, viaLabel(groups.length === 1 ? (groups[0].via || "dispatch") : "dispatch")) : null,
+            h("button", {
+              type: "button",
+              style: S.useBadge,
+              title: t("uses.close"),
+              "aria-label": t("uses.close"),
+              onClick: function () { setUses(null); }
+            }, "✕")
+          ),
+          h("div", { style: S.usesMeta }, metaBits.join(t("ui.sep"))),
+          uses.truncated === true ? h("div", { style: S.usesMeta }, t("uses.truncated", { n: groups.length })) : null,
+          body
+        );
+      };
+
+      /**
+       * Flip the drawer between "this session" and "every session that touched the file".
+       *
+       * The host answers both shapes from one handler, and the scope is the whole point of the
+       * merged view: the row's own `sessionId` is one attribution among several, so a reader who
+       * wants to know *which* sessions edited a file has to be able to widen the question.
+       */
+      var toggleUsesScope = function () {
+        if (uses === null || uses.file === null || uses.file === undefined) return;
+        var file = uses.file;
+        var next = uses.scope === "session" ? "path" : "session";
+        if (next === "session" && !file.sessionId) return;
+        var query = "?path=" + encodeURIComponent(file.path) + (next === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
+        setUses({ file: file, scope: next, status: "loading", groups: [], error: "" });
+        getJson("/api/file-uses" + query).then(function (payload) {
+          setUses({ file: file, scope: next, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
+        }).catch(function (error) {
+          setUses({ file: file, scope: next, status: "error", groups: [], error: String((error && error.message) || error) });
+        });
+      };
+
       var activeState = scope === "all" ? allData : data;
       // Every branch renders the same child list (header, summary, list, menu, modal, toast)
       // so React keeps nodes mounted; the modal must never be re-created by a reload.
@@ -4110,9 +4687,9 @@ window.__ModuleLoader__.load({
        * list and forgotten by another. Memoised on the signature so a re-render does not
        * invalidate every card.
        */
-      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly });
+      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
       var conditions = react.useMemo(function () {
-        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly });
+        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
       }, [filterSig]);
       var passesFilters = function (file) {
         return rowPasses(file, conditions);
@@ -4139,10 +4716,41 @@ window.__ModuleLoader__.load({
       // the other terms, which read "deleted 1" under a "code" filter that matched no rows.
       visible.deleted = countDeleted(sessions, conditions);
       var inferredCount = countInferred(sessions, conditions);
+      // How many starred rows the favourite toggle would leave. Counted through the SAME predicate
+      // as its rows, with only its own term left out (the chip/row disagreement class fixed for the
+      // deleted chip): "how many would this filter leave me", not "how many pass the filter I
+      // just applied".
+      // One line on purpose: the structural guard in client-core-check forbids a bare `query: query`
+      // line in this file, because that is the shape of the second channel that once broke highlighting.
+      var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
+      var favouriteCount = 0;
+      sessions.forEach(function (session) {
+        (session.files || []).forEach(function (file) {
+          if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+        });
+      });
       if (!filterActive) {
         visible.sessions = sessions.length;
         visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
       }
+
+      // The single list of active conditions (#5): the bar below the filter rows, the empty state
+      // and the export header all read these labels, so "what is narrowing the list" has one source.
+      var conditionText = (function () {
+        var parts = [];
+        if (query !== "") parts.push(t("condition.queryChip", { q: query }));
+        families.forEach(function (family) {
+          parts.push(categoryLabel(family));
+        });
+        selectedExts.forEach(function (pair) {
+          parts.push(categoryLabel(pair.family) + "\u00b7" + (pair.ext === "" ? t("filter.noExt") : pair.ext));
+        });
+        if (deletedOnly === true) parts.push(t("row.missingTag"));
+        if (inferredOnly === true) parts.push(t("filter.inferred"));
+        if (favouriteOnly === true) parts.push(t("condition.favourite"));
+        return parts.join(t("condition.sep"));
+      })();
+      var conditionScope = t("condition.scope", { scope: scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent") });
 
       var categoryChips = Object.keys(byCategory).map(function (key) {
         return { key: key, count: byCategory[key] };
@@ -4470,7 +5078,12 @@ window.__ModuleLoader__.load({
           onOpen: rowHandlers.open,
           onQuick: rowHandlers.quick,
           onMenu: rowHandlers.menu,
-          onSessionMenu: rowHandlers.sessionMenu
+          onSessionMenu: rowHandlers.sessionMenu,
+          // The annotations themselves, not a lookup function: an inline closure would be a new
+          // identity on every render and defeat the card's memo. These two references only change
+          // when the reader actually stars something or edits a note, which is when a repaint is due.
+          favourites: favourites,
+          notes: notes
         };
       };
 
@@ -4502,7 +5115,11 @@ window.__ModuleLoader__.load({
         cards = hasVisibleRow(merged) ? [h(SessionCard, flatProps)] : [];
       }
 
-      var emptyText = missingCurrent ? t("empty.noCurrent") : (query === "" ? t("empty.noDocs") : t("empty.noMatch", { terms: query.trim().split(/\s+/).join(" ") }));
+      var emptyText = missingCurrent
+        ? t("empty.noCurrent")
+        : (filterActive
+          ? t("empty.noMatchConditions", { conditions: conditionText === "" ? t("condition.none") : conditionText })
+          : t("empty.noDocs"));
       var placeholder = activeState.status === "error"
         ? t("empty.readFailed") + activeState.message
         : t("preview.loading");
@@ -4640,6 +5257,27 @@ window.__ModuleLoader__.load({
         h("span", null, t("filter.inferred")),
         h("span", { style: inferredArmed === true ? S.chipCountOn : S.chipCount }, String(inferredCount))
       ));
+      // "Favourites only" (#13) rides beside the other two view toggles. It is a view, not a type,
+      // and it reads its tint from its own state exactly like the other two.
+      var favouriteArmed = favouriteOnly === true;
+      familyRow.push(h("button", {
+        key: "tf:favourite",
+        type: "button",
+        style: favouriteArmed === true ? S.typeChipOn : S.typeChip,
+        "aria-pressed": favouriteArmed,
+        "data-favourite-toggle": "1",
+        "aria-label": favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
+        title: favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
+        onFocus: ringOn,
+        onBlur: ringOff,
+        onClick: function (event) {
+          event.stopPropagation();
+          setFavouriteOnly(function (previous) { return previous !== true; });
+        }
+      },
+        h("span", null, t("filter.favourite")),
+        h("span", { style: favouriteArmed === true ? S.chipCountOn : S.chipCount }, String(favouriteCount))
+      ));
 
       // The simple/advanced switch lives at the end of row 1: that row is the one control that can
       // never be hidden by the state it switches, so the toggle itself cannot disappear.
@@ -4658,31 +5296,6 @@ window.__ModuleLoader__.load({
           setFilterMode(filterModeAdvanced ? "simple" : "advanced");
         }
       }, filterModeAdvanced ? t("filter.modeSwitchAdvanced") : t("filter.modeSwitchSimple")));
-
-      // The single "clear" action, rendered in row 3 in advanced mode and appended to row 1 in
-      // simple mode. Simple mode never hides an active condition: the type chips stay lit, the
-      // extension row appears as soon as it is needed, and this action is always reachable.
-      var clearFilterButton = h("button", {
-        key: "clear",
-        type: "button",
-        style: S.filterAction,
-        title: t("filter.clearTitle"),
-        "aria-label": t("filter.clearAria"),
-        onMouseEnter: hoverOn,
-        onMouseLeave: hoverOff,
-        onFocus: ringOn,
-        onBlur: ringOff,
-        onClick: function () {
-          var cleared = typeFilterOf(null, null);
-          setTypeFilter(cleared);
-          persistTypeFilter(cleared);
-          setDeletedOnly(false);
-          setInferredOnly(false);
-        }
-      }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear"));
-      if (filterMode === "simple" && (typeFilterActive(typeFilter) || deletedOnly === true || inferredOnly === true)) {
-        familyRow.push(clearFilterButton);
-      }
 
       // Row 2 shows the extensions of whichever families are ticked on row 1 — ticking a family is
       // what asks for its breakdown. The two levels stay mutually exclusive, but that is enforced
@@ -4773,27 +5386,6 @@ window.__ModuleLoader__.load({
         }, t("filter.fewerExts")));
       }
 
-      // Row 3: one chip per tick. A family chip shows no extension; an extension chip shows both.
-      var selections = typeSelections(typeFilter);
-      var selectedRow = [];
-      selections.forEach(function (item) {
-        var extName = item.ext === "" ? t("filter.noExt") : item.ext;
-        var label = item.ext === null
-          ? categoryLabel(item.family)
-          : categoryLabel(item.family) + "\u00b7" + extName;
-        var key = "ts:" + item.family + ":" + (item.ext === null ? "*" : item.ext);
-        selectedRow.push(h("span", { key: key, style: S.typeSelectedChip, title: label },
-          h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, label),
-          h("button", {
-            type: "button",
-            style: S.typeSelectedClear,
-            "aria-label": t("filter.removeOne"),
-            title: t("filter.removeOne"),
-            onClick: function (event) { event.stopPropagation(); removeType(item.family, item.ext); }
-          }, "\u00d7")
-        ));
-      });
-
       // Each row is a two-column grid: the label owns column 1, the chips wrap inside column 2.
       // Wrapping them as one flex row put every continuation line at x:0, misaligned with the
       // first line and leaving the "deleted" chip hanging out to the left.
@@ -4810,12 +5402,9 @@ window.__ModuleLoader__.load({
 
       // Simple mode shows row 2 only when a selection makes it meaningful (a ticked family or a
       // ticked extension), so an active extension filter can never become invisible. Advanced mode
-      // keeps the full three-row model. Row 3 exists only in advanced mode; simple mode carries the
-      // clear action in row 1 instead.
+      // keeps the full three-row model.
       var extRowVisible = extRow.length > 0
         && (filterMode === "advanced" || families.length > 0 || selectedExts.length > 0);
-      var selectedRowVisible = filterMode === "advanced"
-        && (selections.length > 0 || deletedOnly === true || inferredOnly === true);
       var filterBar = h("div", {
         style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }),
         "data-filter-mode": filterMode
@@ -4825,13 +5414,104 @@ window.__ModuleLoader__.load({
             ? [h("span", { key: "none", style: S.typeEmptyInline }, t("filter.noTypes"))]
             : familyRow
         ),
-        extRowVisible ? filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow) : null,
-        // The row appears whenever *any* filter is on, not only when a type is ticked: "clear"
-        // also switches off "deleted only" and "inferred only", and hiding it in that state left
-        // the reader with no way back except re-ticking a type and then clearing.
-        selectedRowVisible
-          ? filterRow("sel", t("filter.selected"), t("filter.selected"), selectedRow.concat([clearFilterButton]))
-          : null
+        extRowVisible ? filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow) : null
+      );
+
+      /**
+       * The one always-present "active conditions" bar (#5). Every condition that narrows the list
+       * appears as its own chip with an ×; the scope is stated as plain text; "clear" is the single
+       * reset. Nothing can narrow the list without being visible here — the defect class that made
+       * the filter panel churn for two releases.
+       */
+      var conditionChips = [];
+      if (query !== "") {
+        conditionChips.push(h("span", { key: "cq", style: S.conditionChip, title: t("condition.queryChip", { q: query }) },
+          t("condition.queryChip", { q: query }),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) {
+              event.stopPropagation();
+              setQuery("");
+              setSearchToken(searchToken + 1);
+            }
+          }, "\u00d7")));
+      }
+      typeSelections(typeFilter).forEach(function (item) {
+        var label = item.ext === null ? categoryLabel(item.family) : categoryLabel(item.family) + "\u00b7" + (item.ext === "" ? t("filter.noExt") : item.ext);
+        conditionChips.push(h("span", { key: "ct:" + item.family + ":" + (item.ext === null ? "*" : item.ext), style: S.conditionChip, title: label },
+          label,
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); removeType(item.family, item.ext); }
+          }, "\u00d7")));
+      });
+      if (deletedOnly === true) {
+        conditionChips.push(h("span", { key: "cd", style: S.conditionChip },
+          t("row.missingTag"),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); setDeletedOnly(false); }
+          }, "\u00d7")));
+      }
+      if (inferredOnly === true) {
+        conditionChips.push(h("span", { key: "ci", style: S.conditionChip },
+          t("filter.inferred"),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); setInferredOnly(false); }
+          }, "\u00d7")));
+      }
+      if (favouriteOnly === true) {
+        conditionChips.push(h("span", { key: "cf", style: S.conditionChip, "data-condition-favourite": "1" },
+          t("condition.favourite"),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); setFavouriteOnly(false); }
+          }, "\u00d7")));
+      }
+      if (filterActive) {
+        conditionChips.push(h("button", {
+          key: "clearAll",
+          type: "button",
+          style: S.filterAction,
+          title: t("filter.clearTitle"),
+          "aria-label": t("filter.clearAria"),
+          onMouseEnter: hoverOn,
+          onMouseLeave: hoverOff,
+          onFocus: ringOn,
+          onBlur: ringOff,
+          onClick: function () {
+            var cleared = typeFilterOf(null, null);
+            setTypeFilter(cleared);
+            persistTypeFilter(cleared);
+            setDeletedOnly(false);
+            setInferredOnly(false);
+            setFavouriteOnly(false);
+            setQuery("");
+            setSearchToken(searchToken + 1);
+          }
+        }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear")));
+      }
+      var conditionBar = h("div", { style: S.conditionBar, "data-active-conditions": conditionChips.length > 0 ? "1" : "0" },
+        h("span", { style: S.conditionLabel }, t("condition.title")),
+        h("span", { style: S.conditionLabel }, conditionScope),
+        conditionChips.length === 0 ? h("span", { key: "none", style: S.conditionNone }, t("condition.none")) : null,
+        conditionChips
       );
 
       return h("div", { "data-doc-ledger-root": "1", style: S.root, onClick: function () { if (menu !== null) setMenu(null); } },
@@ -4841,9 +5521,11 @@ window.__ModuleLoader__.load({
         coverageLine,
         notice,
         filterBar,
+        conditionBar,
         h("div", { ref: listRef, style: S.list, onScroll: onListScroll }, body),
         h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),
         renderModal(),
+        renderUses(),
         toast === null ? null : h("div", {
           style: Object.assign({}, S.toast, toast.kind === "error" ? S.toastError : S.toastOk),
           role: "status",

@@ -1,16 +1,3 @@
-- **Visual themes**: a "Theme" dropdown with three looks that differ in *structure*, not tint —
-  **Card** (the default: a tinted backdrop under white cards, each with a 3px accent rail),
-  **Compact** (VS Code density: 22px rows, hairline separators) and **Grid** (cards tiled into as
-  many columns as the panel can honour, with the session a row came from as a leading badge).
-  Pick any theme directly; the active one is ticked and the choice is remembered. Light and dark
-  follow the host's own scheme marker, and the colours are read from the host's token table, so a
-  custom DSH theme carries over.
-- **Two-level type filter**: the family row answers "what kind of thing" — docs, sheets, slides,
-  images, code, web, config, data, media, archives, binaries — and selecting one reveals a second
-  row of the *extensions actually present in that family*, counted from the live ledger. The
-  second level is derived, never declared: a ledger that is 47% `.java` and one that is 90% `.md`
-  both get a useful breakdown, and a new extension appears without a code change. It only shows
-  when the family really has two or more extensions, and long lists fold into an "N more" counter.
 # dsh-doc-ledger
 
 [![ci](https://github.com/LuoShanHui/dsh-doc-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/LuoShanHui/dsh-doc-ledger/actions/workflows/ci.yml)
@@ -59,12 +46,12 @@ Windows only, UI in Chinese and English.
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.7.0"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
 }
 ```
 
 1. Add the dependency line above (`#v0.6.1` pins the version; drop the tag to track the latest commit).
-   It is also published to npm, so `"dsh-doc-ledger": "0.7.0"` works too.
+   It is also published to npm, so `"dsh-doc-ledger": "0.8.0"` works too.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
@@ -78,7 +65,7 @@ under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
 > injection) and has only been verified on DSH `>=0.2.0-rc.1 <0.3.0-0`. When the host changes those
 > interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.7.0.md`](docs/acceptance-0.7.0.md) — is the 0.7.0 release gate.
+> [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md) — is the 0.8.0 release gate.
 
 ## What it does
 
@@ -94,6 +81,19 @@ previewable either through DSH's own document preview or through a built-in quic
 **Two shapes, two jobs**: the plugin panel is for daily reading and acting; the static report is an offline
 archive snapshot (export, handoff, showing someone without the plugin). Since 0.7.0 the report is deliberately
 frozen as "data + template" — the context menu, open-with, icons and split view are not ported into it.
+
+- **Two visual themes**: a "Theme" dropdown with two looks that differ in *density*, not tint —
+  **Card** (the default: a tinted backdrop under white cards, each with a 3px accent rail) and
+  **Compact** (VS Code density: 22px rows, hairline separators). Light and dark follow the host's own
+  scheme marker, and the colours are read from the host's token table, so a custom DSH theme carries
+  over. The old Grid / timeline presets are gone; a stored grid preference safely falls back to Card.
+- **Two-level type filter with a single active-conditions bar**: the family row answers "what kind of
+  thing" — docs, sheets, slides, images, code, web, config, data, media, archives, binaries — and
+  selecting one reveals a second row of the *extensions actually present in that family*, counted
+  from the live ledger. The second level is derived, never declared, and only shows when the family
+  really has two or more extensions; long lists fold into an "N more" counter. Whichever condition is
+  narrowing the list, the bar right below the filter rows shows one removable chip per condition plus
+  a single "clear" — nothing can filter the list without being visible and reversible.
 
 ## Screenshots
 
@@ -126,7 +126,7 @@ start.
    `#v0.6.1` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.7.0"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -139,7 +139,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.7.0"
+   "dsh-doc-ledger": "0.8.0"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -216,7 +216,7 @@ one of them. That assertion count is derived from the script's real output by
 - **`exists` is cached for 20 seconds**: a file deleted on disk shows as "Deleted" up to 20 seconds later.
   "Re-check existence" in the row menu sends `force=1`, which **also clears that stat cache** and re-checks
   immediately (the inconsistency fixed in 0.7.0).
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (247 keys) and
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (307 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -255,7 +255,8 @@ Each session's log is folded into one record per file:
   firstUsedAt, lastUsedAt,      // usage history
   createdAt, updatedAt,          // creation / modification time
   created: "confirmed" | "inferred" | null,
-  uses: [{ kind, op, time, seq, turn }] }
+  via: "dispatch" | "code" | "literal",   // data channel (row level keeps the least certain one)
+  uses: [{ kind, op, time, seq, turn }] }  // per-call timeline, served on demand by /api/file-uses
 ```
 
 - **Used**: `read`-class tool calls (including `mcp__*__read_file`). Every call keeps a timestamp, which is
@@ -280,12 +281,22 @@ The React panel is the **only maintained UI**; the static report just assembles 
 with `lib/ui.js` at export time. The old `/doc-ledger/ui` page was retired — that second UI had no
 open-with menu, no icons and no split view, so keeping it in sync bought nothing.
 
-HTTP responses are trimmed by `slimFile()`: `uses[]` alone was 30% of the payload, so the panel cannot see the
-per-call timeline; the persisted ledger (`ledgerForDisk()`) drops `uses` too (a cold start has to replay to
-rebuild it). `via` (the data channel) lives inside the engine only — `finalize()` discards it, so neither
-`uses` nor `via` is exposed. A panel timeline / channel badge therefore needs an engine change plus both
-projections (0.8.0, and it invalidates every cached ledger). **The static report is exempt**: it folds the
-logs itself, so 0.7.0 already renders `uses[]` as a per-row operation list and exports it with `--uses`.
+HTTP responses are trimmed by `slimFile()`: `uses[]` alone was 30% of the payload, so the list route does not
+ship the per-call timeline, and the persisted ledger (`ledgerForDisk()`) drops it too (a cold start would have
+to replay to rebuild it). 0.8.0 gave that data two outputs:
+
+- **`via` (data channel)** is now produced by `finalize()`: the file-level value is the **least certain**
+  channel among that file's uses (`literal` > `code` > `dispatch`), and it travels through `slimFile()` and
+  `ledgerForDisk()`. Heuristic rows carry a "text-inferred" / "path-inferred" badge in the panel.
+- **`uses[]` (per-call timeline)** goes through an on-demand route, `GET /api/file-uses?path=&session=`: the
+  list route no longer ships it and the disk cache still does not need it. Opening a row's operation drawer
+  replays **just that one** session log (with a short cache) and the response has its own ETag — not the
+  snapshot `rev`, which deliberately ignores `uses` and would not move when an exact dispatch record replaces
+  a heuristic one. Without `session` the route aggregates every *resident* ledger that holds the path, which
+  is the "which sessions touched this file" attribution the merged view uses.
+- **The static report is exempt**: it folds the logs itself, so it has rendered `uses[]` as a per-row
+  operation list and exported it with `--uses` since 0.7.0.
+
 `exists` / `bytes` are resolved per request instead of being baked into the cache.
 
 ### Interface
@@ -294,6 +305,15 @@ logs itself, so 0.7.0 already renders `uses[]` as a per-row operation list and e
 - **All sessions**: "Group by session" is on by default (one card per session, split into created/used
   inside the card); turn it off to merge everything into two cross-session lists where each row carries a
   session tag.
+- **Favourites and notes**: the row menu can star a file and attach a one-line note. Both live in local
+  `localStorage` keyed by absolute path (never in the ledger or its cache) and survive a refresh, a session
+  switch and a restart. Rows show a star and a "note" marker, the filter row gains a "Favourites" count and an
+  "only favourites" view, and the active-conditions bar and export header name the term.
+- **Operation drawer**: "Operation history" in the row menu lists every read / write / edit / delete /
+  present this session made to that file, with time, turn and `seq`. The button next to the title switches to
+  "across sessions", which groups the timeline by session and names each one (that is the default view for a
+  row of the merged card). Escape closes it, the drawer never covers the list, and a change in `uses` does not
+  disturb the list's `rev` because the drawer carries its own ETag.
 - **File glyphs with a three-tier fallback**: each row shows a real icon, resolved A → B → C.
   **A** is DSH's own `FileTypeIcon`, which the panel gets from the platform seed table via
   `require("@deepseek-ai/dsh-client-ui-primitives")` — the package is one of the ten modules
@@ -368,7 +388,8 @@ logs itself, so 0.7.0 already renders `uses[]` as a per-row operation list and e
 - **Created provenance is visible**: each row marks the engine's `created` state as "created·confirmed"
   (written and presented as a deliverable) or "created·inferred" (first contact was a whole-file write with no
   prior read), with the rule in the tooltip. The three states were already in `slimFile()`; 0.7.0 only renders
-  them. The `via` data channel is not in the response, so a per-row channel badge moves to 0.8.0.
+  them. Since 0.8.0 the `via` data channel is in the response too, so a row built from program-text scanning or
+  an absolute-path guess is marked instead of being presented as exact evidence.
 - **Capability degradation is visible**: `/api/config` reports the plugin version, platform, Node, capability
   probes and `degraded[]`. On a non-Windows platform, or when `sessionQuery` / `openResource` / `uiWorkspace`
   is missing, a clear notice appears above the summary instead of a silent "the menu is a bit shorter" or an
@@ -410,7 +431,11 @@ logs itself, so 0.7.0 already renders `uses[]` as a per-row operation list and e
   (paste an id with or without its `session-` prefix); 150 ms debounce,
   Ctrl/⌘+K to focus. Space-separated terms must **all** match (AND); each term highlights independently and
   overlapping ranges merge; the empty state lists every term. The input's draft state is local, so typing
-  re-renders only the input, not a 900-row list.
+  re-renders only the input, not a 900-row list. **Field prefixes**: `ext:md` (extension, leading dot
+  optional), `type:code` (type family) and `session:<id>` scope one term to a field; several prefixes on the
+  same field are a **union** (`ext:md ext:txt`), while different fields and free words stay AND; a leading
+  `-` negates (`-ext:md`, `-draft`). An unrecognised prefix (a pasted Windows path, say) stays a free word,
+  so pasting a path still works.
 - **Long sections**: past 100 rows a section shows 100 and offers "Show more (N left)", adding 100 per click —
   the old version truncated at 400 rows with no notice at all.
 - **Export**: "Export" in the toolbar copies a Markdown table / CSV / all paths / a summary, scoped to the
@@ -764,15 +789,17 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
   request-header missing/malformed matrix, same-origin 403, ledger allowlist checked before any `stat`,
   POST-only, 400/404/405, unknown route 404, and the facts `/api/config` is allowed to report);
 - cache decisions: 13 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
-- client pure functions: 79 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+- the operation-history route: 14 assertions against the real handler on a real HTTP server (session
+  ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
+- client pure functions: 88 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
-  inferred-only counting, freshness thresholds);
-- i18n: 247 keys with matching zh/en sets, references and placeholders;
+  inferred-only counting, freshness thresholds, favourites / notes normalisation);
+- i18n: 307 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified (the 0.7.0 release gate; see the itemised checklist in
-[`docs/acceptance-0.7.0.md`](docs/acceptance-0.7.0.md)):
+Not verified (the 0.8.0 release gate; see the itemised checklist in
+[`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
@@ -830,8 +857,9 @@ tools/ledger-scan-check.mjs    engine regression: 16 PTC scenarios
 tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
 tools/route-check.mjs          host route and security regression: 32 assertions (incl. DNS rebinding + header matrix)
+tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
 tools/cache-check.mjs          cache decisions + engine fingerprint + page-slice guard: 13 assertions
-tools/client-core-check.mjs    client pure functions: 79 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
+tools/client-core-check.mjs    client pure functions: 88 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
 tools/theme-check.mjs          theme factory: 10 assertions (two themes, dead-preset removal, key parity, pairwise distinct)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
@@ -842,7 +870,7 @@ tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, C
 tools/harness/headless-check.mjs headless UI regression: 7 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
-`npm test` runs thirteen check scripts in order (engine 16 + decoder 10 + routes/security 32 + cache 13 + client 79 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 25 + registry 4 + report 4 + docs consistency 10 = **221 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 247 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 32 + operation history 14 + cache 13 + client 88 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 4 + docs consistency 10 = **248 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 307 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

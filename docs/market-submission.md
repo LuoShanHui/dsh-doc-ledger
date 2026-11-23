@@ -27,7 +27,7 @@
 
 ## 当前版本与平台口径
 
-- 当前版本 **0.7.0**（`package.json` 为唯一真源；本文件与 README / registry 条目 / awesome 条目由
+- 当前版本 **0.8.0**（`package.json` 为唯一真源；本文件与 README / registry 条目 / awesome 条目由
   `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
 - **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间
   `dsh: >=0.2.0-rc.1 <0.3.0-0`。市场描述保留这两个限定，不要写成跨平台/稳定版。
@@ -43,7 +43,7 @@
 1. `package.json` 没有 `"private": true` ✅；
 2. `"files"` 已包含 `"docs"` ✅，README 的 9 张截图会随包发布；
 3. `npm login`（账号需开 2FA）→ `npm publish --access public`；
-4. 校验：`npm view dsh-doc-ledger version` 应回 **0.7.0**（发布前是上一个已发布版本，历史已到 0.4.0+）。
+4. 校验：`npm view dsh-doc-ledger version` 应回 **0.8.0**（发布前是上一个已发布版本，历史已到 0.4.0+）。
 
 包名 `dsh-doc-ledger` 已占用（本仓库发布），`repository` 指向本仓库，市场会自动关联。
 

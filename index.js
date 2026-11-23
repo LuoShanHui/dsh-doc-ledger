@@ -73,7 +73,7 @@ const TITLE_FILE = join(homedir(), ".dsh", "doc-ledger-titles.json");
  */
 const LEDGER_FILE = join(homedir(), ".dsh", "doc-ledger-ledgers.json.gz");
 /** Bumped when the persisted *shape* changes, so an old file is ignored instead of half-read. */
-const LEDGER_VERSION = 3;
+const LEDGER_VERSION = 4;
 /**
  * Bumped whenever the ledger *meaning* changes (scanner rules, how `created` is decided, the
  * category table): cached ledgers carry it, so an upgraded plugin re-derives instead of
@@ -162,6 +162,9 @@ function slimFile(file, stat) {
     firstUsedAt: file.firstUsedAt,
     lastUsedAt: file.lastUsedAt,
     created: file.created,
+    // Data channel: dispatch (exact tool call) / code (program-text scan) / literal (path guess).
+    // The panel marks the heuristic ones so a reader can tell which rows are inferred.
+    via: file.via,
     // The id travels with the row so search can match it: a reader who copies a session id from
     // the session menu (or from a log) had no way to find that session again, because the
     // matcher only saw the file's own fields and the title.
@@ -598,7 +601,11 @@ export function apply(ctx, config = {}) {
   let ledgerSaveTimer = null;
   let ledgerDirty = false;
 
-  /** Only the fields the panel and the fingerprint read; `uses` is deliberately dropped. */
+  /**
+   * Only the fields the panel and the fingerprint read; `uses` is deliberately dropped.
+   * `via` is kept: it is one short string per row and it changes what the row means, so a
+   * disk-restored cache must not lose it (that was the point of O03-A).
+   */
   function ledgerForDisk(ledger) {
     return {
       sessionId: ledger.sessionId,
@@ -618,6 +625,7 @@ export function apply(ctx, config = {}) {
         firstUsedAt: file.firstUsedAt ?? null,
         lastUsedAt: file.lastUsedAt ?? null,
         created: file.created ?? null,
+        via: file.via ?? null,
       })),
     };
   }
@@ -727,15 +735,19 @@ export function apply(ctx, config = {}) {
     for (const session of sessions) {
       let latest = 0;
       let missing = 0;
+      let viaSig = "";
       for (const file of session.files ?? []) {
         if ((file.lastUsedAt ?? 0) > latest) latest = file.lastUsedAt ?? 0;
         if ((file.updatedAt ?? 0) > latest) latest = file.updatedAt ?? 0;
         // A file disappearing from disk changes what the panel shows but no event, so the
         // revision has to carry it; the title is hashed for the same reason (rename).
         if (file.exists === false) missing += 1;
+        // The data channel changes what a row means (exact vs inferred) without changing counts,
+        // so a row that becomes exact must refresh on a silent poll too. One char per file.
+        viaSig += file.via ? file.via.charAt(0) : "-";
       }
       const counts = session.counts ?? {};
-      hash.update(session.sessionId + ":" + (session.files?.length ?? 0) + ":" + (counts.reads ?? 0) + ":" + (counts.writes ?? 0) + ":" + latest + ":" + missing + ":" + (session.title ?? "") + "\n");
+      hash.update(session.sessionId + ":" + (session.files?.length ?? 0) + ":" + (counts.reads ?? 0) + ":" + (counts.writes ?? 0) + ":" + latest + ":" + missing + ":" + viaSig + ":" + (session.title ?? "") + "\n");
     }
     return hash.digest("hex").slice(0, 12);
   }
@@ -1798,6 +1810,60 @@ export function apply(ctx, config = {}) {
   const SNAPSHOT_CACHE_MAX = 8;
   const snapshotCache = new Map();
 
+  /**
+   * The panel's row carries only `reads` / `writes`; the engine's per-call timeline (the `uses[]`
+   * list) is what item #10 phase 2 surfaces through the file-uses route. The disk projection
+   * deliberately drops `uses`, so the route answers from a short-lived replay cache: a fresh
+   * process or a cache restored from disk must still be able to produce the timeline, but the
+   * drawer does not need a fresh decompress on every call.
+   */
+  const USES_TTL_MS = 15 * 1000;
+  const USES_CACHE_MAX = 4;
+  const usesCache = new Map();
+
+  /**
+   * Does this ledger still carry per-use records? A ledger just folded by `buildLedger` does; one
+   * restored from the disk projection does not (that projection is what keeps the cache small).
+   */
+  function usesPresent(ledger) {
+    const files = ledger?.files;
+    return Array.isArray(files) && files.length > 0 && files.every((file) => Array.isArray(file.uses));
+  }
+
+  /**
+   * The full ledger of one session, including `uses[]`.
+   *
+   * Reuse the in-memory cache when it still has the records; otherwise replay the log (the cost
+   * the drawer accepts once) and remember the result for a few seconds, bounded so a session
+   * opened repeatedly cannot grow the map.
+   */
+  async function sessionLedgerWithUses(query, record) {
+    loadLedgerCache();
+    const hit = cache.get(record.id);
+    if (hit !== undefined && usesPresent(hit.ledger)) {
+      hit.at = Date.now();
+      return hit.ledger;
+    }
+    const stamp = sessionLogIndex()?.get(record.id) ?? null;
+    const key = record.id + "|" + (stamp ?? "no-index");
+    const entry = usesCache.get(key);
+    if (entry !== undefined && Date.now() - entry.at < USES_TTL_MS) return entry.ledger;
+    try {
+      const ledger = buildLedger(readEvents(await query.readSession(record.id)), { header: record.header });
+      const now = Date.now();
+      usesCache.set(key, { at: now, ledger });
+      while (usesCache.size > USES_CACHE_MAX) {
+        const oldest = usesCache.keys().next().value;
+        if (oldest === undefined) break;
+        usesCache.delete(oldest);
+      }
+      return ledger;
+    } catch {
+      return null;
+    }
+  }
+
+
   function rememberSnapshot(key, payload) {
     const now = Date.now();
     snapshotCache.delete(key);
@@ -1915,7 +1981,172 @@ export function apply(ctx, config = {}) {
   }
 
   /**
-   * What this runtime actually is, for the panel's degraded banner (#14 / O01's light subset).
+   * `GET /api/file-uses?path=<abs>[&session=<id>]` — the per-call timeline behind one row
+   * (item #10 phase 2, and the data chain the merged view needs for attribution).
+   *
+   * Two shapes, one route, because they answer one question ("what happened to this file, and
+   * where"): with `session` the timeline is scoped to that session (the row drawer); without it
+   * every *resident* ledger that holds the path is reported as its own group (the merged view).
+   *
+   * Why this cannot become an existence oracle (the bug `/api/file` was fixed for):
+   *   - nothing is stat-ed, and no path outside a ledger is ever touched: **the ledger itself is
+   *     the allowlist**, which is why the early `isKnownPath` check is deliberately absent here —
+   *     it is built from the resident ledgers, so on a cold process it would reject a path the
+   *     named session's own log proves it owns;
+   *   - with a session, the id must resolve to a session the plugin has listed AND the path must
+   *     be in that session's own ledger. `knownPaths` is the union across all sessions, so it
+   *     cannot decide ownership on its own: session=A must not read the history of B's file. Every
+   *     rejection in that branch is the same 403, so probing reveals nothing;
+   *   - without a session, the candidate set is the resident cache only (no replay of 60 logs for
+   *     one drawer) and its answer is a plain 404 "I have no record of this file`.
+   *
+   * The response carries an ETag over the whole use sequence. `rev` cannot serve here: it
+   * deliberately ignores `uses` (see `snapshotRev`), so a replaced heuristic use would not move it.
+   */
+  const USES_MAX_GROUPS = 8;
+
+  function usesGroupOf(sessionId, file) {
+    return {
+      sessionId,
+      name: file.name ?? "",
+      via: file.via ?? null,
+      created: file.created ?? null,
+      reads: file.reads ?? 0,
+      writes: file.writes ?? 0,
+      uses: (file.uses ?? []).map((use) => ({
+        kind: use.kind ?? null,
+        op: use.op ?? null,
+        time: use.time ?? null,
+        seq: use.seq ?? null,
+        turn: use.turn ?? null,
+      })),
+    };
+  }
+
+  /** The ledger of one session with `uses[]` intact, or null when the session cannot be replayed. */
+  async function ledgerForSession(query, record) {
+    try {
+      return await sessionLedgerWithUses(query, record);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Session ids whose ledger is already resident (from the poll cache or the drawer's own cache). */
+  function residentSessionIds(wantedLowerCase) {
+    const ids = new Set();
+    for (const [id, entry] of cache) {
+      const files = entry?.ledger?.files;
+      if (Array.isArray(files) && files.some((file) => String(file?.path ?? "").toLowerCase() === wantedLowerCase)) ids.add(id);
+    }
+    for (const key of usesCache.keys()) {
+      const id = key.slice(0, key.indexOf("|"));
+      const entry = usesCache.get(key);
+      const files = entry?.ledger?.files;
+      if (id !== "" && Array.isArray(files) && files.some((file) => String(file?.path ?? "").toLowerCase() === wantedLowerCase)) ids.add(id);
+    }
+    return [...ids];
+  }
+
+  async function handleFileUses(req, res, url) {
+    if (req?.method !== "GET" && req?.method !== "HEAD") {
+      sendJson(res, 405, { ok: false, error: "只支持 GET" });
+      return;
+    }
+    const path = url.searchParams.get("path");
+    const session = url.searchParams.get("session");
+    if (path === null || path === "") {
+      sendJson(res, 400, { ok: false, error: "缺少 path 参数" });
+      return;
+    }
+    let query;
+    try {
+      query = ctx.get("sessionQuery");
+    } catch {
+      query = undefined;
+    }
+    if (query === undefined || query === null) {
+      sendJson(res, 500, { ok: false, error: "sessionQuery 不可用" });
+      return;
+    }
+    let listed;
+    try {
+      listed = await query.listSessions();
+    } catch {
+      sendJson(res, 500, { ok: false, error: "读取会话列表失败" });
+      return;
+    }
+    const records = normalizeRecords(listed, 0);
+    const wanted = path.toLowerCase();
+    const groups = [];
+    let truncated = false;
+    if (session !== null && session !== "") {
+      const record = records.find((entry) => entry.id === session);
+      if (record === undefined) {
+        sendJson(res, 403, { ok: false, error: "会话不在台账中" });
+        return;
+      }
+      const ledger = await ledgerForSession(query, record);
+      if (ledger === null) {
+        sendJson(res, 500, { ok: false, error: "重放会话失败" });
+        return;
+      }
+      const file = (ledger.files ?? []).find((entry) => String(entry?.path ?? "").toLowerCase() === wanted);
+      if (file === undefined) {
+        // 403, not 404: the caller asked about a path in a session that does not own it.
+        sendJson(res, 403, { ok: false, error: "路径不属于该会话" });
+        return;
+      }
+      groups.push(usesGroupOf(ledger.sessionId || session, file));
+    } else {
+      const candidates = residentSessionIds(wanted).sort();
+      if (candidates.length === 0) {
+        sendJson(res, 404, { ok: false, error: "台账里没有该文件的操作记录" });
+        return;
+      }
+      truncated = candidates.length > USES_MAX_GROUPS;
+      const page = candidates.slice(0, USES_MAX_GROUPS);
+      const ledgers = await mapPool(page, 2, async (id) => {
+        const record = records.find((entry) => entry.id === id);
+        return record === undefined ? null : ledgerForSession(query, record);
+      });
+      for (let index = 0; index < page.length; index += 1) {
+        const ledger = ledgers[index];
+        if (ledger === null || ledger === undefined) continue;
+        const file = (ledger.files ?? []).find((entry) => String(entry?.path ?? "").toLowerCase() === wanted);
+        if (file === undefined) continue;
+        groups.push(usesGroupOf(ledger.sessionId || page[index], file));
+      }
+      if (groups.length === 0) {
+        sendJson(res, 404, { ok: false, error: "台账里没有该文件的操作记录" });
+        return;
+      }
+      // Newest activity first: the drawer shows the most recent session at the top.
+      const latest = (group) => (group.uses.length === 0 ? 0 : Math.max(...group.uses.map((use) => use.time ?? 0)));
+      groups.sort((left, right) => latest(right) - latest(left));
+    }
+    const signature = JSON.stringify(groups.map((group) => [group.sessionId, group.uses.map((use) => [use.op, use.time, use.seq, use.turn])]));
+    const etag = '"uses-' + groups.length + "-" + createHash("sha1").update(signature).digest("hex").slice(0, 12) + '"';
+    if (String(req?.headers?.["if-none-match"] ?? "") === etag) {
+      res.writeHead(304, { etag, "cache-control": "no-cache" });
+      res.end();
+      return;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        path,
+        scope: session !== null && session !== "" ? "session" : "path",
+        groups,
+        truncated,
+        generatedAt: Date.now(),
+      },
+    }, { etag, "cache-control": "no-cache" });
+  }
+
+  /**
+   * What this runtime actually is, for the panel's degraded banner (item #14 / O01's light subset).
+
    *
    * Only facts this process can prove are reported: the plugin version and declared range come
    * from package.json, the platform/Node/Electron flags from process, and capability presence
@@ -1978,6 +2209,7 @@ export function apply(ctx, config = {}) {
         req.on("end", () => handleClientReport(res, url, body));
         return undefined;
       }
+      if (url.pathname === base + "/api/file-uses") return handleFileUses(req, res, url);
       if (url.pathname === base + "/api/file") return handleFile(res, url);
       if (url.pathname === base + "/icon") return handleIcon(res, url);
       if (url.pathname === base + "/fileicon") return handleFileIcon(res, url);

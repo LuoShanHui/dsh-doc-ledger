@@ -44,12 +44,12 @@
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.7.0"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
 }
 ```
 
 1. 加上面这行依赖（`#v0.6.1` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
-   也发布了 npm 包，可以换成 `"dsh-doc-ledger": "0.7.0"`；
+   也发布了 npm 包，可以换成 `"dsh-doc-ledger": "0.8.0"`；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
 
@@ -58,7 +58,7 @@
 
 > 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入），
 > 只在 DSH `>=0.2.0-rc.1 <0.3.0-0` 上验证过；宿主改接口时这个插件需要跟着改。
-> 安装验收清单见 [`docs/acceptance-0.7.0.md`](docs/acceptance-0.7.0.md)，它是 0.7.0 的发布门禁。
+> 安装验收清单见 [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)，它是 0.8.0 的发布门禁。
 
 ## 它做什么
 
@@ -97,7 +97,7 @@
    （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.6.1` 固定版本，省掉 tag 就跟开发版）：
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.7.0"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
    ```
 
    想改代码或内网环境，就改成指向本地目录：
@@ -110,7 +110,7 @@
    少了 clone 仓库这一步；内网或镜像源上可能还没同步）：
 
    ```json
-   "dsh-doc-ledger": "0.7.0"
+   "dsh-doc-ledger": "0.8.0"
    ```
 
 2. 用运行时自带的 pnpm 安装（`<runtime>` 换成你的运行时目录；**复用已有的 store**，
@@ -178,7 +178,7 @@
   可能未收录。面板摘要行下方有一条常驻的覆盖说明，导出产物头部也带同一句；「仅推断」筛选可以只看推断行。
 - **`exists` 有 20 秒缓存**：刚在磁盘上删掉的文件，最多 20 秒后才会显示成「已删除」。
   右键菜单里的「重新检查存在状态」会发 `force=1`，**同时清掉这层 stat 缓存**并立即重查（0.7.0 修的一致性问题）。
-- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（247 个 key），跟随宿主的界面语言；数据本身
+- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（307 个 key），跟随宿主的界面语言；数据本身
   （会话标题、文件名、路径、程序名）按原样显示、不翻译。实现与校验见 [`docs/i18n.md`](docs/i18n.md)。
 - **shell 产生的文件不算创建**：PTC 程序里用 `git diff > x.diff`、PowerShell 重定向、解压等命令写出的文件，
   没有路径参数可抓，只会因为后续被读而出现在「使用过」。要覆盖得让运行时把 Shell 的文件写入也报上来。
@@ -210,7 +210,8 @@
   firstUsedAt, lastUsedAt,      // 使用时间历史
   createdAt, updatedAt,          // 创建 / 更新时间
   created: "confirmed" | "inferred" | null,
-  uses: [{ kind, op, time, seq, turn }] }
+  via: "dispatch" | "code" | "literal",   // 数据通道（行级取「最不确定」的那个）
+  uses: [{ kind, op, time, seq, turn }] }   // 逐次时间轴，按需经 /api/file-uses 下发
 ```
 
 - **使用过**：`read` 类工具调用（含 `mcp__*__read_file`），每次调用都留时间戳，所以能给出「首次 / 最近 / 次数」和逐次时间轴。
@@ -229,16 +230,30 @@
 插件形态的 React 面板是**唯一在维护的 UI**；静态报告只在导出时用 `lib/ui.js` 拼一份自包含 HTML。
 旧的 `/doc-ledger/ui` 页面已下线（第二套 UI 没有打开方式、图标和拆分视图，重复维护没有收益）。
 
-HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，所以面板拿不到逐次记录；落盘缓存
-`ledgerForDisk()` 也刻意丢掉 `uses`（冷启动需要回放才能重建）。`via`（数据通道）只在引擎内部，`finalize()`
-把它丢弃，对外既没有 `uses` 也没有 `via`——想给面板做「逐次时间轴 / 通道标注」必须改引擎 + 两处投影
-（0.8.0 计划，且会触发一次全量缓存作废）。**静态报告不受此限**：它自己折叠日志，所以 0.7.0 已能把
-`uses[]` 渲染成逐次操作列表，并用 `--uses` 导出明细。`exists` / `bytes` 则按请求时 `stat`，不烘进缓存。
+HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，所以列表接口不下发逐次记录；
+落盘缓存 `ledgerForDisk()` 也刻意丢掉 `uses`（冷启动需要回放才能重建）。0.8.0 起这部分有了出口：
+
+- **`via`（数据通道）**已进 `finalize()`：文件级取该文件所有 use 里**最不确定**的那一档
+  （`literal` > `code` > `dispatch`），并随 `slimFile` / `ledgerForDisk` 一起下发和落盘，
+  启发式行在面板里带「文本推断 / 路径推断」标记。
+- **`uses[]`（逐次时间轴）** 走按需接口 `GET /api/file-uses?path=&session=`：列表接口不再回灌全量、
+  落盘缓存也不需要它；打开某行的「操作记录」抽屉时才回放**那一个**会话的日志（并短时缓存），
+  请求带独立 ETag（不是快照的 `rev`——`rev` 刻意不含 uses，精确记录替换启发式记录时它不会变）。
+  不带 `session` 时按路径聚合所有**常驻**台账，给出「哪些会话动过这个文件」——合并视图的行用它做归属。
+- **静态报告不受此限**：它自己折叠日志，0.7.0 起就能把 `uses[]` 渲染成逐次操作列表，并用 `--uses` 导出明细。
+
+`exists` / `bytes` 则按请求时 `stat`，不烘进缓存。
 
 ### 界面
 
 - **当前会话**：创建/修改 + 使用过两个清单。
 - **全部会话**：默认开启「区分会话」（每个会话一张卡片，卡片内再分创建/使用）；关掉则合并成两个跨会话清单，每行带会话标签。
+- **收藏 / 备注**：行菜单可收藏（★）与写一句备注，都存在本机 `localStorage`（按绝对路径，
+  不进台账、不进缓存），刷新 / 切换会话 / 重启后仍在；行上出现 ★ 与「备注」标记，筛选行多一个
+  「收藏」计数与「仅收藏」视图，生效条件条与导出头部同步显示。
+- **操作记录抽屉**：行菜单里的「操作记录」按时间列出这个文件在本会话的每一次读 / 写 / 改 / 删除 / 交付，
+  带时间、轮次与 `seq`；标题旁的按钮可切换成「跨会话」，此时按会话分组并标出会话名（合并视图的行默认就是这个视角）。
+  Esc 关闭，抽屉不挡列表，且`uses` 变了不影响列表轮询的 `rev`（抽屉自带 ETag）。
 - **文件图标三级降级**：每行显示真实图标，按 A → B → C 取。**A** 是 DSH 自己的 `FileTypeIcon`，
   从平台 seed 表经 `require("@deepseek-ai/dsh-client-ui-primitives")` 拿到——这个包是每个客户端
   bundle 都能按名字 require 的十个模块之一，所以图标和 DSH 其他地方画的完全一致。真机已验证生效。
@@ -295,7 +310,7 @@ HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，
   老版本 DSH 没有它时菜单里只有两条复制项，不会报错。
 - **创建来源可见**：每行按引擎的 `created` 三态标出「创建·确认」（写过并作为交付物呈现）或
   「创建·推断」（首次接触就是整文件写入、此前没读过），悬停解释判定规则。三态数据本来就在
-  `slimFile()` 里，0.7.0 只是把它渲染出来；数据通道 `via` 不在响应里，行级通道标注推迟到 0.8.0。
+  `slimFile()` 里，0.7.0 只是把它渲染出来；数据通道 `via` 自 0.8.0 起也在响应里，程序文本扫描 / 路径猜测出来的行会带标记。
 - **能力降级可见**：`/api/config` 会报告插件版本、平台、Node、能力探测与 `degraded[]`；
   非 Windows 平台、缺 `sessionQuery` / `openResource` / `uiWorkspace` 时，面板顶部出现一条明确的降级说明，
   不再表现为「菜单少一项」「列表是空的」这种沉默故障。工具栏常驻「实验性」标记，悬停显示版本 / 平台 / 兼容区间。
@@ -325,6 +340,10 @@ HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，
 - **搜索**：过滤文件名、相对路径、绝对路径、类型、会话标题以及**会话 ID**（粘帖时带不带
   `session-` 前缀都行）；输入防抖 150 ms，Ctrl/⌘+K 聚焦。空格分隔多个词时要求**全部命中**（AND），每个词各自高亮、重叠区间合并；无结果时提示同时列出所有词。
   输入框自己的草稿状态是局部的，敲一个字只重渲染输入框，不重排 900 多行清单。
+  **字段前缀**：`ext:md`（扩展名，前导点可省）、`type:code`（类型家族）、`session:<id>`（会话）
+  把那个词限定到某个字段；同字段的多个前缀是**并集**（`ext:md ext:txt`），跨字段与自由词仍是 AND；
+  前缀前加 `-` 是排除（`-ext:md`、`-draft`）。认不出的前缀（例如 `C:\work\a.md` 这种路径）
+  原样当自由词，所以粘贴 Windows 路径仍然可搜。
 - **长分区**：一个分区超过 100 行时先显示 100 行，底部「显示更多（还有 N 行）」每次再加 100 行——
   旧版是直接截断到 400 行且没有任何提示。
 - **导出**：工具条「导出」→ 复制 Markdown 表格 / CSV / 全部路径 / 摘要，范围是**当前筛选后的清单**。
@@ -681,11 +700,14 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
     已删除的行 → 弹窗（`文件已不存在：…`）、0 次调用、菜单里没有「在侧边栏预览」；
     `openResource` 缺席时（模拟旧版 DSH）→ 弹窗、0 次调用、按钮里没有「侧边栏」。
 
-0.7.0 新增的自动化验证（不依赖真机）：
+0.7.0 / 0.8.0 新增的自动化验证（不依赖真机）：
 
-- **无头 UI 回归**（`npm run check:ui`，7 条）：默认简单筛选态与取消后无隐形筛选、主题只剩两项且切换不丢行、
+- **无头 UI 回归**（`npm run check:ui`，11 条）：默认简单筛选态与取消后无隐形筛选、主题只剩两项且切换不丢行、
   能力缺席时降级提示可见且预览回落弹窗、排序菜单 6 项与拆分视图、点行恰好 1 次 `openResource` /
-  Shift+回车只开弹窗、英文无裸 key、每张卡只有一个行 Tab 停靠点；CI 先以「失败只告警」运行一个版本。
+  Shift+回车只开弹窗、英文无裸 key、每张卡只有一个行 Tab 停靠点、数据通道标记、
+  操作记录抽屉的两种作用域、收藏 → 标记 → chip → 条件条闭环；CI 先以「失败只告警」运行一个版本。
+- **操作记录路由回归**（`tools/file-uses-check.mjs`，14 项）：真实 handler + 真实 HTTP server，
+  钉住会话归属校验、跨会话聚合顺序、逐次字段白名单、ETag 304 与冷进程 404。
 - **文档一致性**（`tools/docs-consistency-check.mjs`）：断言总数由实际运行各支脚本派生，README 的
   逐支拆分数必须与之逐项相等；i18n key 数、CI 矩阵、防线数、主题数同理。
 - **路由头缺失 / 畸形矩阵**（`route-check` 32 项）：只带 Host、`same-site`、`none`、Origin 端口不一致、
@@ -693,7 +715,7 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
 
-未验证（需要一次真实安装，已列为 0.7.0 发布门禁，逐项清单见 [`docs/acceptance-0.7.0.md`](docs/acceptance-0.7.0.md)）：
+未验证（需要一次真实安装，已列为 0.8.0 发布门禁，逐项清单见 [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)）：
 
 - 真实 Cordis 运行时下的 slot props 与 iframe 挂载；
 - 桌面版（`file://` 载入）下 iframe 的 origin 解析与**实际请求头形态采样**（当前规则会拒绝 `Origin: null`，
@@ -761,19 +783,20 @@ tools/ledger-scan-check.mjs    引擎回归：16 个 PTC 场景
 tools/preview-decode-check.mjs 解码回归：10 个编码场景
 tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合成台账（npm run harness）
 tools/route-check.mjs          宿主路由与安全回归：32 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
+tools/file-uses-check.mjs      操作记录路由回归：14 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404）
 tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护：13 项（精确 stamp、TTL 回退、live 重放下限）
-tools/client-core-check.mjs    客户端纯函数回归：79 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
+tools/client-core-check.mjs    客户端纯函数回归：88 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
 tools/theme-check.mjs          主题工厂回归：10 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token）
 tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳，按分区选择；文件大小后缀）
 tools/readme-check.mjs         双语 README 一致性：小节、互链、锚点、图片存在性、语言前缀、npm files 覆盖
 tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18n key 数、CI 矩阵、防线数、版本 / os / 主题数全部从单一真源派生
-tools/harness/headless-check.mjs 无头 UI 回归：7 条用户可见契约（npm run check:ui，CI 里先告警一个版本）
+tools/harness/headless-check.mjs 无头 UI 回归：10 条用户可见契约（npm run check:ui，CI 里先告警一个版本）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
 tools/registry-check.mjs       市场条目：图标路径真实存在、awesome 列表要位图
 tools/report-check.mjs         静态报告生成 + zstd 与 engines 的契约
 ```
 
-`npm test` 依次跑十三支检查（引擎 16 + 解码 10 + 路由/安全 32 + 缓存 13 + 客户端 79 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 25 + 市场条目 4 + 报告 4 + 文档一致性 10 = **221 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 247 个 key。
+`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 32 + 操作记录 14 + 缓存 13 + 客户端 88 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 4 + 文档一致性 10 = **248 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 307 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，

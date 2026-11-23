@@ -15,6 +15,11 @@
       var query = queryState[0];
       var setQuery = queryState[1];
       var searchRef = react.useRef(null);
+      // The search box owns its draft; clearing the query from the condition bar needs a signal,
+      // otherwise the input would keep showing a term that no longer filters anything.
+      var searchTokenState = react.useState(0);
+      var searchToken = searchTokenState[0];
+      var setSearchToken = searchTokenState[1];
       var exportRef = react.useRef({ sessions: [], scope: "current", query: "" });
 
       var usedSortState = react.useState(function () { return loadPref("usedSort", { key: "lastUsed", dir: "desc" }); });
@@ -167,6 +172,23 @@
       var inferredOnly = inferredState[0];
       var setInferredOnly = inferredState[1];
 
+      // Favourites and notes (#13). Stored in localStorage, keyed by absolute path: they are the
+      // reader's own annotations about a document, not evidence from the log, so they never touch
+      // the ledger or the cache — and they survive a refresh, a session switch and an upgrade.
+      var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", [])); });
+      var favourites = favouritesState[0];
+      var setFavourites = favouritesState[1];
+      var notesState = react.useState(function () { return loadPref("notes", {}) || {}; });
+      var notes = notesState[0];
+      var setNotes = notesState[1];
+      // "Only favourites" is a view term like "only deleted": transient, not remembered, and it
+      // narrows through the one condition set so its chip count and its rows cannot disagree.
+      var favouriteOnlyState = react.useState(false);
+      var favouriteOnly = favouriteOnlyState[0];
+      var setFavouriteOnly = favouriteOnlyState[1];
+      react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
+      react.useEffect(function () { savePref("notes", notes); }, [notes]);
+
       // The simple/advanced filter switch (#4's low-risk subset). Simple is the default: one row of
       // families plus, at the end of that row, the "clear" action whenever anything is active.
       // Extensions expand in place only while a selection needs them, so no active condition can
@@ -218,6 +240,15 @@
         };
       }, [modalOpen]);
       var previewWasOpen = react.useRef(false);
+
+      // The operation drawer (#10 phase 2): null when closed, otherwise the fetched timeline of
+      // one file. It is not a modal — the row it came from stays visible and interactive.
+      var usesState = react.useState(null);
+      var uses = usesState[0];
+      var setUses = usesState[1];
+      // The global key handler must see the newest drawer without re-subscribing on every fetch.
+      var usesRef = react.useRef(null);
+      usesRef.current = uses;
 
       var previewAppsState = react.useState([]);
       var previewApps = previewAppsState[0];
@@ -321,6 +352,7 @@
         if (types.length > 0) parts.push(t("export.metaTypes", { types: types.join(" / ") }));
         if (cond.deletedOnly === true) parts.push(t("export.metaDeleted"));
         if (cond.inferredOnly === true) parts.push(t("export.metaInferred"));
+        if (cond.favouriteOnly === true) parts.push(t("export.metaFavourite"));
         return parts.length === 0 ? t("export.metaNone") : parts.join(" · ");
       };
       var exportMeta = function (data) {
@@ -347,11 +379,11 @@
           ]).join("\n");
         }
         var header = format === "csv"
-          ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated")]
-          : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified")];
+          ? [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colAbs"), t("export.colRead"), t("export.colWrite"), t("export.colCreated"), t("export.colUpdated"), t("export.colVia")]
+          : [t("export.colSession"), t("export.colFile"), t("export.colRel"), t("export.colRead"), t("export.colWrite"), t("export.colCreatedShort"), t("export.colModified"), t("export.colVia")];
         if (format === "csv") {
           return meta.concat([header.map(csvCell).join(",")], rows.map(function (row) {
-            return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt)].map(csvCell).join(",");
+            return [row.sessionTitle, row.file.name, row.file.rel, row.file.path, row.file.reads || 0, row.file.writes || 0, fmtTime(row.file.createdAt), fmtTime(row.file.updatedAt), row.file.via || ""].map(csvCell).join(",");
           })).join("\n");
         }
         var lines = meta.concat(["| " + header.join(" | ") + " |", "|" + header.map(function () { return " --- "; }).join("|") + "|"]);
@@ -363,7 +395,8 @@
             row.file.reads || 0,
             row.file.writes || 0,
             fmtTime(row.file.createdAt),
-            fmtTime(row.file.updatedAt)
+            fmtTime(row.file.updatedAt),
+            row.file.via || ""
           ].join(" | ") + " |");
         });
         return lines.join("\n");
@@ -541,6 +574,14 @@
         if (action.kind === "preview") { openDefault(file); return; }
         if (action.kind === "quick") { openPreview(file); return; }
         if (action.kind === "copy") { copyText(file.path, t("toast.copiedPath")); return; }
+        if (action.kind === "uses") { openUses(file); return; }
+        if (action.kind === "favourite") {
+          var marked = isFavourite(favourites, file.path) === false;
+          setFavourites(withFavourite(favourites, file.path, marked));
+          notify(marked ? t("toast.favouriteAdded") : t("toast.favouriteRemoved"));
+          return;
+        }
+        if (action.kind === "note") { editNote(file); return; }
         var mode = action.kind === "reveal" ? "reveal" : (action.kind === "choose" ? "choose" : "open");
         var suffix = action.app ? "&app=" + encodeURIComponent(action.app) : "";
         postJson("/api/open?mode=" + mode + "&path=" + encodeURIComponent(file.path) + suffix).then(function () {
@@ -623,6 +664,21 @@
         items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
         items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
         items.push({ label: t("menu.copyFullPath"), action: { kind: "copy", file: file } });
+        // The engine's per-call timeline (#10 phase 2). It is a read-only view of data the ledger
+        // already had, so it sits with the other read actions rather than under "打开方式".
+        items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
+        // The label states the action, not the state, and the star glyph carries the state: an
+        // entry that says "Favourite" while the row is already starred reads as a no-op.
+        items.push({
+          label: (isFavourite(favourites, file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
+          title: t("menu.favouriteTitle"),
+          action: { kind: "favourite", file: file }
+        });
+        items.push({
+          label: t("menu.note") + (noteOf(notes, file.path) !== "" ? t("menu.noteHas") : ""),
+          title: t("menu.noteTitle"),
+          action: { kind: "note", file: file }
+        });
         return items;
       };
 
@@ -813,6 +869,7 @@
           }
           if (event.key !== "Escape") return;
           if (previewMenu === true) { setPreviewMenu(false); return; }
+          if (usesRef.current !== null) { setUses(null); return; }
           if (menu !== null && menu !== undefined) { setMenu(null); return; }
           if (preview !== null) { setPreview(null); return; }
         };
@@ -851,7 +908,7 @@
           h("button", { style: scope === "all" ? S.buttonOn : S.button, onClick: function () { setScope("all"); } }, t("export.scopeAll"))
         ),
         h("div", { style: S.barRow },
-          h(SearchBox, { inputRef: searchRef, onQuery: setQuery })
+          h(SearchBox, { inputRef: searchRef, onQuery: setQuery, resetToken: searchToken })
         ),
         h("div", { style: S.barRow },
           h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
@@ -1060,6 +1117,179 @@
         );
       };
 
+      /**
+       * The operation drawer (item #10 phase 2): every read / write / hand-off this ledger made to
+       * one file, in order.
+       *
+       * `uses[]` is the engine's per-call timeline. It was always computed and then dropped twice
+       * on the way out (`slimFile` and `ledgerForDisk`), so nothing in the panel could show it;
+       * `/api/file-uses` replays one session's log on demand and the drawer renders the answer.
+       *
+       * Scope follows the row: a row of a real session card asks for that session (the host checks
+       * that the path belongs to it), while a row of the merged card asks by path, which is what
+       * gives the "which sessions touched this file" attribution the merged view could not show.
+       */
+      /**
+       * The note editor (#13): one prompt, no dialog framework.
+       *
+       * A note is a sentence the reader wants next to a path ("这个版本的接口还没定"), so the cost of
+       * a full modal is not worth it — and the prompt is the one control that cannot fail to
+       * mount. Cancelling leaves the note untouched; submitting an empty string deletes it, which
+       * is how `withNote` distinguishes "cleared" from "never written".
+       */
+      var editNote = function (file) {
+        var existing = noteOf(notes, file.path);
+        var next = null;
+        try {
+          next = window.prompt(t("note.prompt") + "\n" + file.path, existing);
+        } catch (error) {
+          notify(t("note.unavailable"), "error");
+          return;
+        }
+        if (next === null || next === undefined) return;
+        setNotes(withNote(notes, file.path, next));
+        notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+      };
+
+      var openUses = function (file) {
+        var scope = file.merged === true || !file.sessionId ? "path" : "session";
+        var query = "?path=" + encodeURIComponent(file.path) + (scope === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
+        setUses({ file: file, scope: scope, status: "loading", groups: [], error: "" });
+        getJson("/api/file-uses" + query).then(function (payload) {
+          setUses({ file: file, scope: scope, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
+        }).catch(function (error) {
+          setUses({ file: file, scope: scope, status: "error", groups: [], error: String((error && error.message) || error) });
+        });
+      };
+
+      var opLabel = function (op) {
+        if (op === "read") return t("uses.opRead");
+        if (op === "write") return t("uses.opWrite");
+        if (op === "edit") return t("uses.opEdit");
+        if (op === "delete") return t("uses.opDelete");
+        if (op === "present") return t("uses.opPresent");
+        return t("uses.opOther");
+      };
+
+      var viaLabel = function (via) {
+        if (via === "code") return t("uses.viaCode");
+        if (via === "literal") return t("uses.viaLiteral");
+        return t("uses.viaDispatch");
+      };
+
+      /** At most this many timeline rows are drawn; the engine can hold hundreds for one file. */
+      var USES_DRAW_LIMIT = 60;
+
+      var renderUses = function () {
+        if (uses === null) return null;
+        var file = uses.file || {};
+        var title = file.name || file.path || "";
+        var groups = uses.groups || [];
+        var totalUses = 0;
+        var totalReads = 0;
+        var totalWrites = 0;
+        groups.forEach(function (group) {
+          totalUses += (group.uses || []).length;
+          totalReads += group.reads || 0;
+          totalWrites += group.writes || 0;
+        });
+
+        var metaBits = [t("uses.meta", { reads: totalReads, writes: totalWrites })];
+        metaBits.push(uses.scope === "session" ? t("uses.sessionScope") : t("uses.pathScope", { n: groups.length }));
+        if (totalUses > 0) metaBits.push(t("uses.count", { n: totalUses }));
+
+        var rows = [];
+        var drawn = 0;
+        groups.forEach(function (group) {
+          if (groups.length > 1) {
+            // Attribution (item #11): in the merged view the reader's first question is *where*,
+            // so each group is introduced by the session that produced it.
+            var known = sessionById(group.sessionId);
+            rows.push(h("li", { key: "g:" + group.sessionId, style: Object.assign({}, S.usesMeta, { borderTop: "none", paddingTop: "6px" }), "data-uses-group": group.sessionId },
+              (known !== null ? (known.title || known.sessionId) : group.sessionId) + " · " + t("uses.meta", { reads: group.reads || 0, writes: group.writes || 0 })
+            ));
+          }
+          (group.uses || []).forEach(function (use, index) {
+            if (drawn >= USES_DRAW_LIMIT) return;
+            drawn += 1;
+            var bits = [t("uses.turn", { turn: use.turn === null || use.turn === undefined ? "?" : use.turn })];
+            if (use.seq !== null && use.seq !== undefined) bits.push(t("uses.seq", { seq: use.seq }));
+            rows.push(h("li", { key: "u:" + group.sessionId + ":" + index, style: S.useRow, "data-use": use.op || "other" },
+              h("span", { style: S.useTime, title: use.time ? new Date(use.time).toLocaleString() : "" }, fmtTime(use.time)),
+              h("span", { style: Object.assign({}, S.useOp, use.op === "read" ? { background: S.tag.background, color: S.tag.color } : { background: S.conditionChip.background, color: S.conditionChip.color }) }, opLabel(use.op)),
+              h("span", { style: S.useTurn }, bits.join(t("ui.sep")))
+            ));
+          });
+        });
+
+        var more = totalUses > drawn
+          ? h("li", { style: Object.assign({}, S.usesMeta, { borderTop: "none" }) }, t("uses.more", { n: totalUses - drawn }))
+          : null;
+
+        var body = null;
+        if (uses.status === "loading") {
+          body = h("div", { style: S.usesMeta }, t("uses.loading"));
+        } else if (uses.status === "error") {
+          body = h("div", { style: Object.assign({}, S.usesMeta, { color: S.conditionChip.color }) }, t("uses.error") + uses.error);
+        } else if (rows.length === 0) {
+          body = h("div", { style: S.usesMeta }, t("uses.empty"));
+        } else {
+          body = h("ul", { style: S.usesList }, rows, more);
+        }
+
+        return h("div", {
+          style: S.usesBox,
+          role: "dialog",
+          "aria-modal": "false",
+          "aria-label": t("uses.title") + t("ui.sep") + title,
+          "data-uses-scope": uses.scope,
+          "data-uses-status": uses.status,
+          onClick: function (event) { event.stopPropagation(); }
+        },
+          h("div", { style: S.usesHead },
+            h("span", { style: S.usesTitle, title: file.path || "" }, title),
+            uses.status === "ok" ? h("button", {
+              type: "button",
+              style: S.useBadge,
+              title: t("uses.title"),
+              "data-uses-scope-toggle": uses.scope === "session" ? "path" : "session",
+              onClick: function () { toggleUsesScope(); }
+            }, viaLabel(groups.length === 1 ? (groups[0].via || "dispatch") : "dispatch")) : null,
+            h("button", {
+              type: "button",
+              style: S.useBadge,
+              title: t("uses.close"),
+              "aria-label": t("uses.close"),
+              onClick: function () { setUses(null); }
+            }, "✕")
+          ),
+          h("div", { style: S.usesMeta }, metaBits.join(t("ui.sep"))),
+          uses.truncated === true ? h("div", { style: S.usesMeta }, t("uses.truncated", { n: groups.length })) : null,
+          body
+        );
+      };
+
+      /**
+       * Flip the drawer between "this session" and "every session that touched the file".
+       *
+       * The host answers both shapes from one handler, and the scope is the whole point of the
+       * merged view: the row's own `sessionId` is one attribution among several, so a reader who
+       * wants to know *which* sessions edited a file has to be able to widen the question.
+       */
+      var toggleUsesScope = function () {
+        if (uses === null || uses.file === null || uses.file === undefined) return;
+        var file = uses.file;
+        var next = uses.scope === "session" ? "path" : "session";
+        if (next === "session" && !file.sessionId) return;
+        var query = "?path=" + encodeURIComponent(file.path) + (next === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
+        setUses({ file: file, scope: next, status: "loading", groups: [], error: "" });
+        getJson("/api/file-uses" + query).then(function (payload) {
+          setUses({ file: file, scope: next, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
+        }).catch(function (error) {
+          setUses({ file: file, scope: next, status: "error", groups: [], error: String((error && error.message) || error) });
+        });
+      };
+
       var activeState = scope === "all" ? allData : data;
       // Every branch renders the same child list (header, summary, list, menu, modal, toast)
       // so React keeps nodes mounted; the modal must never be re-created by a reload.
@@ -1087,9 +1317,9 @@
        * list and forgotten by another. Memoised on the signature so a re-render does not
        * invalidate every card.
        */
-      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly });
+      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
       var conditions = react.useMemo(function () {
-        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly });
+        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
       }, [filterSig]);
       var passesFilters = function (file) {
         return rowPasses(file, conditions);
@@ -1116,10 +1346,41 @@
       // the other terms, which read "deleted 1" under a "code" filter that matched no rows.
       visible.deleted = countDeleted(sessions, conditions);
       var inferredCount = countInferred(sessions, conditions);
+      // How many starred rows the favourite toggle would leave. Counted through the SAME predicate
+      // as its rows, with only its own term left out (the chip/row disagreement class fixed for the
+      // deleted chip): "how many would this filter leave me", not "how many pass the filter I
+      // just applied".
+      // One line on purpose: the structural guard in client-core-check forbids a bare `query: query`
+      // line in this file, because that is the shape of the second channel that once broke highlighting.
+      var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
+      var favouriteCount = 0;
+      sessions.forEach(function (session) {
+        (session.files || []).forEach(function (file) {
+          if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+        });
+      });
       if (!filterActive) {
         visible.sessions = sessions.length;
         visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
       }
+
+      // The single list of active conditions (#5): the bar below the filter rows, the empty state
+      // and the export header all read these labels, so "what is narrowing the list" has one source.
+      var conditionText = (function () {
+        var parts = [];
+        if (query !== "") parts.push(t("condition.queryChip", { q: query }));
+        families.forEach(function (family) {
+          parts.push(categoryLabel(family));
+        });
+        selectedExts.forEach(function (pair) {
+          parts.push(categoryLabel(pair.family) + "\u00b7" + (pair.ext === "" ? t("filter.noExt") : pair.ext));
+        });
+        if (deletedOnly === true) parts.push(t("row.missingTag"));
+        if (inferredOnly === true) parts.push(t("filter.inferred"));
+        if (favouriteOnly === true) parts.push(t("condition.favourite"));
+        return parts.join(t("condition.sep"));
+      })();
+      var conditionScope = t("condition.scope", { scope: scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent") });
 
       var categoryChips = Object.keys(byCategory).map(function (key) {
         return { key: key, count: byCategory[key] };
@@ -1447,7 +1708,12 @@
           onOpen: rowHandlers.open,
           onQuick: rowHandlers.quick,
           onMenu: rowHandlers.menu,
-          onSessionMenu: rowHandlers.sessionMenu
+          onSessionMenu: rowHandlers.sessionMenu,
+          // The annotations themselves, not a lookup function: an inline closure would be a new
+          // identity on every render and defeat the card's memo. These two references only change
+          // when the reader actually stars something or edits a note, which is when a repaint is due.
+          favourites: favourites,
+          notes: notes
         };
       };
 
@@ -1479,7 +1745,11 @@
         cards = hasVisibleRow(merged) ? [h(SessionCard, flatProps)] : [];
       }
 
-      var emptyText = missingCurrent ? t("empty.noCurrent") : (query === "" ? t("empty.noDocs") : t("empty.noMatch", { terms: query.trim().split(/\s+/).join(" ") }));
+      var emptyText = missingCurrent
+        ? t("empty.noCurrent")
+        : (filterActive
+          ? t("empty.noMatchConditions", { conditions: conditionText === "" ? t("condition.none") : conditionText })
+          : t("empty.noDocs"));
       var placeholder = activeState.status === "error"
         ? t("empty.readFailed") + activeState.message
         : t("preview.loading");
@@ -1617,6 +1887,27 @@
         h("span", null, t("filter.inferred")),
         h("span", { style: inferredArmed === true ? S.chipCountOn : S.chipCount }, String(inferredCount))
       ));
+      // "Favourites only" (#13) rides beside the other two view toggles. It is a view, not a type,
+      // and it reads its tint from its own state exactly like the other two.
+      var favouriteArmed = favouriteOnly === true;
+      familyRow.push(h("button", {
+        key: "tf:favourite",
+        type: "button",
+        style: favouriteArmed === true ? S.typeChipOn : S.typeChip,
+        "aria-pressed": favouriteArmed,
+        "data-favourite-toggle": "1",
+        "aria-label": favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
+        title: favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
+        onFocus: ringOn,
+        onBlur: ringOff,
+        onClick: function (event) {
+          event.stopPropagation();
+          setFavouriteOnly(function (previous) { return previous !== true; });
+        }
+      },
+        h("span", null, t("filter.favourite")),
+        h("span", { style: favouriteArmed === true ? S.chipCountOn : S.chipCount }, String(favouriteCount))
+      ));
 
       // The simple/advanced switch lives at the end of row 1: that row is the one control that can
       // never be hidden by the state it switches, so the toggle itself cannot disappear.
@@ -1635,31 +1926,6 @@
           setFilterMode(filterModeAdvanced ? "simple" : "advanced");
         }
       }, filterModeAdvanced ? t("filter.modeSwitchAdvanced") : t("filter.modeSwitchSimple")));
-
-      // The single "clear" action, rendered in row 3 in advanced mode and appended to row 1 in
-      // simple mode. Simple mode never hides an active condition: the type chips stay lit, the
-      // extension row appears as soon as it is needed, and this action is always reachable.
-      var clearFilterButton = h("button", {
-        key: "clear",
-        type: "button",
-        style: S.filterAction,
-        title: t("filter.clearTitle"),
-        "aria-label": t("filter.clearAria"),
-        onMouseEnter: hoverOn,
-        onMouseLeave: hoverOff,
-        onFocus: ringOn,
-        onBlur: ringOff,
-        onClick: function () {
-          var cleared = typeFilterOf(null, null);
-          setTypeFilter(cleared);
-          persistTypeFilter(cleared);
-          setDeletedOnly(false);
-          setInferredOnly(false);
-        }
-      }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear"));
-      if (filterMode === "simple" && (typeFilterActive(typeFilter) || deletedOnly === true || inferredOnly === true)) {
-        familyRow.push(clearFilterButton);
-      }
 
       // Row 2 shows the extensions of whichever families are ticked on row 1 — ticking a family is
       // what asks for its breakdown. The two levels stay mutually exclusive, but that is enforced
@@ -1750,27 +2016,6 @@
         }, t("filter.fewerExts")));
       }
 
-      // Row 3: one chip per tick. A family chip shows no extension; an extension chip shows both.
-      var selections = typeSelections(typeFilter);
-      var selectedRow = [];
-      selections.forEach(function (item) {
-        var extName = item.ext === "" ? t("filter.noExt") : item.ext;
-        var label = item.ext === null
-          ? categoryLabel(item.family)
-          : categoryLabel(item.family) + "\u00b7" + extName;
-        var key = "ts:" + item.family + ":" + (item.ext === null ? "*" : item.ext);
-        selectedRow.push(h("span", { key: key, style: S.typeSelectedChip, title: label },
-          h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, label),
-          h("button", {
-            type: "button",
-            style: S.typeSelectedClear,
-            "aria-label": t("filter.removeOne"),
-            title: t("filter.removeOne"),
-            onClick: function (event) { event.stopPropagation(); removeType(item.family, item.ext); }
-          }, "\u00d7")
-        ));
-      });
-
       // Each row is a two-column grid: the label owns column 1, the chips wrap inside column 2.
       // Wrapping them as one flex row put every continuation line at x:0, misaligned with the
       // first line and leaving the "deleted" chip hanging out to the left.
@@ -1787,12 +2032,9 @@
 
       // Simple mode shows row 2 only when a selection makes it meaningful (a ticked family or a
       // ticked extension), so an active extension filter can never become invisible. Advanced mode
-      // keeps the full three-row model. Row 3 exists only in advanced mode; simple mode carries the
-      // clear action in row 1 instead.
+      // keeps the full three-row model.
       var extRowVisible = extRow.length > 0
         && (filterMode === "advanced" || families.length > 0 || selectedExts.length > 0);
-      var selectedRowVisible = filterMode === "advanced"
-        && (selections.length > 0 || deletedOnly === true || inferredOnly === true);
       var filterBar = h("div", {
         style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }),
         "data-filter-mode": filterMode
@@ -1802,13 +2044,104 @@
             ? [h("span", { key: "none", style: S.typeEmptyInline }, t("filter.noTypes"))]
             : familyRow
         ),
-        extRowVisible ? filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow) : null,
-        // The row appears whenever *any* filter is on, not only when a type is ticked: "clear"
-        // also switches off "deleted only" and "inferred only", and hiding it in that state left
-        // the reader with no way back except re-ticking a type and then clearing.
-        selectedRowVisible
-          ? filterRow("sel", t("filter.selected"), t("filter.selected"), selectedRow.concat([clearFilterButton]))
-          : null
+        extRowVisible ? filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow) : null
+      );
+
+      /**
+       * The one always-present "active conditions" bar (#5). Every condition that narrows the list
+       * appears as its own chip with an ×; the scope is stated as plain text; "clear" is the single
+       * reset. Nothing can narrow the list without being visible here — the defect class that made
+       * the filter panel churn for two releases.
+       */
+      var conditionChips = [];
+      if (query !== "") {
+        conditionChips.push(h("span", { key: "cq", style: S.conditionChip, title: t("condition.queryChip", { q: query }) },
+          t("condition.queryChip", { q: query }),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) {
+              event.stopPropagation();
+              setQuery("");
+              setSearchToken(searchToken + 1);
+            }
+          }, "\u00d7")));
+      }
+      typeSelections(typeFilter).forEach(function (item) {
+        var label = item.ext === null ? categoryLabel(item.family) : categoryLabel(item.family) + "\u00b7" + (item.ext === "" ? t("filter.noExt") : item.ext);
+        conditionChips.push(h("span", { key: "ct:" + item.family + ":" + (item.ext === null ? "*" : item.ext), style: S.conditionChip, title: label },
+          label,
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); removeType(item.family, item.ext); }
+          }, "\u00d7")));
+      });
+      if (deletedOnly === true) {
+        conditionChips.push(h("span", { key: "cd", style: S.conditionChip },
+          t("row.missingTag"),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); setDeletedOnly(false); }
+          }, "\u00d7")));
+      }
+      if (inferredOnly === true) {
+        conditionChips.push(h("span", { key: "ci", style: S.conditionChip },
+          t("filter.inferred"),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); setInferredOnly(false); }
+          }, "\u00d7")));
+      }
+      if (favouriteOnly === true) {
+        conditionChips.push(h("span", { key: "cf", style: S.conditionChip, "data-condition-favourite": "1" },
+          t("condition.favourite"),
+          h("button", {
+            type: "button",
+            style: S.conditionRemove,
+            "aria-label": t("condition.remove"),
+            title: t("condition.remove"),
+            onClick: function (event) { event.stopPropagation(); setFavouriteOnly(false); }
+          }, "\u00d7")));
+      }
+      if (filterActive) {
+        conditionChips.push(h("button", {
+          key: "clearAll",
+          type: "button",
+          style: S.filterAction,
+          title: t("filter.clearTitle"),
+          "aria-label": t("filter.clearAria"),
+          onMouseEnter: hoverOn,
+          onMouseLeave: hoverOff,
+          onFocus: ringOn,
+          onBlur: ringOff,
+          onClick: function () {
+            var cleared = typeFilterOf(null, null);
+            setTypeFilter(cleared);
+            persistTypeFilter(cleared);
+            setDeletedOnly(false);
+            setInferredOnly(false);
+            setFavouriteOnly(false);
+            setQuery("");
+            setSearchToken(searchToken + 1);
+          }
+        }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear")));
+      }
+      var conditionBar = h("div", { style: S.conditionBar, "data-active-conditions": conditionChips.length > 0 ? "1" : "0" },
+        h("span", { style: S.conditionLabel }, t("condition.title")),
+        h("span", { style: S.conditionLabel }, conditionScope),
+        conditionChips.length === 0 ? h("span", { key: "none", style: S.conditionNone }, t("condition.none")) : null,
+        conditionChips
       );
 
       return h("div", { "data-doc-ledger-root": "1", style: S.root, onClick: function () { if (menu !== null) setMenu(null); } },
@@ -1818,9 +2151,11 @@
         coverageLine,
         notice,
         filterBar,
+        conditionBar,
         h("div", { ref: listRef, style: S.list, onScroll: onListScroll }, body),
         h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),
         renderModal(),
+        renderUses(),
         toast === null ? null : h("div", {
           style: Object.assign({}, S.toast, toast.kind === "error" ? S.toastError : S.toastOk),
           role: "status",

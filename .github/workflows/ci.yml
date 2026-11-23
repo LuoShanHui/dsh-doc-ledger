@@ -34,7 +34,7 @@ jobs:
         run: npm run check
       - name: regression tests
         run: npm test
-      # O07: the harness is the project's only UI verification, so the six key paths are now
+      # O07: the harness is the project's only UI verification, so the eleven key paths are now
       # driven headlessly. Chrome is preinstalled on GitHub runners; the script skips (exit 0)
       # when no Chromium-family binary is found. Kept advisory for one release, as the review
       # asks, so a flaky UI assertion cannot block an unrelated fix before the paths settle.

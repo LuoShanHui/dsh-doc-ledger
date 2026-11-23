@@ -83,7 +83,11 @@
         typeSet: typeSet,
         extSet: extSet,
         deletedOnly: source.deletedOnly === true,
-        inferredOnly: source.inferredOnly === true
+        inferredOnly: source.inferredOnly === true,
+        // "Favourites only" needs the reader's own list, so the condition set carries it: the
+        // predicate then reads everything from one object like every other term (#13).
+        favouriteOnly: source.favouriteOnly === true,
+        favourites: Object.freeze(favouriteList(source.favourites))
       });
     }
 
@@ -93,6 +97,7 @@
       return conditions.query !== ""
         || conditions.deletedOnly === true
         || conditions.inferredOnly === true
+        || conditions.favouriteOnly === true
         || (conditions.typeSet !== null && conditions.typeSet !== undefined && Object.keys(conditions.typeSet).length > 0)
         || (conditions.extSet !== null && conditions.extSet !== undefined && Object.keys(conditions.extSet).length > 0);
     }
@@ -119,7 +124,7 @@
         var keys = Object.keys(bucket).filter(function (name) { return bucket[name] === true; }).sort();
         for (var k = 0; k < keys.length; k += 1) extensions.push(owners[i] + "/" + keys[k]);
       }
-      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true]);
+      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true, conditions.favouriteOnly === true]);
     }
 
     /**
@@ -160,6 +165,7 @@
       // "Inferred only" is the honesty view: it leaves exactly the rows whose creation the engine
       // guessed rather than confirmed. It composes with the other terms like any other filter.
       if (c.inferredOnly === true && file.created !== "inferred") return false;
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
     }
@@ -177,6 +183,7 @@
       if (file === null || file === undefined) return false;
       if (file.exists !== false) return false;
       var c = conditions || {};
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
     }
@@ -215,6 +222,7 @@
       if (file.created !== "inferred") return false;
       var c = conditions || {};
       if (c.deletedOnly === true && file.exists !== false) return false;
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
     }
@@ -357,19 +365,6 @@
       }
       return out;
     }
-
-    /** True when anything in either level is narrowing the list. */
-    function typeFilterActive(state) {
-      if (state === null || state === undefined) return false;
-      return familiesOf(state).length > 0 || extensionsOf(state).length > 0;
-    }
-
-    /**
-     * The ticks as one flat list, for the "selected" row.
-     *
-     * A selected family is one entry with `ext: null`; a selected extension is one entry per
-     * extension. Kept here rather than in the component so the row and the state cannot drift.
-     */
     function typeSelections(state) {
       var out = [];
       var families = familiesOf(state);
@@ -489,16 +484,92 @@
       return list;
     }
 
-    /** Lowercased search terms; a space separates independent terms (all of them must match). */
+    /**
+     * One parsed query: free terms, field-scoped groups, and negations.
+     *
+     * The v0.8.0 search grammar is deliberately small and predictable:
+     *   - free words are ANDed and search the whole row (as before);
+     *   - `ext:java` / `type:code` / `session:<id-or-title-fragment>` scope one field, and multiple
+     *     values inside one field are a **union** (listing `ext:md ext:txt` means either);
+     *   - a leading `-` negates a free word or a field term (`-ext:md`, `-vendor`);
+     *   - anything with an unrecognised prefix stays a free word, so `C:\\work` is still searchable.
+     *
+     * Parsing is memoised on the query string because `matches()` runs for every row, several
+     * times per render (filtering, counting, the type census). Re-parsing 900 rows per render
+     * would turn a syntax feature into a hot-path cost.
+     */
+    var QUERY_CACHE = { query: null, plan: null };
+
+    function parseQuery(query) {
+      var text = String(query === null || query === undefined ? "" : query).trim();
+      var plan = { free: [], fields: { ext: [], type: [], session: [] }, negated: [] };
+      if (text === "") return plan;
+      var tokens = text.split(/\s+/);
+      for (var i = 0; i < tokens.length; i += 1) {
+        var token = tokens[i];
+        if (token === "") continue;
+        var negate = false;
+        var body = token;
+        if (body.length > 1 && body.charAt(0) === "-") {
+          negate = true;
+          body = body.slice(1);
+        }
+        var field = null;
+        var value = body;
+        var colon = body.indexOf(":");
+        if (colon > 0) {
+          var prefix = body.slice(0, colon).toLowerCase();
+          if (prefix === "ext" || prefix === "type" || prefix === "session") {
+            field = prefix;
+            value = body.slice(colon + 1);
+          }
+        }
+        if (value === "") continue;
+        if (field !== null) {
+          var normalized = field === "ext" ? value.replace(/^\./, "").toLowerCase() : value.toLowerCase();
+          if (negate) plan.negated.push({ field: field, value: normalized });
+          else plan.fields[field].push(normalized);
+        } else if (negate) {
+          plan.negated.push({ field: null, value: value.toLowerCase() });
+        } else {
+          plan.free.push(value.toLowerCase());
+        }
+      }
+      return plan;
+    }
+
+    function queryPlan(query) {
+      var text = String(query === null || query === undefined ? "" : query);
+      if (QUERY_CACHE.query === text) return QUERY_CACHE.plan;
+      var plan = parseQuery(text);
+      QUERY_CACHE.query = text;
+      QUERY_CACHE.plan = plan;
+      return plan;
+    }
+
+    /** Positive free-text terms, used for highlighting (field/scoped tokens are not highlighted). */
     function termsOf(query) {
-      var text = String(query === null || query === undefined ? "" : query).trim().toLowerCase();
-      if (text === "") return [];
-      return text.split(/\s+/).filter(function (term) { return term !== ""; });
+      return queryPlan(query).free.slice();
+    }
+
+    /** Whether one field-scoped value matches; fields are the grammar's three scopes. */
+    function fieldValueMatches(file, field, value) {
+      if (field === "ext") return extOf(file.name || file.path || "") === value;
+      if (field === "type") return String(file.category || "other").toLowerCase() === value;
+      if (field === "session") {
+        var id = String(file.sessionId || "").toLowerCase();
+        var title = String(file.sessionTitle || "").toLowerCase();
+        return id.indexOf(value) >= 0 || title.indexOf(value) >= 0;
+      }
+      return false;
     }
 
     function matches(file, query) {
-      var terms = termsOf(query);
-      if (terms.length === 0) return true;
+      var plan = queryPlan(query);
+      var free = plan.free;
+      var negated = plan.negated;
+      var hasFieldTerm = plan.fields.ext.length > 0 || plan.fields.type.length > 0 || plan.fields.session.length > 0;
+      if (free.length === 0 && negated.length === 0 && hasFieldTerm === false) return true;
       // `sessionId` is part of the haystack because it is the one identifier a reader can copy
       // from the session menu or from a log, and searching it previously matched nothing.
       var haystack = (
@@ -508,8 +579,27 @@
         // A pasted id may carry the `session-` prefix or not, so both spellings match.
         String(file.sessionId || "").replace(/^session-/, "")
       ).toLowerCase();
-      for (var index = 0; index < terms.length; index += 1) {
-        if (haystack.indexOf(terms[index]) === -1) return false;
+      for (var index = 0; index < free.length; index += 1) {
+        if (haystack.indexOf(free[index]) === -1) return false;
+      }
+      // Within a field the values are a union ("either extension"); across fields they are ANDed.
+      var fields = ["ext", "type", "session"];
+      for (var f = 0; f < fields.length; f += 1) {
+        var wanted = plan.fields[fields[f]];
+        if (wanted.length === 0) continue;
+        var found = false;
+        for (var v = 0; v < wanted.length && found === false; v += 1) {
+          found = fieldValueMatches(file, fields[f], wanted[v]);
+        }
+        if (found === false) return false;
+      }
+      for (var n = 0; n < negated.length; n += 1) {
+        var term = negated[n];
+        if (term.field === null) {
+          if (haystack.indexOf(term.value) >= 0) return false;
+        } else if (fieldValueMatches(file, term.field, term.value)) {
+          return false;
+        }
       }
       return true;
     }
@@ -537,13 +627,89 @@
       return a > b ? a : b;
     }
 
+    // --- favourites and notes (item #13, the part that does not need multi-select) -------
+    //
+    // Both are personal annotations about a path, not properties of a session: the same file read
+    // in five sessions is "the same document" to the reader. They therefore live in localStorage
+    // (via loadPref / savePref) keyed by absolute path, and never in the ledger — the ledger is
+    // evidence from the log, while a star and a sentence are the user's own opinion.
+
+    /** Normalise whatever was stored into a lowercase path list, dropping junk entries. */
+    function favouriteList(raw) {
+      var out = [];
+      if (!raw) return out;
+      var source = typeof raw === "string" ? [raw] : (raw.length === undefined ? [] : raw);
+      for (var i = 0; i < source.length; i += 1) {
+        var entry = source[i];
+        if (typeof entry !== "string" || entry === "") continue;
+        var key = entry.toLowerCase();
+        if (out.indexOf(key) < 0) out.push(key);
+      }
+      return out;
+    }
+
+    function isFavourite(list, path) {
+      if (typeof path !== "string" || path === "") return false;
+      var key = path.toLowerCase();
+      var normalized = favouriteList(list);
+      for (var i = 0; i < normalized.length; i += 1) {
+        if (normalized[i] === key) return true;
+      }
+      return false;
+    }
+
+    /**
+     * Add or remove one path, returning a NEW list (the caller stores it).
+     *
+     * A toggle rather than separate add/remove entry points: the menu item is one entry whose
+     * label depends on the current state, and two functions would let that pair drift.
+     */
+    function withFavourite(list, path, on) {
+      if (typeof path !== "string" || path === "") return favouriteList(list);
+      var key = path.toLowerCase();
+      var normalized = favouriteList(list).filter(function (entry) { return entry !== key; });
+      if (on === true) normalized.unshift(key);
+      return normalized;
+    }
+
+    /** Notes: a plain object path -> text. Empty text deletes the entry instead of storing "". */
+    function noteOf(notes, path) {
+      if (!notes || typeof notes !== "object" || typeof path !== "string" || path === "") return "";
+      var key = path.toLowerCase();
+      var text = notes[key];
+      return typeof text === "string" ? text : "";
+    }
+
+    function withNote(notes, path, text) {
+      var next = {};
+      var key = typeof path === "string" ? path.toLowerCase() : "";
+      var source = notes && typeof notes === "object" ? notes : {};
+      for (var name in source) {
+        if (!Object.prototype.hasOwnProperty.call(source, name)) continue;
+        if (typeof source[name] !== "string" || source[name] === "") continue;
+        // Existing keys are re-normalised, not copied verbatim: a note stored under an
+        // upper-case path by an older build would be unreachable through the lower-case lookup
+        // in `noteOf`, and would silently come back as "no note" while still occupying the key.
+        next[name.toLowerCase()] = source[name];
+      }
+      if (key !== "") {
+        var trimmed = typeof text === "string" ? text.replace(/\s+$/, "") : "";
+        if (trimmed === "") delete next[key];
+        else next[key] = trimmed;
+      }
+      return next;
+    }
+
     function mergeSessions(sessions) {
       var byPath = new Map();
       sessions.forEach(function (session) {
         (session.files || []).forEach(function (file) {
           var existing = byPath.get(file.path);
           if (existing === undefined) {
-            byPath.set(file.path, Object.assign({}, file, { sessionTitle: session.title || session.sessionId, sessionId: session.sessionId }));
+            // `merged: true` marks a row that stands for several sessions' use of one path. The
+            // operation drawer reads it: a merged row cannot ask "this session's timeline", it has
+            // to ask by path and get every session that touched the file (the #11 attribution).
+            byPath.set(file.path, Object.assign({}, file, { sessionTitle: session.title || session.sessionId, sessionId: session.sessionId, merged: true }));
             return;
           }
           existing.reads = (existing.reads || 0) + (file.reads || 0);

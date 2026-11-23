@@ -1,0 +1,46 @@
+# v0.8.0 — differentiation: turning data we already had into product
+
+[Chinese](release-v0.8.0.md) · **English**
+
+0.7.0 made the ledger trustworthy and the existing complexity explainable. 0.8.0 starts **handing the user
+what the engine had been computing all along**. It implements the 0.8.0 lists (items ⑦ and ⑨) from the
+optimization review (`deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md`);
+the issue ids (#n / Oxx) are quoted per item.
+
+## What changed
+
+| Area | Content |
+|---|---|
+| Per-call timeline (#10 phase 2) | A new on-demand route, `GET /api/file-uses?path=&session=`. "Operation history" in the row menu lists every read / write / edit / delete / present this session made to that file, with time, turn and `seq`. A button next to the title widens it to "across sessions", grouping by session and naming each one |
+| Data channel made visible (#1 / O03-A) | `finalize()` now produces a file-level `via` (`dispatch` / `code` / `literal`, the **least certain** channel of that file) and ships it through `slimFile()` and `ledgerForDisk()`. Heuristic rows carry a "text-inferred" / "path-inferred" badge, every export gains a channel column, and the static report marks them too |
+| Cross-session attribution (#11) | A path-only query aggregates every resident ledger and returns one group per session, which is what lets the drawer answer "which sessions touched this file" |
+| Favourites and notes (#13, the part without multi-select) | The row menu can star a file and attach a one-line note. Both live in local `localStorage` keyed by absolute path — never in the ledger or its cache. Rows show a star / note marker, the filter row gains a "Favourites" count and an "only favourites" view, and the active-conditions bar names the term |
+| Verification | New `tools/file-uses-check.mjs` (14 assertions: session ownership, cross-session aggregation, field allowlist, ETag 304, cold-process 404); client pure functions 82 → 88; headless UI contracts 10 → 11 (the drawer and the favourites loop) |
+
+## Verification
+
+- `npm test`: **244 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
+  operation-history route suite and the favourites / notes assertions.
+- `npm run check:ui`: eleven user-visible contracts, including "the drawer groups by session" and
+  "a star appears and the condition bar agrees".
+- `npm run check:client`: the committed bundle matches the source fragments byte for byte.
+
+## Upgrading
+
+```json
+"dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
+```
+
+Or from npm: `"dsh-doc-ledger": "0.8.0"`.
+
+> **The first panel open after upgrading pauses once** (~4.5 s for 82 sessions on this machine): the bytes of
+> `lib/ledger.js` changed, so the engine fingerprint changes and the whole persisted ledger cache is
+> discarded and replayed. That is the invalidation mechanism 0.6.0 introduced working as designed — it
+> guarantees an old cache can never masquerade as a new result. Afterwards `via` is persisted with the cache,
+> so there is no recurring cost.
+
+## Still unverified (release gate)
+
+A real Cordis install, the desktop `file://` slot props / iframe mount, and a request-header sample; plus one
+real-machine measurement of how long the `uses` drawer takes to replay a very large session. The itemised
+checklist is [`acceptance-0.8.0.md`](acceptance-0.8.0.md).

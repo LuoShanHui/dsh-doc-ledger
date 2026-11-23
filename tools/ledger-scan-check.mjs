@@ -82,6 +82,8 @@ cases.push("路径前缀（UNC / 根路径 / 盘符）不被压平成裸文件�
   assert.equal(found.length, 1, "one write expected");
   assert.equal(found[0].path, "demo-app/src/main/java/com/example/demo/OrderDraft.java");
   assert.equal(found[0].op, "write");
+  // The scan reports the channel it came from; this is the engine's confidence marker.
+  assert.equal(found[0].via, "code");
   cases.push("variable + fs.writeFileSync -> write");
 }
 
@@ -98,7 +100,24 @@ cases.push("路径前缀（UNC / 根路径 / 盘符）不被压平成裸文件�
 {
   const found = scanProgram(ABSOLUTE_WRITE);
   assert.ok(found.some((entry) => entry.path.endsWith("A.java") && entry.op === "write"));
+  assert.ok(found.every((entry) => entry.via === "code"), "有 fs 调用的绝对路径归 code 通道，不是 literal");
   cases.push("absolute literal fs write -> write");
+}
+
+{
+  // A path string the program never fed to a tool is the "literal" channel: the engine guessed the
+  // operation from the path alone. The exported per-use records stay via-free (O03-A exposes the
+  // channel at file level only).
+  const literal = `
+const out = "E:\\\\work\\\\demo-app\\\\src\\\\main\\\\java\\\\com\\\\example\\\\demo\\\\A.java";
+console.log("todo:", out);
+`;
+  const foundLiteral = scanProgram(literal);
+  assert.ok(foundLiteral.length === 1 && foundLiteral[0].via === "literal", "未被消费的路径字面量是 literal 通道");
+  const onlyLiteral = ledgerOf([program(literal, 1000)]);
+  const literalFile = onlyLiteral.files.find((entry) => entry.name === "A.java");
+  assert.equal(literalFile.via, "literal");
+  assert.ok(literalFile.uses.every((use) => use.via === undefined), "对外 uses 不含 via");
 }
 
 {
@@ -112,6 +131,10 @@ cases.push("路径前缀（UNC / 根路径 / 盘符）不被压平成裸文件�
   assert.equal(file.createdAt, 1000);
   assert.equal(file.reads, 1);
   assert.equal(file.writes, 1);
+  // Mixed evidence: the program-text scan ("code") makes the row partly inferred even though a
+  // later direct tool call ("dispatch") exists. The worst channel is what the reader must see.
+  assert.equal(file.via, "code", "混合通道按最差的那条标注");
+  assert.equal(JSON.stringify(file.uses.map((use) => use.op).sort()), JSON.stringify(["read", "write"]), "uses 仍然逐次保留");
   cases.push("write then read -> created (inferred)");
 }
 
@@ -124,6 +147,7 @@ cases.push("路径前缀（UNC / 根路径 / 盘符）不被压平成裸文件�
   const file = ledger.files.find((entry) => entry.name === "B.java");
   assert.equal(file.created, null);
   assert.equal(file.writes, 1);
+  assert.equal(file.via, "dispatch", "直接工具调用是精确通道");
   cases.push("read then edit -> modified (not created)");
 }
 

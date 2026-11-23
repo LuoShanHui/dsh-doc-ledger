@@ -103,6 +103,7 @@ function file(rel, category, extra) {
     firstUsedAt: NOW - 3600000,
     lastUsedAt: NOW - 1800000,
     created: "inferred",
+    via: "dispatch",
     exists: true,
     // A plausible size per extension so the row's size suffix has something to render and
     // the fixture exercises the "no size on disk" path when `exists: false`.
@@ -138,7 +139,10 @@ const SESSIONS = [
       file("docs\\archive\\旧版设计稿.md", "doc", { exists: false, reads: 1, writes: 0, bytes: null }),
   // `created: null` + writes > 0 is the engine's "modified, not created" case; without one of
   // these the split view's "Modified (only)" section is never exercised.
-  file("docs\\legacy.config", "config", { created: null, writes: 2, reads: 0 })
+  file("docs\\legacy.config", "config", { created: null, writes: 2, reads: 0 }),
+  // Heuristic rows: the panel must mark them (O03-A) instead of silently presenting guessed data.
+  file("docs\\generated-notes.md", "doc", { via: "code", created: "inferred" }),
+  file("docs\\literal-only.txt", "doc", { via: "literal", created: null, writes: 1 })
     ]
   },
   {
@@ -148,7 +152,10 @@ const SESSIONS = [
     parentSessionId: "session-a",
     files: [
       file("src\\test\\java\\com\\example\\demo\\OrderServiceTest.java", "code"),
-      file("README.md", "doc")
+      file("README.md", "doc"),
+      // Also touched by session-a: the merged card sees one row for it, and the operation drawer
+      // must group the timeline by both sessions (#11 attribution).
+      file("docs\\order-notes.md", "doc", { reads: 1, writes: 0, created: null })
     ]
   },
   {
@@ -159,8 +166,14 @@ const SESSIONS = [
     files: [file("src\\main\\java\\com\\example\\demo\\CacheGuard.java", "code")]
   }
 ].map((session) => {
-  const files = session.files;
+  // The host stamps `sessionId` onto every row in `foldSessions` (the engine's file objects do not
+  // know their session). The fixture has to do the same or the panel cannot attribute a row — the
+  // operation drawer's session scope is exactly what depends on this field.
+  const files = session.files.map((entry) => Object.assign({}, entry, { sessionId: session.sessionId }));
   return Object.assign({}, session, {
+    // The stamped rows must actually be shipped: `Object.assign` would otherwise keep the
+    // original `session.files` (no `sessionId`) and every drawer would fall back to path scope.
+    files,
     cwd: "C:\\work\\demo-workspace",
     agentPreset: "PTC",
     live: false,
@@ -226,7 +239,7 @@ const server = createServer((req, res) => {
       data: {
         debug: false,
         maxSessions: 40,
-        plugin: { version: "0.7.0-harness" },
+        plugin: { version: "0.8.0-harness" },
         runtime: { platform: "win32", node: process.versions.node, electron: false },
         compatibility: { dsh: ">=0.2.0-rc.1 <0.3.0-0", os: ["win32"] },
         capabilities: { sessionQuery: !none },
@@ -272,6 +285,31 @@ const server = createServer((req, res) => {
         default: "C:\\Program Files\\Microsoft VS Code\\Code.exe"
       }
     });
+  }
+  if (path === "/doc-ledger/api/file-uses") {
+    // The operation drawer (#10 phase 2). The fixture answers both scopes so the headless check
+    // can prove the drawer renders a timeline AND that it names the sessions of a merged row.
+    const wanted = url.searchParams.get("path") ?? "";
+    const session = url.searchParams.get("session") ?? "";
+    const hit = ALL_FILES.find((f) => f.path === wanted);
+    if (hit === undefined) return json(res, 404, { ok: false, error: "台账里没有该文件的操作记录" });
+    const group = (sessionId, reads, writes, base) => ({
+      sessionId,
+      name: hit.name,
+      via: hit.via || "dispatch",
+      created: hit.created ?? null,
+      reads,
+      writes,
+      uses: [
+        { kind: "read", op: "read", time: base, seq: 3, turn: 1 },
+        { kind: "write", op: "write", time: base + 60000, seq: 9, turn: 2 },
+        { kind: "read", op: "read", time: base + 120000, seq: 14, turn: 3 }
+      ]
+    });
+    const groups = session !== ""
+      ? [group(session, hit.reads || 0, hit.writes || 0, NOW - 3600000)]
+      : [group("session-a", 2, 1, NOW - 3600000), group("session-child", 1, 0, NOW - 7200000)];
+    return json(res, 200, { ok: true, data: { path: wanted, scope: session === "" ? "path" : "session", groups, truncated: false, generatedAt: NOW } });
   }
   if (path === "/doc-ledger/api/open") return json(res, 200, { ok: true, data: { ok: true } });
   if (path === "/doc-ledger/api/_clienterror") { res.writeHead(204); res.end(); return; }
