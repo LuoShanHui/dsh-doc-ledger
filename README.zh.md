@@ -59,6 +59,7 @@
 > 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入），
 > 只在 DSH `>=0.2.0-rc.1 <0.3.0-0` 上验证过；宿主改接口时这个插件需要跟着改。
 > 安装验收清单见 [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)，它是 0.8.0 的发布门禁。
+> 评审逐项落地情况（做了什么、怎么验、哪些明确没做及原因）见 [`docs/review-status.md`](docs/review-status.md)。
 
 ## 它做什么
 

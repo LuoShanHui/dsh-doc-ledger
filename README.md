@@ -66,6 +66,7 @@ under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 > injection) and has only been verified on DSH `>=0.2.0-rc.1 <0.3.0-0`. When the host changes those
 > interfaces, this plugin has to follow. The real-machine acceptance checklist —
 > [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md) — is the 0.8.0 release gate.
+> [`docs/review-status.md`](docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
 
 ## What it does
 
