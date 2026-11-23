@@ -313,6 +313,22 @@ check("README 无重复段落 / 无旧界面残留，且文件表覆盖每支工
   assert.match(gate, /file:/, "acceptance checklist must gate the desktop file:// origin sample");
 });
 
+check("静态报告的第二套 UI 明确标注 frozen，且不追平插件能力（复核 §4 P2）", () => {
+  // The review's O11 note: the data entry point was unified, but the second renderer stays. The
+  // agreed position is "frozen", not "will catch up" — so the position itself has to be stated in
+  // the source, in both READMEs and in the static report's own header, or the next person will
+  // start porting the context menu into it again.
+  for (const rel of ["lib/ui.js", "lib/ui.client.js"]) {
+    assert.match(read(rel), /frozen|冻结/, rel + " must declare itself frozen");
+  }
+  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
+    assert.match(text, /frozen|冻结/, name + " must state the static report is frozen");
+  }
+  // "Frozen" means the panel's interactive features are NOT to be ported; the report is data +
+  // template. Pin the sentence that says so rather than leaving it to prose.
+  assert.match(zhReadme, /取数据 \+ 套模板|离线归档快照/, "README.zh.md must state the report is a data + template snapshot");
+});
+
 // --- source comments and stale claims --------------------------------------
 check("源码注释不再宣称旧行为", () => {
   assert.equal(read("index.js").includes("ledger stays empty"), false, "index.js header still claims PTC ledgers are empty");

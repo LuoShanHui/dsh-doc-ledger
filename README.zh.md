@@ -801,7 +801,7 @@ tools/registry-check.mjs       市场条目：图标路径真实存在、awesome
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 35 + 操作记录 14 + 缓存 18 + 客户端 96 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 13 = **269 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
+`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 35 + 操作记录 14 + 缓存 18 + 客户端 96 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 14 = **270 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，

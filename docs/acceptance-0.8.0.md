@@ -56,7 +56,7 @@
 
 ## 7. 发布前最后一步
 
-- [ ] `npm test` 全绿（269 项 / 14 支，数字由 `npm run check:docs` 与本文件交叉校验）；
+- [ ] `npm test` 全绿（270 项 / 14 支，数字由 `npm run check:docs` 与本文件交叉校验）；
 - [ ] `npm run check:client` 通过（提交产物 = 源码分片）；
 - [ ] `npm run check:ui` 全绿（当前 13 条用户可见契约，需本机有 Edge / Chrome）；
 - [ ] README / README.zh / CHANGELOG / release notes 四处的版本号与断言数一致（`npm run check:docs` 已守）。

@@ -874,7 +874,7 @@ tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, C
 tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 35 + operation history 14 + cache 18 + client 96 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 13 = **269 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 35 + operation history 14 + cache 18 + client 96 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 14 = **270 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that
