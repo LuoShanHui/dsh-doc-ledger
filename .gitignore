@@ -14,3 +14,4 @@ node_modules/
 
 # Internal working notes / review deliverables (not part of the plugin)
 .workbuddy/
+.git-msg.txt
