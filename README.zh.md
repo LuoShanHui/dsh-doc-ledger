@@ -775,6 +775,8 @@ lib/ui.js            仅静态报告用：把数据拼成自包含 HTML
 lib/ui.css           仅静态报告用
 lib/ui.client.js     仅静态报告用：浏览器端清单/排序/搜索
 lib/preview-text.js  预览解码：BOM / UTF-8 / 按行 GB18030 回退（纯函数，无依赖）
+lib/session-log.js   宿主落盘日志格式的唯一绑定（zstd 多帧、projcache 元数据、会话目录遍历）；
+                     由 tools/report.mjs 与 O11 对拍断言共用
 tools/build-client.mjs      确定性拼接 src/client/*.js -> client.js（--check 校验产物未漂移）
 tools/i18n-check.mjs        i18n 完整性回归：键集合 / 引用 / 占位符 / 复数覆盖
 tools/i18n-extract.mjs      抽取残留的硬编码中文串，生成 docs/i18n-strings.md
@@ -793,10 +795,10 @@ tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18
 tools/harness/headless-check.mjs 无头 UI 回归：10 条用户可见契约（npm run check:ui，CI 里先告警一个版本）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
 tools/registry-check.mjs       市场条目：图标路径真实存在、awesome 列表要位图
-tools/report-check.mjs         静态报告生成 + zstd 与 engines 的契约
+tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 32 + 操作记录 14 + 缓存 13 + 客户端 88 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 4 + 文档一致性 10 = **248 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 307 个 key。
+`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 32 + 操作记录 14 + 缓存 13 + 客户端 88 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 10 = **250 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 307 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，

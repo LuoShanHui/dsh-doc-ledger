@@ -849,6 +849,8 @@ lib/ui.js            static report only: assembles a self-contained HTML file
 lib/ui.css           static report only
 lib/ui.client.js     static report only: list / sort / search in the browser
 lib/preview-text.js  preview decoding: BOM / UTF-8 / per-line GB18030 fallback (pure functions, no dependencies)
+lib/session-log.js   the ONE binding to the host's on-disk log layout (zstd frames, projcache meta, log walk);
+                     shared by tools/report.mjs and the O11 parity assertion
 tools/build-client.mjs      deterministic concatenation of src/client/*.js into client.js (--check verifies)
 tools/i18n-check.mjs        i18n integrity: key sets, references, placeholders, plural coverage
 tools/i18n-extract.mjs      extracts remaining hard-coded Chinese strings into docs/i18n-strings.md
@@ -865,12 +867,12 @@ tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 asse
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
 tools/release-notes-check.mjs  release-note parity: English twin, structure, tag-pinned images
 tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon for awesome-lint
-tools/report-check.mjs         static report generation, operation-detail export + the zstd/engines contract
+tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
 tools/harness/headless-check.mjs headless UI regression: 7 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 32 + operation history 14 + cache 13 + client 88 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 4 + docs consistency 10 = **248 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 307 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 32 + operation history 14 + cache 13 + client 88 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 10 = **250 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 307 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

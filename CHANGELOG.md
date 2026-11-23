@@ -32,6 +32,12 @@
 
 ### Changed
 
+- **宿主落盘格式收敛到单一绑定（O11 的一部分）**：`tools/report.mjs` 里自带的 zstd 多帧解码、
+  `session_projcache` 元数据读取与会话目录遍历移到 `lib/session-log.js`，静态报告与新增的对拍断言共用。
+  `buildReport()` 补上 header 播种：日志里还没有 `session` 事件时（live 会话的常见形态）用 projcache 的
+  `cwd` / `createdAt` 补齐，否则相对路径会按进程 cwd 解析、整份报告的行都是错的。
+  `report-check` 新增两条断言：同一份日志在「报告链路」与「插件引擎链路」下必须给出同样的行与计数；
+  无 `session` 事件的日志必须用 projcache 播种而不是丢掉 cwd。
 - **客户端纯函数 82 → 88、无头 UI 契约 10 → 11**：新增收藏 / 备注的纯函数回归与渲染级闭环
   （收藏 → 标记 → chip → 条件条 → 取消）；操作记录抽屉有独立场景，断言两种作用域与 Esc。
 - **新增 `tools/file-uses-check.mjs`（14 项）**：真实 handler + 真实 HTTP server，钉住会话归属、

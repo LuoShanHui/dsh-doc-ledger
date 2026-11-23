@@ -79,6 +79,60 @@ check("report --uses 导出逐次操作明细（零引擎改动）", async () =>
   assert.equal(result.usesOut, usesOut);
 });
 
+check("O11 对拍：静态报告与插件引擎对同一份日志给出同样的行", async () => {
+  // The two chains used to bind the host format independently (report.mjs had its own decoder and
+  // its own header handling). They now share lib/session-log.js and both seed a header, so the
+  // same log must produce the same files, categories, counts and `created` verdicts. This is the
+  // assertion the review asked for ("文件集合 + created 判定一致").
+  const home = join(work, "home-parity");
+  const sessionDir = join(home, "sessions", "--C-work--", "session-parity");
+  mkdirSync(sessionDir, { recursive: true });
+  const events = [
+    { type: "session", seq: 1, time: 1, data: { id: "session-parity", cwd: "C:\\work", createdAt: 1, agentPreset: "PTC" } },
+    { type: "tool/call", seq: 2, time: 1000, data: { name: "read", callId: "c1", arguments: JSON.stringify({ file_path: "notes.md" }) } },
+    { type: "tool/call", seq: 3, time: 2000, data: { name: "write", callId: "c2", arguments: JSON.stringify({ file_path: "out\\new.md" }) } },
+    { type: "tool/call", seq: 4, time: 3000, data: { name: "edit", callId: "c3", arguments: JSON.stringify({ file_path: "notes.md" }) } }
+  ];
+  writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from(events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8")));
+  const { buildReport } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
+  const { decodeLog } = await import(pathToFileURL(join(root, "lib", "session-log.js")).href);
+  const { buildLedger } = await import(pathToFileURL(join(root, "lib", "ledger.js")).href);
+  const result = buildReport({ root: home, out: join(work, "parity.html"), limit: 5 });
+  assert.equal(result.data.sessions.length, 1);
+
+  // The plugin's half: exactly what index.js does — read the log, seed the header from the record.
+  const decoded = decodeLog(join(sessionDir, "session.v4.jsonl.zstd"));
+  const pluginLedger = buildLedger(decoded, { header: { data: { id: "session-parity", cwd: "C:\\work", createdAt: 1, agentPreset: "PTC" } } });
+  const reportSession = result.data.sessions[0];
+  const reportRows = reportSession.files.map((file) => [file.path, file.category, file.reads, file.writes, file.created]);
+  const pluginRows = pluginLedger.files.map((file) => [file.path, file.category, file.reads, file.writes, file.created]);
+  assert.equal(JSON.stringify(reportRows), JSON.stringify(pluginRows), "两条链路必须给出同样的行");
+  assert.equal(JSON.stringify(reportSession.counts), JSON.stringify(pluginLedger.counts), "计数必须一致");
+  // Relative paths are resolved against the seeded cwd on both sides, not against the process cwd.
+  assert.ok(reportRows.every((row) => row[0].startsWith("C:\\work\\")), "相对路径必须按会话 cwd 解析：" + JSON.stringify(reportRows));
+});
+
+check("O11：日志里没有 session 事件时，报告用 projcache 播种 header 而不是丢掉 cwd", async () => {
+  const home = join(work, "home-noheader");
+  const sessionDir = join(home, "sessions", "--C-work--", "session-noheader");
+  mkdirSync(sessionDir, { recursive: true });
+  const cacheDir = join(home, "storages", "session_projcache", "sessions");
+  mkdirSync(cacheDir, { recursive: true });
+  writeFileSync(join(cacheDir, "session-noheader.json"), JSON.stringify({
+    record: { rows: { title: { val: "无头会话" } }, identity: { createdAt: 7, cwd: "C:\\work" } }
+  }), "utf8");
+  const events = [
+    { type: "tool/call", seq: 1, time: 1000, data: { name: "read", callId: "c1", arguments: JSON.stringify({ file_path: "a.md" }) } }
+  ];
+  writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from(events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8")));
+  const { buildReport } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
+  const result = buildReport({ root: home, out: join(work, "noheader.html"), limit: 5 });
+  const session = result.data.sessions[0];
+  assert.equal(session.cwd, "C:\\work", "cwd 必须来自 projcache");
+  assert.equal(session.title, "无头会话");
+  assert.equal(session.files[0].path, "C:\\work\\a.md", "相对路径按播种的 cwd 解析");
+});
+
 check("CI 矩阵不得低于 engines 声明的下限", () => {
   // The matrix used to run 18/20/22 while `engines` said >=22.15, so two of the three legs
   // failed for a reason that had nothing to do with the change under test. Pin the two together.
