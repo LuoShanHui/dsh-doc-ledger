@@ -34,13 +34,22 @@ jobs:
         run: npm run check
       - name: regression tests
         run: npm test
-      # O07: the harness is the project's only UI verification, so the eleven key paths are now
-      # driven headlessly. Chrome is preinstalled on GitHub runners; the script skips (exit 0)
-      # when no Chromium-family binary is found. Kept advisory for one release, as the review
-      # asks, so a flaky UI assertion cannot block an unrelated fix before the paths settle.
-      - name: UI regression (headless harness)
-        continue-on-error: true
-        run: npm run check:ui
+      # O07: the harness is the project's only UI verification, so the twelve key paths are driven
+      # headlessly. Chrome is preinstalled on GitHub runners; the script skips (exit 0) when no
+      # Chromium-family binary is found, which is why this leg cannot be the hard gate.
+      #
+      # 0.7.0 shipped this advisory "for one release", as the review asked. Two releases later the
+      # observation period is over and the review's P0-C is explicit: the net that O06 re-slicing
+      # and #4's IA subtraction depend on must be able to block a release. It is a hard gate now,
+      # with ONE automatic retry so a transient browser/CDP hiccup cannot fail an unrelated change
+      # (a permanent continue-on-error would hide a real regression forever).
+      - name: UI regression (headless harness, retry once)
+        shell: bash
+        run: |
+          npm run check:ui || {
+            echo "::warning::UI regression failed; retrying once before failing the job"
+            npm run check:ui
+          }
   # O02: the plugin is Windows-only, and every platform branch (Explorer launch, registry
   # enumeration, program icons) used to be untested in CI. A Windows leg runs the same suite.
   check-windows:
@@ -56,6 +65,17 @@ jobs:
         run: npm run check
       - name: regression tests
         run: npm test
-      - name: UI regression (headless harness)
-        continue-on-error: true
-        run: npm run check:ui
+      # The hard gate lives on this leg: Windows is the only platform the plugin supports, so Edge
+      # is always present and a skip would be a bug, not a missing dependency. `REQUIRE_UI` makes
+      # "no browser found" a failure here instead of a silent pass.
+      - name: UI regression (headless harness, hard gate)
+        shell: pwsh
+        env:
+          DOC_LEDGER_REQUIRE_UI: "1"
+        run: |
+          npm run check:ui
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::warning::UI regression failed; retrying once before failing the job"
+            npm run check:ui
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }

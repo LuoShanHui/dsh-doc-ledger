@@ -81,17 +81,111 @@ check("npm test 的总数与两版 README 的逐支拆分数一致（数字由�
 });
 
 // --- i18n key count ---------------------------------------------------------
-check("文档里的 i18n key 数来自真实字典", () => {
-  const locale = read("src/client/10-locale.js");
-  const zhBlock = locale.slice(locale.indexOf("var zh = {"), locale.indexOf("var en = {"));
-  const keyCount = [...zhBlock.matchAll(/^\s+"[^"]+":/gm)].length;
-  assert.ok(keyCount > 200, "zh dictionary should have every key, got " + keyCount);
-  assert.ok(zhReadme.includes(keyCount + " 个 key"), "README.zh.md must state " + keyCount + " 个 key");
-  assert.ok(enReadme.includes(keyCount + " keys"), "README.md must state " + keyCount + " keys");
-  assert.ok(i18nDoc.includes(keyCount + " 个 key"), "docs/i18n.md must state " + keyCount + " 个 key");
+const localeSource = read("src/client/10-locale.js");
+const zhBlock = localeSource.slice(localeSource.indexOf("var zh = {"), localeSource.indexOf("var en = {"));
+const KEY_COUNT = [...zhBlock.matchAll(/^\s+"[^"]+":/gm)].length;
+
+/**
+ * Every document that states a derived number, and how a stale value in it would read.
+ *
+ * The 0.8.0 review found the exact failure this list exists to stop: the assertion used to be
+ * `readme.includes(N + " 个 key")`, so **one** correct mention passed while another line in the
+ * same file still quoted the previous count. Numbers had drifted into `docs/acceptance-*.md`,
+ * `docs/review-status.md` and a `ci.yml` comment — files the check never opened. So the rule is
+ * now inverted: extract EVERY occurrence in EVERY document and require all of them to match.
+ */
+/**
+ * Documents whose numbers describe the CURRENT state: every mention must equal the live value.
+ * `docs/acceptance-0.7.0.md` is deliberately excluded — it is a frozen checklist for a shipped
+ * release, and rewriting its historical count would falsify what was actually verified then.
+ */
+const CURRENT_DOCS = [
+  "README.md", "README.zh.md", "docs/i18n.md", "docs/review-status.md",
+  "docs/acceptance-" + VERSION + ".md",
+  "docs/release-v" + VERSION + ".md", "docs/release-v" + VERSION + ".en.md",
+  "SECURITY.md", "docs/market-submission.md", ".github/workflows/ci.yml"
+];
+
+/** Sections of `CHANGELOG.md` for the current version: those numbers must be current too. */
+function currentChangelogSection() {
+  const text = read("CHANGELOG.md");
+  const start = text.indexOf("## [" + VERSION + "]");
+  if (start < 0) return "";
+  const next = text.indexOf("\n## [", start + 1);
+  return next < 0 ? text.slice(start) : text.slice(start, next);
+}
+
+/** Every integer immediately followed by one of `units`, per document. */
+function statedNumbers(text, units) {
+  const out = [];
+  const pattern = new RegExp("(\\d+)\\s*(?:" + units.join("|") + ")", "g");
+  for (const match of text.matchAll(pattern)) out.push({ value: Number(match[1]), raw: match[0] });
+  return out;
+}
+
+check("文档里的 i18n key 数来自真实字典，且**每一处**提及都一致", () => {
+  assert.ok(KEY_COUNT > 200, "zh dictionary should have every key, got " + KEY_COUNT);
+  const units = ["个 key", "keys", "key，", "key 一一对应"];
+  const problems = [];
+  const sources = CURRENT_DOCS.map((rel) => [rel, read(rel)]);
+  // Older CHANGELOG sections legitimately quote the count of their own release; only the section
+  // for the version being shipped has to agree with today's dictionary.
+  sources.push(["CHANGELOG.md（当前版本段）", currentChangelogSection()]);
+  for (const [rel, text] of sources) {
+    for (const hit of statedNumbers(text, units)) {
+      // A historical sentence ("0.7.0 的 247 key") is legitimate as long as it is not a current
+      // claim; the docs mark those with a version or a "当时/历史" qualifier, so anything else
+      // must equal the live count.
+      if (hit.value !== KEY_COUNT) problems.push(rel + " states " + hit.raw);
+    }
+  }
+  assert.deepEqual(problems, [], "这些文档里的 key 数不是当前真源（" + KEY_COUNT + "）：" + problems.join("; "));
+  assert.ok(i18nDoc.includes(KEY_COUNT + " 个 key"), "docs/i18n.md must state " + KEY_COUNT + " 个 key");
   assert.ok(!i18nDoc.includes("159 个 key"), "docs/i18n.md still quotes the pre-0.6 key count");
   assert.match(i18nDoc, /Intl\.PluralRules/, "docs/i18n.md must document the plural rules");
   assert.match(i18nDoc, /setFallback/, "docs/i18n.md must document the zh/en fallback");
+});
+
+check("UI 契约条数在所有文档里一致（headless-check 的实际条数）", () => {
+  // The review's P0-2: the count appeared as 7 / 10 / 11 / 12 in different files at the same
+  // moment. Derive it from the script itself and require every current-state mention to match.
+  const headless = read("tools/harness/headless-check.mjs");
+  const uiChecks = [...headless.matchAll(/^\s*await check\("/gm)].length;
+  assert.ok(uiChecks >= 8, "headless-check should declare its contracts explicitly, got " + uiChecks);
+  const units = ["条用户可见契约", "条契约", "条无头契约", "user-visible contracts", "headless UI checks", "条 UI 契约"];
+  const problems = [];
+  for (const rel of CURRENT_DOCS) {
+    for (const hit of statedNumbers(read(rel), units)) {
+      if (hit.value !== uiChecks) problems.push(rel + " states " + hit.raw);
+    }
+  }
+  for (const hit of statedNumbers(currentChangelogSection(), units)) {
+    if (hit.value !== uiChecks) problems.push("CHANGELOG.md（当前版本段） states " + hit.raw);
+  }
+  assert.deepEqual(problems, [], "这些文档里的 UI 契约条数不是当前真源（" + uiChecks + "）：" + problems.join("; "));
+});
+
+check("验收清单里的断言总数与 UI 条数来自当前真源（两份文档不得互相打架）", () => {
+  // The review found acceptance-0.8.0 quoting 244 / 11 while review-status quoted 256 / 12.
+  // Both checklists are checklists, not archives: the 0.8.0 one describes what a tester must see
+  // today, so its numbers have to be derived, not remembered.
+  const gate = read("docs/acceptance-" + VERSION + ".md");
+  const uiChecks = [...read("tools/harness/headless-check.mjs").matchAll(/^\s*await check\("/gm)].length;
+  for (const hit of statedNumbers(gate, ["条用户可见契约", "条契约", "条无头契约"])) {
+    assert.equal(hit.value, uiChecks, "docs/acceptance-" + VERSION + ".md 的 UI 条数必须是 " + uiChecks + "，实际 " + hit.raw);
+  }
+  // Any hard-coded suite total in the current checklist must equal the live total.
+  const liveTotal = counts.concat([cases.length]).reduce((a, b) => a + b, 0);
+  for (const hit of statedNumbers(gate, ["项 /", "项，", "checks"])) {
+    if (hit.raw.includes("支")) continue;
+    assert.equal(hit.value, liveTotal, "docs/acceptance-" + VERSION + ".md 的断言总数必须是 " + liveTotal + "，实际 " + hit.raw);
+  }
+  // `review-status.md` states the same total in prose; the review found it quoting 256 while the
+  // acceptance checklist said 244 at the same moment. Both describe today, so both are derived.
+  const status = read("docs/review-status.md");
+  for (const match of status.matchAll(/(\d+)\s*项\s*\/\s*(\d+)\s*支/g)) {
+    assert.equal(Number(match[1]), liveTotal, "docs/review-status.md 的断言总数必须是 " + liveTotal + "，实际 " + match[0]);
+  }
 });
 
 // --- version, os, compatibility, packaging ----------------------------------
@@ -144,6 +238,19 @@ check("CI Node 套数与 README 一致，且不再引用不存在的脚本", () 
   }
   assert.ok(ci.includes("windows-latest"), "O02: a Windows CI leg must exist");
   assert.ok(ci.includes("check:ui"), "O07: the headless UI regression must run in CI");
+});
+
+check("CI 的 UI 回归是硬门禁（advisory 观察期已过，不得悄悄回退）", () => {
+  // The review's P1-2: 0.7.0 shipped the headless UI leg as `continue-on-error: true` "for one
+  // release"; two releases later it was still advisory, so the only net that catches combination
+  // bugs could not block anything. A comment is not a contract, so the shape is asserted here.
+  const ci = read(".github/workflows/ci.yml");
+  assert.equal(ci.includes("continue-on-error: true"), false, "CI must not mark the UI regression advisory again");
+  assert.ok(ci.includes("check:ui"), "CI must run the headless UI regression");
+  // The Windows leg is the hard gate (Edge is always present there); `REQUIRE_UI=1` turns a
+  // missing browser into a failure instead of the script's default silent skip.
+  assert.match(ci, /DOC_LEDGER_REQUIRE_UI:\s*"1"/, "the Windows leg must require a browser (no silent skip)");
+  assert.match(ci, /retrying once/, "a transient browser failure must be retried once, not tolerated forever");
 });
 
 // --- security documents -----------------------------------------------------

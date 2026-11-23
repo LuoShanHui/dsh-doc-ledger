@@ -27,8 +27,10 @@
 
 ## 当前版本与平台口径
 
-- 当前版本 **0.8.0**（`package.json` 为唯一真源；本文件与 README / registry 条目 / awesome 条目由
-  `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
+- 当前版本 **0.8.0（未发布 / unreleased）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
+  awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
+  **不要在上架材料里写「已完成 / 已发布」**：真机验收清单尚未勾选，git 也还没有 `v0.7.0` / `v0.8.0` tag。
+  提交 PR 前先完成 `docs/acceptance-0.8.0.md` 并打 tag。
 - **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间
   `dsh: >=0.2.0-rc.1 <0.3.0-0`。市场描述保留这两个限定，不要写成跨平台/稳定版。
 - 静态报告（`node tools/report.mjs`）不需要安装插件，是离线归档兜底。
@@ -44,6 +46,8 @@
 2. `"files"` 已包含 `"docs"` ✅，README 的 9 张截图会随包发布；
 3. `npm login`（账号需开 2FA）→ `npm publish --access public`；
 4. 校验：`npm view dsh-doc-ledger version` 应回 **0.8.0**（发布前是上一个已发布版本，历史已到 0.4.0+）。
+   **注意**：仓库当前只打了 `v0.6.1` 及更早的 tag，0.7.0 / 0.8.0 尚未 tag 也未真机验收——
+   `npm publish` 之前必须先完成验收清单，否则发布的版本号会与仓库里「已验收」的证据对不上。
 
 包名 `dsh-doc-ledger` 已占用（本仓库发布），`repository` 指向本仓库，市场会自动关联。
 

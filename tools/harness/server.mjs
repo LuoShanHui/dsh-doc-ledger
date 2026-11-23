@@ -254,7 +254,7 @@ const server = createServer((req, res) => {
     return json(res, 200, {
       ok: true,
       data: {
-        generatedAt: NOW, rev: "demo", currentSessionId: "session-a", partial: false,
+        generatedAt: NOW, rev: "demo", channelRev: "demo-channel", currentSessionId: "session-a", partial: false,
         totalSessions: SESSIONS.length, truncated: false, maxSessions: 40,
         sessions: scope === "current" ? [SESSIONS[0]] : SESSIONS
       }

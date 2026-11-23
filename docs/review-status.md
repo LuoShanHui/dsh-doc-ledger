@@ -3,39 +3,61 @@
 > 对应 `deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
-## 0.7.0（稳定版，已发布）
+## 0.7.0（稳定版，代码完成 · 未发布 / unreleased）
 
 按评审 ①–⑥ 执行：O10 / #15 / #20 前半（文档一致性）、O07 + #19（无头 UI 回归进 CI）、
 #3 / #9 / #16 / #18 / #2（纯展示层）、#6 + #20 后半（删网格主题）、O08 真机头采样清单 + O02 的
 `os` 声明 + #14 真机门禁 + #17 降级、#4 的「默认简单态」低风险子集。
 
-验证：`npm test` 221 项 / 13 支 + 7 条无头契约 + `docs/acceptance-0.7.0.md` 真机清单。
+验证（0.7.0 当时）：`npm test` 当时是 221 项断言、13 支检查 + 当时那七条无头契约 + `docs/acceptance-0.7.0.md` 真机清单（**0 项勾选**）。
 详见 `docs/release-v0.7.0.md` 与 `CHANGELOG.md` 的 0.7.0 段落。
 
-## 0.8.0（本版，已实现）
+## 0.8.0（差异化版，代码完成 · 未发布 / unreleased）
 
 | 评审项 | 落点 | 验证 |
 |---|---|---|
 | ⑦ O01 能力层 | `HOST_CAPABILITIES` 声明表 → `/api/config` 的 `capabilities` / `degraded` | `route-check` 32 项里的能力断言 |
 | ⑦ O11 报告统一数据入口 | `lib/session-log.js` 是宿主落盘格式的唯一绑定；`buildReport()` 补 header 播种 | `report-check` 的 O11 对拍 2 项 |
-| ⑧ #4 完整减法 / #7 / #5 | 0.7.0 已做简单/高级两态与条件条；本版补 `favouriteOnly` 维度与搜索语法文档化 | `client-core-check` + 无头回归 |
+| ⑧ #4 完整减法 / #7 / #5 | 0.7.0 已做简单/高级两态与条件条；本版**实现** `parseQuery` 搜索语法（`ext:` / `type:` / `session:` / `-` 否定），并补 `favouriteOnly` 维度 | `client-core-check` + 无头回归 |
 | ⑨ #1 的 via 外显 | `finalize()` 聚合文件级 `via`，进 `slimFile` / `ledgerForDisk` / 快照指纹 | `ledger-scan-check` 16 项 + 无头回归 |
-| ⑨ #10 /api/file-uses | 按需路由（会话作用域 / 路径聚合两种形态）+ 操作记录抽屉 | `file-uses-check` 14 项 + 无头回归 |
+| ⑨ #10 /api/file-uses | 按需路由（会话作用域 / 路径聚合两种形态）+ 操作记录抽屉；rebinding 断言与 `/api/file` 同级 | `file-uses-check` 14 项 + `route-check` 35 项 + 无头回归 |
 | ⑨ #11 跨会话归属 | 路径聚合按会话分组；合并行打 `merged: true` | 同上 |
 | ⑨ #12 导出闭环 | 下载为文件（Blob + `<a download>`，失败回落剪贴板）+ 导出带收藏/备注列 | 无头回归的导出下载场景 |
 | ⑨ #13 收藏 / 备注 | 行菜单收藏 + 备注，`localStorage` 按绝对路径；行标记 + 筛选 chip + 条件条 | `client-core-check` 6 项 + 无头回归 |
-| ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 16 项（含 3 条不变式） |
-| O06 状态机（可行内核） | `deriveViewState()` 收敛派生视图状态 | `client-core-check` 3 组组合断言 |
+| ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 18 项（含 3 条不变式 + rev / channelRev 拆分） |
+| O06 状态机（可行内核 + 第一次切片） | `deriveViewState()` 收敛派生视图状态；`115-overlays.js` 移出抽屉 / 收藏 / 备注（`useState` 35 → 32） | `client-core-check` 3 组组合断言 + 1 条切片守卫 |
 
-验证：`npm test` **256 项 / 14 支**，`npm run check:ui` **12 条**无头契约，
-`npm run check:client` 逐字节一致，`docs/acceptance-0.8.0.md` 真机清单。
+验证（当前）：`npm test` **269 项 / 14 支**，`npm run check:ui` **13 条**无头契约，
+`npm run check:client` 逐字节一致；`docs/acceptance-0.8.0.md` 真机清单**0 项勾选**。
+
+> **状态口径**：两个版本的代码与自动断言都完成了，但**都没有真机验收、也没有 git tag**，
+> 因此都是 unreleased。详见 `CHANGELOG.md` 顶部与 `docs/acceptance-0.8.0.md`。
+
+## 落地复核（2026-11-23）的整改
+
+复核报告 `deliverables/software-company/dsh-doc-ledger-implementation-review-2026-11-23.md` 的结论是
+「实现度远超预期，但发布纪律没跟上，且数字漂移与状态膨胀两类根因换了位置复发」。本轮逐条处理：
+
+| 复核项 | 处理 |
+|---|---|
+| P0-1 发布门禁形同虚设 | **采用路径 2**：`CHANGELOG` 的 0.7.0 / 0.8.0 段落改为「未发布（unreleased）」并写明原因；`market-submission.md` 明确「验收清单未勾选、无 tag 前不得写已完成」；`review-status.md` 两版状态同步。真机验收仍需人工完成，本轮不做假勾选 |
+| P0-2 数字漂移 + 工具盲区 | 断言从「任意一处正确即通过」改为「**每一处提及都必须等于真源**」，扫描范围扩到 review-status / 当前验收清单 / 当前 release notes / SECURITY / market / ci.yml；历史版本段刻意排除。新增「UI 契约条数」「验收清单与 review-status 的断言总数同源」两条断言。当次抓出并修掉 4 处真实漂移 |
+| P0-C UI 回归转硬门禁 | 两个 leg 去掉 `continue-on-error`，改为「失败自动重试一次再判」；Windows leg 设 `DOC_LEDGER_REQUIRE_UI=1`（唯一支持平台，找不到浏览器必须失败）。并加断言防止 advisory 悄悄回退 |
+| P1-1 状态机膨胀 | 做第一次切片：`115-overlays.js` 移出抽屉 / 收藏 / 备注，`FrameInner` 2239 → 2110 行、`useState` 35 → 32；新增结构守卫禁止回迁 |
+| P1-3 新接口安全断言缺口 | `route-check` 补 3 项针对 `/api/file-uses` 的 rebinding / Origin / Referer 断言（32 → 35） |
+| P1-4 `via` 污染 `snapshotRev` | 拆出独立 `channelRev`：`snapshotRev` 回到只哈希计数类字段，轮询 0 重渲染契约恢复；客户端按 `channelRev` 只补受影响的行。2 项断言钉住拆分 |
+| P1-5 搜索语法口径 | 更正为「已实现」；placeholder 明示语法；补齐 `before:` / `after:`（日 / 月 / 年粒度、区间组合、非法日期不误伤、`-after:` 取反），6 项纯函数 + 1 条无头断言 |
+| P2 备注持久化边界 | 备注输入框带一句「按本机绝对路径保存，换设备 / 文件重命名后不迁移」 |
+
+**仍未做（需人工 / 真机）**：验收清单的 25 + 33 项勾选与 `v0.7.0` / `v0.8.0` tag（P0-A 路径 1 的前置）；
+O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 
 ## 明确未做（附原因）
 
 | 项 | 状态 | 原因 |
 |---|---|---|
 | **O05 的 A 方案全量**（落盘介质收敛到单一目录 + manifest、`dependsOn` 驱动自动传播） | 只做声明化 + 不变式 | 评审自己标为「性能回归风险最高」，要求先用 `?timing=1` 与真机数字对拍；本版没有真机基线，动热路径等于盲改 |
-| **O06 的 A 方案全量**（`useReducer` + 1739 行重切 3-4 分片） | 只做 `deriveViewState` | 重切是纯搬移但风险集中在 memo 比较器与 roving tabindex；先让派生状态收敛，重切留到有更长的无头回归网时再做 |
+| **O06 的 A 方案全量**（`useReducer` + 全量重切 3-4 分片） | 做了 `deriveViewState` + 第一次切片（overlays 抽出） | 重切是纯搬移但风险集中在 memo 比较器与 roving tabindex；先让派生状态收敛，重切留到有更长的无头回归网时再做 |
 | **#4 完整 IA 减法**（删第二 / 三行 UI、删同家族互斥规则） | 0.7.0 已做「默认简单态」子集 | 完整减法要重做状态机（依赖 O06 全量），且评审要求「先减法后重切」；与稳定版目标冲突时优先不引入新缺陷 |
 | **#13 批量多选**（Shift / Ctrl + 批量动作） | 只做收藏 / 备注 | 与 roving tabindex 焦点模型冲突，a11y 回归面大；评审明确降到 P2 |
 | **O11 的 A 方案全量**（删 `lib/ui.*` 第二套渲染，报告只吃 `/api/all` 快照） | 只做数据入口收敛 | 删第二套渲染会失去「完全离线、不依赖插件已安装」的能力，评审给的取舍是倾向 A 但需产品确认；本版先把宿主格式绑定收敛到一处 |

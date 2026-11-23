@@ -172,22 +172,16 @@
       var inferredOnly = inferredState[0];
       var setInferredOnly = inferredState[1];
 
-      // Favourites and notes (#13). Stored in localStorage, keyed by absolute path: they are the
-      // reader's own annotations about a document, not evidence from the log, so they never touch
-      // the ledger or the cache — and they survive a refresh, a session switch and an upgrade.
-      var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", [])); });
-      var favourites = favouritesState[0];
-      var setFavourites = favouritesState[1];
-      var notesState = react.useState(function () { return loadPref("notes", {}) || {}; });
-      var notes = notesState[0];
-      var setNotes = notesState[1];
-      // "Only favourites" is a view term like "only deleted": transient, not remembered, and it
-      // narrows through the one condition set so its chip count and its rows cannot disagree.
+      // Favourites and notes (#13) live in their own hook (115-overlays): they are the reader's
+      // annotations, not list state, so keeping them out of FrameInner is the first slice of the
+      // O06 re-cut rather than another four states in a 2 200-line component.
+      var annotations = useAnnotations();
+      var favourites = annotations.favourites;
+      var notes = annotations.notes;
+      // "Only favourites" IS list state (it narrows through the condition set), so it stays here.
       var favouriteOnlyState = react.useState(false);
       var favouriteOnly = favouriteOnlyState[0];
       var setFavouriteOnly = favouriteOnlyState[1];
-      react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
-      react.useEffect(function () { savePref("notes", notes); }, [notes]);
 
       // The simple/advanced filter switch (#4's low-risk subset). Simple is the default: one row of
       // families plus, at the end of that row, the "clear" action whenever anything is active.
@@ -241,14 +235,16 @@
       }, [modalOpen]);
       var previewWasOpen = react.useRef(false);
 
-      // The operation drawer (#10 phase 2): null when closed, otherwise the fetched timeline of
-      // one file. It is not a modal — the row it came from stays visible and interactive.
-      var usesState = react.useState(null);
-      var uses = usesState[0];
-      var setUses = usesState[1];
+      // The operation drawer (#10 phase 2) owns its own fetch and lifecycle in 115-overlays. It
+      // needs the session list to print session names, so the lookup is handed in — the hook does
+      // not duplicate state the frame already has.
+      // `sessionById` is assigned further down this function (the session list is parsed after the
+      // data view state), so the hook gets a lazy lookup instead of the value: it is only called
+      // while rendering the drawer, long after the assignment.
+      var usesDrawer = useUsesDrawer(function (id) { return sessionById(id); });
+      var uses = usesDrawer.uses;
       // The global key handler must see the newest drawer without re-subscribing on every fetch.
-      var usesRef = react.useRef(null);
-      usesRef.current = uses;
+      var usesRef = usesDrawer.usesRef;
 
       var previewAppsState = react.useState([]);
       var previewApps = previewAppsState[0];
@@ -629,8 +625,7 @@
         if (action.kind === "copy") { copyText(file.path, t("toast.copiedPath")); return; }
         if (action.kind === "uses") { openUses(file); return; }
         if (action.kind === "favourite") {
-          var marked = isFavourite(favourites, file.path) === false;
-          setFavourites(withFavourite(favourites, file.path, marked));
+          var marked = annotations.toggleFavourite(file.path);
           notify(marked ? t("toast.favouriteAdded") : t("toast.favouriteRemoved"));
           return;
         }
@@ -828,6 +823,9 @@
       // Last revision per view: a poll that brings the same revision must not re-render
       // the list.
       var revRef = react.useRef({});
+      // Fingerprint of the data-channel column only (see index.js channelRev): kept apart from
+      // revRef so "a row became exact" does not look like "the whole table changed".
+      var channelRevRef = react.useRef({});
       var offlineState = react.useState(null);
       var offline = offlineState[0];
       var setOffline = offlineState[1];
@@ -853,12 +851,23 @@
           if (!alive()) return;
           setOffline(null);
           var unchanged = payload.rev !== undefined && payload.rev === revRef.current[target];
+          var channelUnchanged = payload.channelRev === undefined || payload.channelRev === channelRevRef.current[target];
           if (unchanged === true && opts.silent === true) {
             // Nothing changed: keep the existing element tree untouched.
             report("data", "unchanged " + target);
+            // ...except the data channel, which has its own fingerprint precisely so it does not
+            // have to drag the whole table through a re-render. A via-only change replaces the
+            // payload (rows are memoised per file object, so only affected cards repaint) but
+            // never the rev, which stays the "did the table change" contract.
+            if (channelUnchanged === false) {
+              channelRevRef.current[target] = payload.channelRev;
+              setter({ status: "ok", payload: payload });
+              report("data", "channel-only " + target);
+            }
             return;
           }
           revRef.current[target] = payload.rev;
+          channelRevRef.current[target] = payload.channelRev;
           setter({ status: "ok", payload: payload });
           report("data", target + " ok sessions=" + (payload.sessions || []).length + " partial=" + (payload.partial === true) + " rev=" + payload.rev);
         }).catch(function (error) {
@@ -922,7 +931,7 @@
           }
           if (event.key !== "Escape") return;
           if (previewMenu === true) { setPreviewMenu(false); return; }
-          if (usesRef.current !== null) { setUses(null); return; }
+          if (usesRef.current !== null) { usesDrawer.closeUses(); return; }
           if (menu !== null && menu !== undefined) { setMenu(null); return; }
           if (preview !== null) { setPreview(null); return; }
         };
@@ -1112,154 +1121,18 @@
         var existing = noteOf(notes, file.path);
         var next = null;
         try {
-          next = window.prompt(t("note.prompt") + "\n" + file.path, existing);
+          next = window.prompt(t("note.prompt") + "\n" + t("note.scope") + "\n" + file.path, existing);
         } catch (error) {
           notify(t("note.unavailable"), "error");
           return;
         }
         if (next === null || next === undefined) return;
-        setNotes(withNote(notes, file.path, next));
+        annotations.setNote(file.path, next);
         notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
       };
 
-      var openUses = function (file) {
-        var scope = file.merged === true || !file.sessionId ? "path" : "session";
-        var query = "?path=" + encodeURIComponent(file.path) + (scope === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
-        setUses({ file: file, scope: scope, status: "loading", groups: [], error: "" });
-        getJson("/api/file-uses" + query).then(function (payload) {
-          setUses({ file: file, scope: scope, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
-        }).catch(function (error) {
-          setUses({ file: file, scope: scope, status: "error", groups: [], error: String((error && error.message) || error) });
-        });
-      };
-
-      var opLabel = function (op) {
-        if (op === "read") return t("uses.opRead");
-        if (op === "write") return t("uses.opWrite");
-        if (op === "edit") return t("uses.opEdit");
-        if (op === "delete") return t("uses.opDelete");
-        if (op === "present") return t("uses.opPresent");
-        return t("uses.opOther");
-      };
-
-      var viaLabel = function (via) {
-        if (via === "code") return t("uses.viaCode");
-        if (via === "literal") return t("uses.viaLiteral");
-        return t("uses.viaDispatch");
-      };
-
-      /** At most this many timeline rows are drawn; the engine can hold hundreds for one file. */
-      var USES_DRAW_LIMIT = 60;
-
-      var renderUses = function () {
-        if (uses === null) return null;
-        var file = uses.file || {};
-        var title = file.name || file.path || "";
-        var groups = uses.groups || [];
-        var totalUses = 0;
-        var totalReads = 0;
-        var totalWrites = 0;
-        groups.forEach(function (group) {
-          totalUses += (group.uses || []).length;
-          totalReads += group.reads || 0;
-          totalWrites += group.writes || 0;
-        });
-
-        var metaBits = [t("uses.meta", { reads: totalReads, writes: totalWrites })];
-        metaBits.push(uses.scope === "session" ? t("uses.sessionScope") : t("uses.pathScope", { n: groups.length }));
-        if (totalUses > 0) metaBits.push(t("uses.count", { n: totalUses }));
-
-        var rows = [];
-        var drawn = 0;
-        groups.forEach(function (group) {
-          if (groups.length > 1) {
-            // Attribution (item #11): in the merged view the reader's first question is *where*,
-            // so each group is introduced by the session that produced it.
-            var known = sessionById(group.sessionId);
-            rows.push(h("li", { key: "g:" + group.sessionId, style: Object.assign({}, S.usesMeta, { borderTop: "none", paddingTop: "6px" }), "data-uses-group": group.sessionId },
-              (known !== null ? (known.title || known.sessionId) : group.sessionId) + " · " + t("uses.meta", { reads: group.reads || 0, writes: group.writes || 0 })
-            ));
-          }
-          (group.uses || []).forEach(function (use, index) {
-            if (drawn >= USES_DRAW_LIMIT) return;
-            drawn += 1;
-            var bits = [t("uses.turn", { turn: use.turn === null || use.turn === undefined ? "?" : use.turn })];
-            if (use.seq !== null && use.seq !== undefined) bits.push(t("uses.seq", { seq: use.seq }));
-            rows.push(h("li", { key: "u:" + group.sessionId + ":" + index, style: S.useRow, "data-use": use.op || "other" },
-              h("span", { style: S.useTime, title: use.time ? new Date(use.time).toLocaleString() : "" }, fmtTime(use.time)),
-              h("span", { style: Object.assign({}, S.useOp, use.op === "read" ? { background: S.tag.background, color: S.tag.color } : { background: S.conditionChip.background, color: S.conditionChip.color }) }, opLabel(use.op)),
-              h("span", { style: S.useTurn }, bits.join(t("ui.sep")))
-            ));
-          });
-        });
-
-        var more = totalUses > drawn
-          ? h("li", { style: Object.assign({}, S.usesMeta, { borderTop: "none" }) }, t("uses.more", { n: totalUses - drawn }))
-          : null;
-
-        var body = null;
-        if (uses.status === "loading") {
-          body = h("div", { style: S.usesMeta }, t("uses.loading"));
-        } else if (uses.status === "error") {
-          body = h("div", { style: Object.assign({}, S.usesMeta, { color: S.conditionChip.color }) }, t("uses.error") + uses.error);
-        } else if (rows.length === 0) {
-          body = h("div", { style: S.usesMeta }, t("uses.empty"));
-        } else {
-          body = h("ul", { style: S.usesList }, rows, more);
-        }
-
-        return h("div", {
-          style: S.usesBox,
-          role: "dialog",
-          "aria-modal": "false",
-          "aria-label": t("uses.title") + t("ui.sep") + title,
-          "data-uses-scope": uses.scope,
-          "data-uses-status": uses.status,
-          onClick: function (event) { event.stopPropagation(); }
-        },
-          h("div", { style: S.usesHead },
-            h("span", { style: S.usesTitle, title: file.path || "" }, title),
-            uses.status === "ok" ? h("button", {
-              type: "button",
-              style: S.useBadge,
-              title: t("uses.title"),
-              "data-uses-scope-toggle": uses.scope === "session" ? "path" : "session",
-              onClick: function () { toggleUsesScope(); }
-            }, viaLabel(groups.length === 1 ? (groups[0].via || "dispatch") : "dispatch")) : null,
-            h("button", {
-              type: "button",
-              style: S.useBadge,
-              title: t("uses.close"),
-              "aria-label": t("uses.close"),
-              onClick: function () { setUses(null); }
-            }, "✕")
-          ),
-          h("div", { style: S.usesMeta }, metaBits.join(t("ui.sep"))),
-          uses.truncated === true ? h("div", { style: S.usesMeta }, t("uses.truncated", { n: groups.length })) : null,
-          body
-        );
-      };
-
-      /**
-       * Flip the drawer between "this session" and "every session that touched the file".
-       *
-       * The host answers both shapes from one handler, and the scope is the whole point of the
-       * merged view: the row's own `sessionId` is one attribution among several, so a reader who
-       * wants to know *which* sessions edited a file has to be able to widen the question.
-       */
-      var toggleUsesScope = function () {
-        if (uses === null || uses.file === null || uses.file === undefined) return;
-        var file = uses.file;
-        var next = uses.scope === "session" ? "path" : "session";
-        if (next === "session" && !file.sessionId) return;
-        var query = "?path=" + encodeURIComponent(file.path) + (next === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
-        setUses({ file: file, scope: next, status: "loading", groups: [], error: "" });
-        getJson("/api/file-uses" + query).then(function (payload) {
-          setUses({ file: file, scope: next, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
-        }).catch(function (error) {
-          setUses({ file: file, scope: next, status: "error", groups: [], error: String((error && error.message) || error) });
-        });
-      };
+      var openUses = usesDrawer.openUses;
+      var renderUses = usesDrawer.renderUses;
 
       var activeState = scope === "all" ? allData : data;
       // Every branch renders the same child list (header, summary, list, menu, modal, toast)

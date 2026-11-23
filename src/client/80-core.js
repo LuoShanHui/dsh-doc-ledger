@@ -571,9 +571,12 @@
      */
     var QUERY_CACHE = { query: null, plan: null };
 
+    /** The date-range fields, kept as a table so a new one cannot be added to the parser only. */
+    var DATE_FIELDS = ["before", "after"];
+
     function parseQuery(query) {
       var text = String(query === null || query === undefined ? "" : query).trim();
-      var plan = { free: [], fields: { ext: [], type: [], session: [] }, negated: [] };
+      var plan = { free: [], fields: { ext: [], type: [], session: [], before: [], after: [] }, negated: [] };
       if (text === "") return plan;
       var tokens = text.split(/\s+/);
       for (var i = 0; i < tokens.length; i += 1) {
@@ -590,13 +593,20 @@
         var colon = body.indexOf(":");
         if (colon > 0) {
           var prefix = body.slice(0, colon).toLowerCase();
-          if (prefix === "ext" || prefix === "type" || prefix === "session") {
+          if (prefix === "ext" || prefix === "type" || prefix === "session" || prefix === "before" || prefix === "after") {
             field = prefix;
             value = body.slice(colon + 1);
           }
         }
         if (value === "") continue;
         if (field !== null) {
+          // A date field keeps its raw form: it is parsed per file, not string-compared, and
+          // lowercasing it would be harmless but obscures the intent.
+          if (field === "before" || field === "after") {
+            if (negate) plan.negated.push({ field: field, value: value });
+            else plan.fields[field].push(value);
+            continue;
+          }
           var normalized = field === "ext" ? value.replace(/^\./, "").toLowerCase() : value.toLowerCase();
           if (negate) plan.negated.push({ field: field, value: normalized });
           else plan.fields[field].push(normalized);
@@ -623,6 +633,81 @@
       return queryPlan(query).free.slice();
     }
 
+    /**
+     * Parse one date token: `2026-11-20`, `11-20` (this year), `2026-11` (whole month) or
+     * `2026` (whole year). Returns { from, to } in ms, or null when the token is not a date.
+     *
+     * Deliberately hand-rolled and dependency-free: the grammar is a filter aid, not a date
+     * parser, and `new Date("11-20")` would silently mean 2001-11-20 in V8. A malformed token
+     * returns null and the caller treats it as "no constraint" rather than matching nothing —
+     * a typo in a filter should not look like "there are no files".
+     */
+    function parseDateToken(raw) {
+      var text = String(raw === null || raw === undefined ? "" : raw).trim();
+      if (text === "") return null;
+      var year = new Date().getFullYear();
+      // A `Date` silently rolls an out-of-range component over (month 13 becomes January of the
+      // next year), so every component is range-checked AND the constructed date is read back:
+      // "2026-13-40" must be a typo, not a window in 2027.
+      var match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+      if (match !== null) {
+        var y = Number(match[1]), m = Number(match[2]) - 1, d = Number(match[3]);
+        if (m < 0 || m > 11 || d < 1 || d > 31) return null;
+        var start = new Date(y, m, d);
+        if (isNaN(start.getTime()) || start.getMonth() !== m || start.getDate() !== d) return null;
+        return { from: start.getTime(), to: start.getTime() + 24 * 60 * 60 * 1000 - 1 };
+      }
+      match = /^(\d{1,2})-(\d{1,2})$/.exec(text);
+      if (match !== null) {
+        var mm = Number(match[1]) - 1, dd = Number(match[2]);
+        if (mm < 0 || mm > 11 || dd < 1 || dd > 31) return null;
+        var day = new Date(year, mm, dd);
+        if (isNaN(day.getTime()) || day.getMonth() !== mm || day.getDate() !== dd) return null;
+        return { from: day.getTime(), to: day.getTime() + 24 * 60 * 60 * 1000 - 1 };
+      }
+      match = /^(\d{4})-(\d{1,2})$/.exec(text);
+      if (match !== null) {
+        var my = Number(match[1]), mo = Number(match[2]) - 1;
+        if (mo < 0 || mo > 11) return null;
+        var monthStart = new Date(my, mo, 1).getTime();
+        if (isNaN(monthStart)) return null;
+        return { from: monthStart, to: new Date(my, mo + 1, 1).getTime() - 1 };
+      }
+      match = /^(\d{4})$/.exec(text);
+      if (match !== null) {
+        var yy = Number(match[1]);
+        return { from: new Date(yy, 0, 1).getTime(), to: new Date(yy + 1, 0, 1).getTime() - 1 };
+      }
+      return null;
+    }
+
+    /**
+     * The file's own most recent activity, for `before:` / `after:`.
+     *
+     * Uses the latest of the three stamps the row carries: a date filter that only looked at
+     * `lastUsedAt` would hide a file created yesterday but not read since.
+     */
+    function activityStamp(file) {
+      var stamps = [file.lastUsedAt, file.updatedAt, file.createdAt];
+      var latest = null;
+      for (var i = 0; i < stamps.length; i += 1) {
+        var value = stamps[i];
+        if (typeof value !== "number" || !isFinite(value) || value <= 0) continue;
+        if (latest === null || value > latest) latest = value;
+      }
+      return latest;
+    }
+
+    /** Whether a date term holds. A file with no stamps at all fails a date filter honestly. */
+    function dateTermMatches(file, term) {
+      var window = parseDateToken(term.value);
+      if (window === null) return true;
+      var stamp = activityStamp(file);
+      if (stamp === null) return false;
+      if (term.field === "before") return stamp <= window.to;
+      return stamp >= window.from;
+    }
+
     /** Whether one field-scoped value matches; fields are the grammar's three scopes. */
     function fieldValueMatches(file, field, value) {
       if (field === "ext") return extOf(file.name || file.path || "") === value;
@@ -639,7 +724,8 @@
       var plan = queryPlan(query);
       var free = plan.free;
       var negated = plan.negated;
-      var hasFieldTerm = plan.fields.ext.length > 0 || plan.fields.type.length > 0 || plan.fields.session.length > 0;
+      var hasFieldTerm = plan.fields.ext.length > 0 || plan.fields.type.length > 0 || plan.fields.session.length > 0
+        || plan.fields.before.length > 0 || plan.fields.after.length > 0;
       if (free.length === 0 && negated.length === 0 && hasFieldTerm === false) return true;
       // `sessionId` is part of the haystack because it is the one identifier a reader can copy
       // from the session menu or from a log, and searching it previously matched nothing.
@@ -664,8 +750,22 @@
         }
         if (found === false) return false;
       }
+      // Date fields: every `after:` is a lower bound and every `before:` an upper bound, so
+      // several of them compose as an interval instead of a union.
+      for (var df = 0; df < DATE_FIELDS.length; df += 1) {
+        var dateField = DATE_FIELDS[df];
+        var dateTerms = plan.fields[dateField];
+        for (var dt = 0; dt < dateTerms.length; dt += 1) {
+          if (dateTermMatches(file, { field: dateField, value: dateTerms[dt] }) === false) return false;
+        }
+      }
       for (var n = 0; n < negated.length; n += 1) {
         var term = negated[n];
+        if (term.field === "before" || term.field === "after") {
+          // "-after:2026-11" means "everything not in that window", i.e. the inverse interval.
+          if (dateTermMatches(file, term) === true) return false;
+          continue;
+        }
         if (term.field === null) {
           if (haystack.indexOf(term.value) >= 0) return false;
         } else if (fieldValueMatches(file, term.field, term.value)) {

@@ -40,6 +40,7 @@ const manifest = [
   "90-widgets.js",       // AppIcon, useHandlers, SearchBox, focus helpers, onActivate
   "100-sections.js",     // Section, Menu, panelRect, labelOf, Frame
   "110-frame.js",        // PREF_PREFIX, loadPref, savePref
+  "115-overlays.js",     // useAnnotations / useUsesDrawer: state extracted from FrameInner (O06 slice)
   "120-frame-inner.js",  // FrameInner: the main panel render (largest; split in a later pass)
   "130-apply.js"         // TabTitle, apply, applyInner, exports
 ];

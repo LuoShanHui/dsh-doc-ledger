@@ -824,27 +824,49 @@ export function apply(ctx, config = {}) {
   }
 
   /**
-   * Content fingerprint of a snapshot. Polling compares it with what the client already
-   * shows: an unchanged revision means the panel does not have to re-render ~900 rows.
+   * Content fingerprint of a snapshot: counts, latest stamp, missing marks and titles.
+   *
+   * Deliberately **does not** include the data channel. Polling compares this with what the client
+   * already shows, and an unchanged revision means the panel re-renders nothing — that contract is
+   * what the optimization review measured (0 DOM mutations across a 17 s poll). Folding `via` in
+   * here, as an earlier 0.8.0 build did, meant a single row becoming exact re-rendered the whole
+   * table: correct, but it silently rewrote the performance argument the review had accepted.
+   *
+   * The channel therefore has its own fingerprint below, and the client patches only the rows whose
+   * channel actually changed.
    */
   function snapshotRev(sessions) {
     const hash = createHash("sha1");
     for (const session of sessions) {
       let latest = 0;
       let missing = 0;
-      let viaSig = "";
       for (const file of session.files ?? []) {
         if ((file.lastUsedAt ?? 0) > latest) latest = file.lastUsedAt ?? 0;
         if ((file.updatedAt ?? 0) > latest) latest = file.updatedAt ?? 0;
         // A file disappearing from disk changes what the panel shows but no event, so the
         // revision has to carry it; the title is hashed for the same reason (rename).
         if (file.exists === false) missing += 1;
-        // The data channel changes what a row means (exact vs inferred) without changing counts,
-        // so a row that becomes exact must refresh on a silent poll too. One char per file.
-        viaSig += file.via ? file.via.charAt(0) : "-";
       }
       const counts = session.counts ?? {};
-      hash.update(session.sessionId + ":" + (session.files?.length ?? 0) + ":" + (counts.reads ?? 0) + ":" + (counts.writes ?? 0) + ":" + latest + ":" + missing + ":" + viaSig + ":" + (session.title ?? "") + "\n");
+      hash.update(session.sessionId + ":" + (session.files?.length ?? 0) + ":" + (counts.reads ?? 0) + ":" + (counts.writes ?? 0) + ":" + latest + ":" + missing + ":" + (session.title ?? "") + "\n");
+    }
+    return hash.digest("hex").slice(0, 12);
+  }
+
+  /**
+   * The data-channel fingerprint, keyed by path so the client can patch per row.
+   *
+   * A file's channel changes without any count moving (a program-text guess is later replaced by
+   * an exact dispatch record), and the row's badge has to follow. Keeping it out of `rev` means the
+   * "nothing changed → nothing re-renders" contract still holds for every other kind of poll, and
+   * the client only touches the rows whose channel really moved.
+   */
+  function channelRev(sessions) {
+    const hash = createHash("sha1");
+    for (const session of sessions) {
+      for (const file of session.files ?? []) {
+        hash.update(String(file.path ?? "") + "=" + String(file.via ?? "") + "\n");
+      }
     }
     return hash.digest("hex").slice(0, 12);
   }
@@ -946,6 +968,9 @@ export function apply(ctx, config = {}) {
       return {
         generatedAt: Date.now(),
         rev: snapshotRev(sessions),
+        // Separate fingerprint for the data channel: a via-only change must not claim the whole
+        // table changed (see snapshotRev) but must still be delivered so the badge can update.
+        channelRev: channelRev(sessions),
         currentSessionId: preferred ? preferredId : (sessions[0]?.sessionId ?? null),
         sessions,
         partial: scope === "current" && preferred,

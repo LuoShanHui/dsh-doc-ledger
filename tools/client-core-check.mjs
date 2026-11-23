@@ -942,7 +942,7 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
     "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive",
     "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred",
     "freshnessOf", "foldCase", "parseQuery", "queryPlan", "fieldValueMatches",
-  "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote", "deriveViewState"
+  "favouriteList", "isFavourite", "withFavourite", "noteOf", "withNote", "deriveViewState", "parseDateToken", "activityStamp", "dateTermMatches"
   ];
 
   const unreferenced = names.filter((name) => {
@@ -953,6 +953,31 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
   });
   assert.deepEqual(unreferenced, [], "这些函数只有定义、没有任何调用点：" + unreferenced.join(", "));
 });
+check("O06 切片：抽屉与收藏 / 备注的状态已移出 FrameInner，且不得回迁", () => {
+  // The review (P1-1) measured FrameInner growing 1739 -> 2239 lines / 26 -> 35 useState between
+  // 0.6.1 and 0.8.0: every new view dimension landed in the same component. The first slice moved
+  // the overlay + annotation cluster into 115-overlays.js. This guard is what stops the next
+  // feature from quietly putting it back — a pure-function test cannot see state placement, and
+  // that is exactly the kind of regression that goes unnoticed.
+  const frame = readFileSync(join(dir, "120-frame-inner.js"), "utf8");
+  const overlays = readFileSync(join(dir, "115-overlays.js"), "utf8");
+  for (const hook of ["useAnnotations", "useUsesDrawer"]) {
+    assert.ok(overlays.includes("function " + hook), hook + " must be declared in 115-overlays.js");
+    assert.ok(frame.includes(hook + "("), "FrameInner must call " + hook + "()");
+    assert.equal(frame.includes("function " + hook), false, "the hook must not be re-declared in FrameInner");
+  }
+  // The extracted clusters own their own state; a second copy in the frame would silently diverge.
+  assert.equal(/var usesState = react\.useState/.test(frame), false, "抽屉状态不得回到 FrameInner");
+  assert.equal(/var favouritesState = react\.useState/.test(frame), false, "收藏状态不得回到 FrameInner");
+  assert.equal(/var notesState = react\.useState/.test(frame), false, "备注状态不得回到 FrameInner");
+  // And the hooks must be real React state, not plain variables pretending.
+  assert.ok(overlays.includes("react.useState"), "115-overlays.js must use real React state");
+  assert.ok(overlays.includes("react.useEffect"), "115-overlays.js must persist through an effect");
+  // The growth curve the review flagged must not be going back up in this fragment.
+  const useStateCount = (frame.match(/react\.useState/g) || []).length;
+  assert.ok(useStateCount <= 32, "FrameInner 的自由状态数不应再增长（当前 " + useStateCount + "，切片后基线 32）");
+});
+
 check("渲染接线：高亮必须从 conditions 取查询词，不能有第二条通道", () => {
   // The defect this guards lived for four rounds: `highlight()` was correct while `<mark>` never
   // appeared, because `Section` read a `props.query` that `cardProps` never passed. Every other
@@ -1163,6 +1188,58 @@ check("deriveViewState: 卡片默认开合与空态说明都由 scope / 筛选�
   assert.equal(f("deriveViewState")({ theme: "" }).theme, "card");
   assert.equal(f("deriveViewState")({ theme: "compact" }).theme, "compact");
   assert.equal(f("deriveViewState")(null).scope, "current", "缺输入时给出安全默认");
+});
+
+// --- search grammar: before: / after: (review P1-5) ------------------------
+check("parseQuery: before: / after: 是日期字段，不是自由词", () => {
+  const plan = f("parseQuery")("after:2026-11-01 before:2026-11-30 notes");
+  assert.equal(JSON.stringify(plan.fields.after), JSON.stringify(["2026-11-01"]));
+  assert.equal(JSON.stringify(plan.fields.before), JSON.stringify(["2026-11-30"]));
+  assert.equal(JSON.stringify(plan.free), JSON.stringify(["notes"]), "日期字段不能污染高亮用的自由词");
+  // Negated dates are their own case, not a field-union entry.
+  const negated = f("parseQuery")("-after:2026-11-01");
+  assert.equal(negated.fields.after.length, 0);
+  assert.equal(JSON.stringify(negated.negated.map((n) => n.field)), JSON.stringify(["after"]));
+});
+
+check("parseDateToken: 日 / 月 / 年三种粒度，非法输入返回 null 而不是匹配空集", () => {
+  const day = f("parseDateToken")("2026-11-20");
+  assert.equal(day.to - day.from, 24 * 60 * 60 * 1000 - 1, "整天窗口");
+  const month = f("parseDateToken")("2026-11");
+  assert.ok(month.to - month.from >= 28 * 24 * 60 * 60 * 1000, "整月窗口");
+  const year = f("parseDateToken")("2026");
+  assert.ok(year.to - year.from > 300 * 24 * 60 * 60 * 1000, "整年窗口");
+  assert.notEqual(f("parseDateToken")("11-20"), null, "省略年份时按今年解释");
+  for (const bad of ["", "abc", "2026-13-40", "-", "20-11-2026"]) {
+    assert.equal(f("parseDateToken")(bad), null, "非法日期必须是 null：" + bad);
+  }
+});
+
+check("matches: before:/after: 用最近一次活动时间，取三个时间戳里最新的", () => {
+  const fresh = file({ lastUsedAt: Date.UTC(2026, 10, 20), updatedAt: null, createdAt: Date.UTC(2026, 10, 1) });
+  const old = file({ lastUsedAt: Date.UTC(2026, 9, 1), updatedAt: null, createdAt: null });
+  assert.equal(f("matches")(fresh, "after:2026-11-01"), true);
+  assert.equal(f("matches")(old, "after:2026-11-01"), false);
+  assert.equal(f("matches")(old, "before:2026-11-01"), true);
+  assert.equal(f("matches")(fresh, "before:2026-11-01"), false);
+  // Interval composition: both bounds apply.
+  assert.equal(f("matches")(fresh, "after:2026-11-01 before:2026-11-30"), true);
+  assert.equal(f("matches")(fresh, "after:2026-11-21"), false);
+  // A file with no stamps fails a date filter instead of sneaking through.
+  const bare = file({ lastUsedAt: null, updatedAt: null, createdAt: null });
+  assert.equal(f("matches")(bare, "after:2026-11-01"), false);
+  // A malformed date is "no constraint", not "nothing matches".
+  assert.equal(f("matches")(fresh, "after:not-a-date"), true);
+  // Negated date inverts the window.
+  assert.equal(f("matches")(fresh, "-after:2026-11-01"), false);
+  assert.equal(f("matches")(old, "-after:2026-11-01"), true);
+});
+
+check("activityStamp: 取最近一次活动，忽略 0 / null / 非数字", () => {
+  assert.equal(f("activityStamp")({ lastUsedAt: 10, updatedAt: 20, createdAt: 5 }), 20);
+  assert.equal(f("activityStamp")({ lastUsedAt: 0, updatedAt: null, createdAt: 5 }), 5);
+  assert.equal(f("activityStamp")({ lastUsedAt: null, updatedAt: undefined, createdAt: 0 }), null);
+  assert.equal(f("activityStamp")({}), null);
 });
 
 let passed = 0;

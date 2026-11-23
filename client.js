@@ -191,7 +191,7 @@ window.__ModuleLoader__.load({
       "encoding.gb18030Mixed": "GB18030 混合解码",
 
       // search box
-      "search.placeholder": "搜索… 空格分词 AND，支持 ext: / type: / session: 前缀与 -排除  (Ctrl+K)",
+      "search.placeholder": "搜索… 空格分词 AND；前缀 ext: type: session: before: after:；- 排除  (Ctrl+K)",
       "search.aria": "搜索文档路径、类型或会话",
 
       // row (file)
@@ -373,6 +373,7 @@ window.__ModuleLoader__.load({
       "toast.favouriteRemoved": "已取消收藏",
       "toast.noteSaved": "备注已保存",
       "toast.noteCleared": "备注已删除",
+      "note.scope": "收藏与备注按本机绝对路径保存：换设备或文件重命名后不会跟着走",
 
       // The active-conditions bar needs the favourite term too, or a narrowed list would look
       // unexplained while its chip is on another row.
@@ -540,7 +541,7 @@ window.__ModuleLoader__.load({
 
       "encoding.gb18030Mixed": "GB18030 mixed decoding",
 
-      "search.placeholder": "Search… space-separated AND, ext: / type: / session: prefixes, -exclusion  (Ctrl+K)",
+      "search.placeholder": "Search… AND terms; prefixes ext: type: session: before: after:; - excludes  (Ctrl+K)",
       "search.aria": "Search document paths, types or sessions",
 
       "row.missingSuffix": " (file no longer exists)",
@@ -711,6 +712,7 @@ window.__ModuleLoader__.load({
       "toast.favouriteRemoved": "Removed from favourites",
       "toast.noteSaved": "Note saved",
       "toast.noteCleared": "Note deleted",
+      "note.scope": "Favourites and notes are stored locally by absolute path: they do not follow a device change or a file rename",
 
       "condition.favourite": "Favourites only",
       "menu.copySessionName": "Copy session name",
@@ -2287,9 +2289,12 @@ window.__ModuleLoader__.load({
      */
     var QUERY_CACHE = { query: null, plan: null };
 
+    /** The date-range fields, kept as a table so a new one cannot be added to the parser only. */
+    var DATE_FIELDS = ["before", "after"];
+
     function parseQuery(query) {
       var text = String(query === null || query === undefined ? "" : query).trim();
-      var plan = { free: [], fields: { ext: [], type: [], session: [] }, negated: [] };
+      var plan = { free: [], fields: { ext: [], type: [], session: [], before: [], after: [] }, negated: [] };
       if (text === "") return plan;
       var tokens = text.split(/\s+/);
       for (var i = 0; i < tokens.length; i += 1) {
@@ -2306,13 +2311,20 @@ window.__ModuleLoader__.load({
         var colon = body.indexOf(":");
         if (colon > 0) {
           var prefix = body.slice(0, colon).toLowerCase();
-          if (prefix === "ext" || prefix === "type" || prefix === "session") {
+          if (prefix === "ext" || prefix === "type" || prefix === "session" || prefix === "before" || prefix === "after") {
             field = prefix;
             value = body.slice(colon + 1);
           }
         }
         if (value === "") continue;
         if (field !== null) {
+          // A date field keeps its raw form: it is parsed per file, not string-compared, and
+          // lowercasing it would be harmless but obscures the intent.
+          if (field === "before" || field === "after") {
+            if (negate) plan.negated.push({ field: field, value: value });
+            else plan.fields[field].push(value);
+            continue;
+          }
           var normalized = field === "ext" ? value.replace(/^\./, "").toLowerCase() : value.toLowerCase();
           if (negate) plan.negated.push({ field: field, value: normalized });
           else plan.fields[field].push(normalized);
@@ -2339,6 +2351,81 @@ window.__ModuleLoader__.load({
       return queryPlan(query).free.slice();
     }
 
+    /**
+     * Parse one date token: `2026-11-20`, `11-20` (this year), `2026-11` (whole month) or
+     * `2026` (whole year). Returns { from, to } in ms, or null when the token is not a date.
+     *
+     * Deliberately hand-rolled and dependency-free: the grammar is a filter aid, not a date
+     * parser, and `new Date("11-20")` would silently mean 2001-11-20 in V8. A malformed token
+     * returns null and the caller treats it as "no constraint" rather than matching nothing —
+     * a typo in a filter should not look like "there are no files".
+     */
+    function parseDateToken(raw) {
+      var text = String(raw === null || raw === undefined ? "" : raw).trim();
+      if (text === "") return null;
+      var year = new Date().getFullYear();
+      // A `Date` silently rolls an out-of-range component over (month 13 becomes January of the
+      // next year), so every component is range-checked AND the constructed date is read back:
+      // "2026-13-40" must be a typo, not a window in 2027.
+      var match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+      if (match !== null) {
+        var y = Number(match[1]), m = Number(match[2]) - 1, d = Number(match[3]);
+        if (m < 0 || m > 11 || d < 1 || d > 31) return null;
+        var start = new Date(y, m, d);
+        if (isNaN(start.getTime()) || start.getMonth() !== m || start.getDate() !== d) return null;
+        return { from: start.getTime(), to: start.getTime() + 24 * 60 * 60 * 1000 - 1 };
+      }
+      match = /^(\d{1,2})-(\d{1,2})$/.exec(text);
+      if (match !== null) {
+        var mm = Number(match[1]) - 1, dd = Number(match[2]);
+        if (mm < 0 || mm > 11 || dd < 1 || dd > 31) return null;
+        var day = new Date(year, mm, dd);
+        if (isNaN(day.getTime()) || day.getMonth() !== mm || day.getDate() !== dd) return null;
+        return { from: day.getTime(), to: day.getTime() + 24 * 60 * 60 * 1000 - 1 };
+      }
+      match = /^(\d{4})-(\d{1,2})$/.exec(text);
+      if (match !== null) {
+        var my = Number(match[1]), mo = Number(match[2]) - 1;
+        if (mo < 0 || mo > 11) return null;
+        var monthStart = new Date(my, mo, 1).getTime();
+        if (isNaN(monthStart)) return null;
+        return { from: monthStart, to: new Date(my, mo + 1, 1).getTime() - 1 };
+      }
+      match = /^(\d{4})$/.exec(text);
+      if (match !== null) {
+        var yy = Number(match[1]);
+        return { from: new Date(yy, 0, 1).getTime(), to: new Date(yy + 1, 0, 1).getTime() - 1 };
+      }
+      return null;
+    }
+
+    /**
+     * The file's own most recent activity, for `before:` / `after:`.
+     *
+     * Uses the latest of the three stamps the row carries: a date filter that only looked at
+     * `lastUsedAt` would hide a file created yesterday but not read since.
+     */
+    function activityStamp(file) {
+      var stamps = [file.lastUsedAt, file.updatedAt, file.createdAt];
+      var latest = null;
+      for (var i = 0; i < stamps.length; i += 1) {
+        var value = stamps[i];
+        if (typeof value !== "number" || !isFinite(value) || value <= 0) continue;
+        if (latest === null || value > latest) latest = value;
+      }
+      return latest;
+    }
+
+    /** Whether a date term holds. A file with no stamps at all fails a date filter honestly. */
+    function dateTermMatches(file, term) {
+      var window = parseDateToken(term.value);
+      if (window === null) return true;
+      var stamp = activityStamp(file);
+      if (stamp === null) return false;
+      if (term.field === "before") return stamp <= window.to;
+      return stamp >= window.from;
+    }
+
     /** Whether one field-scoped value matches; fields are the grammar's three scopes. */
     function fieldValueMatches(file, field, value) {
       if (field === "ext") return extOf(file.name || file.path || "") === value;
@@ -2355,7 +2442,8 @@ window.__ModuleLoader__.load({
       var plan = queryPlan(query);
       var free = plan.free;
       var negated = plan.negated;
-      var hasFieldTerm = plan.fields.ext.length > 0 || plan.fields.type.length > 0 || plan.fields.session.length > 0;
+      var hasFieldTerm = plan.fields.ext.length > 0 || plan.fields.type.length > 0 || plan.fields.session.length > 0
+        || plan.fields.before.length > 0 || plan.fields.after.length > 0;
       if (free.length === 0 && negated.length === 0 && hasFieldTerm === false) return true;
       // `sessionId` is part of the haystack because it is the one identifier a reader can copy
       // from the session menu or from a log, and searching it previously matched nothing.
@@ -2380,8 +2468,22 @@ window.__ModuleLoader__.load({
         }
         if (found === false) return false;
       }
+      // Date fields: every `after:` is a lower bound and every `before:` an upper bound, so
+      // several of them compose as an interval instead of a union.
+      for (var df = 0; df < DATE_FIELDS.length; df += 1) {
+        var dateField = DATE_FIELDS[df];
+        var dateTerms = plan.fields[dateField];
+        for (var dt = 0; dt < dateTerms.length; dt += 1) {
+          if (dateTermMatches(file, { field: dateField, value: dateTerms[dt] }) === false) return false;
+        }
+      }
       for (var n = 0; n < negated.length; n += 1) {
         var term = negated[n];
+        if (term.field === "before" || term.field === "after") {
+          // "-after:2026-11" means "everything not in that window", i.e. the inverse interval.
+          if (dateTermMatches(file, term) === true) return false;
+          continue;
+        }
         if (term.field === null) {
           if (haystack.indexOf(term.value) >= 0) return false;
         } else if (fieldValueMatches(file, term.field, term.value)) {
@@ -3449,6 +3551,225 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * Panel overlays and personal annotations, extracted from FrameInner (O06's first slice).
+     *
+     * The review's P1-A: the state machine's root cause is that 35 free `useState` calls live in
+     * one 2 200-line component, so every new view dimension adds a legal combination nobody
+     * enumerates. The fix cannot be one big rewrite (that is the risk the review flags), so it is
+     * a sequence of slices, each one moving a self-contained cluster out behind a hook with the
+     * same inputs and outputs. This is the first slice: the two things that are NOT part of the
+     * list's filter/scope state at all —
+     *
+     *   - `useAnnotations()`: favourites and notes, which live in localStorage keyed by absolute
+     *     path and never touch the ledger;
+     *   - `useUsesDrawer(sessionById)`: the per-file operation timeline, which owns its own fetch,
+     *     its own cache-free lifecycle and its own scope toggle.
+     *
+     * Both are pure additions to the closure: no fragment may require another at runtime, so this
+     * file only uses helpers declared earlier in the manifest (t, getJson, fmtTime, S, h).
+     */
+
+    /**
+     * Favourites and notes (#13). Stored in localStorage keyed by absolute path: they are the
+     * reader's own annotations about a document, not evidence from the log, so they never touch
+     * the ledger or the cache — and they survive a refresh, a session switch and an upgrade.
+     */
+    function useAnnotations() {
+      var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", [])); });
+      var favourites = favouritesState[0];
+      var setFavourites = favouritesState[1];
+      var notesState = react.useState(function () { return loadPref("notes", {}) || {}; });
+      var notes = notesState[0];
+      var setNotes = notesState[1];
+      react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
+      react.useEffect(function () { savePref("notes", notes); }, [notes]);
+      return {
+        favourites: favourites,
+        notes: notes,
+        /** Add or remove one path; the star in the row menu calls this. */
+        toggleFavourite: function (path) {
+          var marked = isFavourite(favourites, path) === false;
+          setFavourites(withFavourite(favourites, path, marked));
+          return marked;
+        },
+        setNote: function (path, text) { setNotes(withNote(notes, path, text)); },
+        isFavourite: function (path) { return isFavourite(favourites, path); },
+        noteOf: function (path) { return noteOf(notes, path); }
+      };
+    }
+
+    /** At most this many timeline rows are drawn; the engine can hold hundreds for one file. */
+    var USES_DRAW_LIMIT = 60;
+
+    /**
+     * The operation drawer (#10 phase 2): every read / write / hand-off one ledger made to a file.
+     *
+     * `uses[]` is the engine's per-call timeline. It was always computed and then dropped twice on
+     * the way out (`slimFile` and `ledgerForDisk`), so nothing in the panel could show it;
+     * `/api/file-uses` replays one session's log on demand and this hook renders the answer.
+     *
+     * @param sessionById  lookup used to print a session NAME instead of a bare id in the
+     *                     cross-session view (the frame already has the list, so it is passed in
+     *                     rather than duplicated here).
+     */
+    function useUsesDrawer(sessionById) {
+      var usesState = react.useState(null);
+      var uses = usesState[0];
+      var setUses = usesState[1];
+
+      /** Fetch one shape of the timeline and store it; `scope` is "session" or "path". */
+      var load = function (file, scope) {
+        var query = "?path=" + encodeURIComponent(file.path) + (scope === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
+        setUses({ file: file, scope: scope, status: "loading", groups: [], error: "" });
+        getJson("/api/file-uses" + query).then(function (payload) {
+          setUses({ file: file, scope: scope, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
+        }).catch(function (error) {
+          setUses({ file: file, scope: scope, status: "error", groups: [], error: String((error && error.message) || error) });
+        });
+      };
+
+      var opLabel = function (op) {
+        if (op === "read") return t("uses.opRead");
+        if (op === "write") return t("uses.opWrite");
+        if (op === "edit") return t("uses.opEdit");
+        if (op === "delete") return t("uses.opDelete");
+        if (op === "present") return t("uses.opPresent");
+        return t("uses.opOther");
+      };
+
+      var viaLabel = function (via) {
+        if (via === "code") return t("uses.viaCode");
+        if (via === "literal") return t("uses.viaLiteral");
+        return t("uses.viaDispatch");
+      };
+
+      /**
+       * Open the drawer for one row.
+       *
+       * Scope follows the row: a row of a real session card asks for that session (the host checks
+       * that the path belongs to it), while a row of the merged card stands for several sessions
+       * and asks by path — which is what gives the "which sessions touched this file" attribution
+       * the merged view could not show.
+       */
+      var openUses = function (file) {
+        load(file, file.merged === true || !file.sessionId ? "path" : "session");
+      };
+
+      /**
+       * Flip between "this session" and "every session that touched the file".
+       *
+       * The host answers both shapes from one handler, and the scope is the whole point of the
+       * merged view: the row's own `sessionId` is one attribution among several, so a reader who
+       * wants to know *which* sessions edited a file has to be able to widen the question.
+       */
+      var toggleUsesScope = function () {
+        if (uses === null || uses.file === null || uses.file === undefined) return;
+        var file = uses.file;
+        var next = uses.scope === "session" ? "path" : "session";
+        if (next === "session" && !file.sessionId) return;
+        load(file, next);
+      };
+
+      var renderUses = function () {
+        if (uses === null) return null;
+        var h = react.createElement;
+        var file = uses.file || {};
+        var title = file.name || file.path || "";
+        var groups = uses.groups || [];
+        var totalUses = 0;
+        var totalReads = 0;
+        var totalWrites = 0;
+        groups.forEach(function (group) {
+          totalUses += (group.uses || []).length;
+          totalReads += group.reads || 0;
+          totalWrites += group.writes || 0;
+        });
+
+        var metaBits = [t("uses.meta", { reads: totalReads, writes: totalWrites })];
+        metaBits.push(uses.scope === "session" ? t("uses.sessionScope") : t("uses.pathScope", { n: groups.length }));
+        if (totalUses > 0) metaBits.push(t("uses.count", { n: totalUses }));
+
+        var rows = [];
+        var drawn = 0;
+        groups.forEach(function (group) {
+          if (groups.length > 1) {
+            // Attribution (item #11): in the merged view the reader's first question is *where*,
+            // so each group is introduced by the session that produced it.
+            var known = sessionById(group.sessionId);
+            rows.push(h("li", { key: "g:" + group.sessionId, style: Object.assign({}, S.usesMeta, { borderTop: "none", paddingTop: "6px" }), "data-uses-group": group.sessionId },
+              (known !== null ? (known.title || known.sessionId) : group.sessionId) + " · " + t("uses.meta", { reads: group.reads || 0, writes: group.writes || 0 })
+            ));
+          }
+          (group.uses || []).forEach(function (use, index) {
+            if (drawn >= USES_DRAW_LIMIT) return;
+            drawn += 1;
+            var bits = [t("uses.turn", { turn: use.turn === null || use.turn === undefined ? "?" : use.turn })];
+            if (use.seq !== null && use.seq !== undefined) bits.push(t("uses.seq", { seq: use.seq }));
+            rows.push(h("li", { key: "u:" + group.sessionId + ":" + index, style: S.useRow, "data-use": use.op || "other" },
+              h("span", { style: S.useTime, title: use.time ? new Date(use.time).toLocaleString() : "" }, fmtTime(use.time)),
+              h("span", { style: Object.assign({}, S.useOp, use.op === "read" ? { background: S.tag.background, color: S.tag.color } : { background: S.conditionChip.background, color: S.conditionChip.color }) }, opLabel(use.op)),
+              h("span", { style: S.useTurn }, bits.join(t("ui.sep")))
+            ));
+          });
+        });
+
+        var more = totalUses > drawn
+          ? h("li", { style: Object.assign({}, S.usesMeta, { borderTop: "none" }) }, t("uses.more", { n: totalUses - drawn }))
+          : null;
+
+        var body = null;
+        if (uses.status === "loading") {
+          body = h("div", { style: S.usesMeta }, t("uses.loading"));
+        } else if (uses.status === "error") {
+          body = h("div", { style: Object.assign({}, S.usesMeta, { color: S.conditionChip.color }) }, t("uses.error") + uses.error);
+        } else if (rows.length === 0) {
+          body = h("div", { style: S.usesMeta }, t("uses.empty"));
+        } else {
+          body = h("ul", { style: S.usesList }, rows, more);
+        }
+
+        return h("div", {
+          style: S.usesBox,
+          role: "dialog",
+          "aria-modal": "false",
+          "aria-label": t("uses.title") + t("ui.sep") + title,
+          "data-uses-scope": uses.scope,
+          "data-uses-status": uses.status,
+          onClick: function (event) { event.stopPropagation(); }
+        },
+          h("div", { style: S.usesHead },
+            h("span", { style: S.usesTitle, title: file.path || "" }, title),
+            uses.status === "ok" ? h("button", {
+              type: "button",
+              style: S.useBadge,
+              title: t("uses.title"),
+              "data-uses-scope-toggle": uses.scope === "session" ? "path" : "session",
+              onClick: function () { toggleUsesScope(); }
+            }, viaLabel(groups.length === 1 ? (groups[0].via || "dispatch") : "dispatch")) : null,
+            h("button", {
+              type: "button",
+              style: S.useBadge,
+              title: t("uses.close"),
+              "aria-label": t("uses.close"),
+              onClick: function () { setUses(null); }
+            }, "✕")
+          ),
+          h("div", { style: S.usesMeta }, metaBits.join(t("ui.sep"))),
+          uses.truncated === true ? h("div", { style: S.usesMeta }, t("uses.truncated", { n: groups.length })) : null,
+          body
+        );
+      };
+
+      return {
+        uses: uses,
+        usesRef: { current: uses },
+        openUses: openUses,
+        toggleUsesScope: toggleUsesScope,
+        renderUses: renderUses,
+        closeUses: function () { setUses(null); }
+      };
+    }
     function FrameInner(props) {
       var h = react.createElement;
       // Subscribe to the style theme: setStyleTheme swaps S, and this hook re-renders
@@ -3531,7 +3852,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-23 11:35";
+      var BUILD_TAG = "2026-11-23 14:32";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -3623,22 +3944,16 @@ window.__ModuleLoader__.load({
       var inferredOnly = inferredState[0];
       var setInferredOnly = inferredState[1];
 
-      // Favourites and notes (#13). Stored in localStorage, keyed by absolute path: they are the
-      // reader's own annotations about a document, not evidence from the log, so they never touch
-      // the ledger or the cache — and they survive a refresh, a session switch and an upgrade.
-      var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", [])); });
-      var favourites = favouritesState[0];
-      var setFavourites = favouritesState[1];
-      var notesState = react.useState(function () { return loadPref("notes", {}) || {}; });
-      var notes = notesState[0];
-      var setNotes = notesState[1];
-      // "Only favourites" is a view term like "only deleted": transient, not remembered, and it
-      // narrows through the one condition set so its chip count and its rows cannot disagree.
+      // Favourites and notes (#13) live in their own hook (115-overlays): they are the reader's
+      // annotations, not list state, so keeping them out of FrameInner is the first slice of the
+      // O06 re-cut rather than another four states in a 2 200-line component.
+      var annotations = useAnnotations();
+      var favourites = annotations.favourites;
+      var notes = annotations.notes;
+      // "Only favourites" IS list state (it narrows through the condition set), so it stays here.
       var favouriteOnlyState = react.useState(false);
       var favouriteOnly = favouriteOnlyState[0];
       var setFavouriteOnly = favouriteOnlyState[1];
-      react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
-      react.useEffect(function () { savePref("notes", notes); }, [notes]);
 
       // The simple/advanced filter switch (#4's low-risk subset). Simple is the default: one row of
       // families plus, at the end of that row, the "clear" action whenever anything is active.
@@ -3692,14 +4007,16 @@ window.__ModuleLoader__.load({
       }, [modalOpen]);
       var previewWasOpen = react.useRef(false);
 
-      // The operation drawer (#10 phase 2): null when closed, otherwise the fetched timeline of
-      // one file. It is not a modal — the row it came from stays visible and interactive.
-      var usesState = react.useState(null);
-      var uses = usesState[0];
-      var setUses = usesState[1];
+      // The operation drawer (#10 phase 2) owns its own fetch and lifecycle in 115-overlays. It
+      // needs the session list to print session names, so the lookup is handed in — the hook does
+      // not duplicate state the frame already has.
+      // `sessionById` is assigned further down this function (the session list is parsed after the
+      // data view state), so the hook gets a lazy lookup instead of the value: it is only called
+      // while rendering the drawer, long after the assignment.
+      var usesDrawer = useUsesDrawer(function (id) { return sessionById(id); });
+      var uses = usesDrawer.uses;
       // The global key handler must see the newest drawer without re-subscribing on every fetch.
-      var usesRef = react.useRef(null);
-      usesRef.current = uses;
+      var usesRef = usesDrawer.usesRef;
 
       var previewAppsState = react.useState([]);
       var previewApps = previewAppsState[0];
@@ -4080,8 +4397,7 @@ window.__ModuleLoader__.load({
         if (action.kind === "copy") { copyText(file.path, t("toast.copiedPath")); return; }
         if (action.kind === "uses") { openUses(file); return; }
         if (action.kind === "favourite") {
-          var marked = isFavourite(favourites, file.path) === false;
-          setFavourites(withFavourite(favourites, file.path, marked));
+          var marked = annotations.toggleFavourite(file.path);
           notify(marked ? t("toast.favouriteAdded") : t("toast.favouriteRemoved"));
           return;
         }
@@ -4279,6 +4595,9 @@ window.__ModuleLoader__.load({
       // Last revision per view: a poll that brings the same revision must not re-render
       // the list.
       var revRef = react.useRef({});
+      // Fingerprint of the data-channel column only (see index.js channelRev): kept apart from
+      // revRef so "a row became exact" does not look like "the whole table changed".
+      var channelRevRef = react.useRef({});
       var offlineState = react.useState(null);
       var offline = offlineState[0];
       var setOffline = offlineState[1];
@@ -4304,12 +4623,23 @@ window.__ModuleLoader__.load({
           if (!alive()) return;
           setOffline(null);
           var unchanged = payload.rev !== undefined && payload.rev === revRef.current[target];
+          var channelUnchanged = payload.channelRev === undefined || payload.channelRev === channelRevRef.current[target];
           if (unchanged === true && opts.silent === true) {
             // Nothing changed: keep the existing element tree untouched.
             report("data", "unchanged " + target);
+            // ...except the data channel, which has its own fingerprint precisely so it does not
+            // have to drag the whole table through a re-render. A via-only change replaces the
+            // payload (rows are memoised per file object, so only affected cards repaint) but
+            // never the rev, which stays the "did the table change" contract.
+            if (channelUnchanged === false) {
+              channelRevRef.current[target] = payload.channelRev;
+              setter({ status: "ok", payload: payload });
+              report("data", "channel-only " + target);
+            }
             return;
           }
           revRef.current[target] = payload.rev;
+          channelRevRef.current[target] = payload.channelRev;
           setter({ status: "ok", payload: payload });
           report("data", target + " ok sessions=" + (payload.sessions || []).length + " partial=" + (payload.partial === true) + " rev=" + payload.rev);
         }).catch(function (error) {
@@ -4373,7 +4703,7 @@ window.__ModuleLoader__.load({
           }
           if (event.key !== "Escape") return;
           if (previewMenu === true) { setPreviewMenu(false); return; }
-          if (usesRef.current !== null) { setUses(null); return; }
+          if (usesRef.current !== null) { usesDrawer.closeUses(); return; }
           if (menu !== null && menu !== undefined) { setMenu(null); return; }
           if (preview !== null) { setPreview(null); return; }
         };
@@ -4563,154 +4893,18 @@ window.__ModuleLoader__.load({
         var existing = noteOf(notes, file.path);
         var next = null;
         try {
-          next = window.prompt(t("note.prompt") + "\n" + file.path, existing);
+          next = window.prompt(t("note.prompt") + "\n" + t("note.scope") + "\n" + file.path, existing);
         } catch (error) {
           notify(t("note.unavailable"), "error");
           return;
         }
         if (next === null || next === undefined) return;
-        setNotes(withNote(notes, file.path, next));
+        annotations.setNote(file.path, next);
         notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
       };
 
-      var openUses = function (file) {
-        var scope = file.merged === true || !file.sessionId ? "path" : "session";
-        var query = "?path=" + encodeURIComponent(file.path) + (scope === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
-        setUses({ file: file, scope: scope, status: "loading", groups: [], error: "" });
-        getJson("/api/file-uses" + query).then(function (payload) {
-          setUses({ file: file, scope: scope, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
-        }).catch(function (error) {
-          setUses({ file: file, scope: scope, status: "error", groups: [], error: String((error && error.message) || error) });
-        });
-      };
-
-      var opLabel = function (op) {
-        if (op === "read") return t("uses.opRead");
-        if (op === "write") return t("uses.opWrite");
-        if (op === "edit") return t("uses.opEdit");
-        if (op === "delete") return t("uses.opDelete");
-        if (op === "present") return t("uses.opPresent");
-        return t("uses.opOther");
-      };
-
-      var viaLabel = function (via) {
-        if (via === "code") return t("uses.viaCode");
-        if (via === "literal") return t("uses.viaLiteral");
-        return t("uses.viaDispatch");
-      };
-
-      /** At most this many timeline rows are drawn; the engine can hold hundreds for one file. */
-      var USES_DRAW_LIMIT = 60;
-
-      var renderUses = function () {
-        if (uses === null) return null;
-        var file = uses.file || {};
-        var title = file.name || file.path || "";
-        var groups = uses.groups || [];
-        var totalUses = 0;
-        var totalReads = 0;
-        var totalWrites = 0;
-        groups.forEach(function (group) {
-          totalUses += (group.uses || []).length;
-          totalReads += group.reads || 0;
-          totalWrites += group.writes || 0;
-        });
-
-        var metaBits = [t("uses.meta", { reads: totalReads, writes: totalWrites })];
-        metaBits.push(uses.scope === "session" ? t("uses.sessionScope") : t("uses.pathScope", { n: groups.length }));
-        if (totalUses > 0) metaBits.push(t("uses.count", { n: totalUses }));
-
-        var rows = [];
-        var drawn = 0;
-        groups.forEach(function (group) {
-          if (groups.length > 1) {
-            // Attribution (item #11): in the merged view the reader's first question is *where*,
-            // so each group is introduced by the session that produced it.
-            var known = sessionById(group.sessionId);
-            rows.push(h("li", { key: "g:" + group.sessionId, style: Object.assign({}, S.usesMeta, { borderTop: "none", paddingTop: "6px" }), "data-uses-group": group.sessionId },
-              (known !== null ? (known.title || known.sessionId) : group.sessionId) + " · " + t("uses.meta", { reads: group.reads || 0, writes: group.writes || 0 })
-            ));
-          }
-          (group.uses || []).forEach(function (use, index) {
-            if (drawn >= USES_DRAW_LIMIT) return;
-            drawn += 1;
-            var bits = [t("uses.turn", { turn: use.turn === null || use.turn === undefined ? "?" : use.turn })];
-            if (use.seq !== null && use.seq !== undefined) bits.push(t("uses.seq", { seq: use.seq }));
-            rows.push(h("li", { key: "u:" + group.sessionId + ":" + index, style: S.useRow, "data-use": use.op || "other" },
-              h("span", { style: S.useTime, title: use.time ? new Date(use.time).toLocaleString() : "" }, fmtTime(use.time)),
-              h("span", { style: Object.assign({}, S.useOp, use.op === "read" ? { background: S.tag.background, color: S.tag.color } : { background: S.conditionChip.background, color: S.conditionChip.color }) }, opLabel(use.op)),
-              h("span", { style: S.useTurn }, bits.join(t("ui.sep")))
-            ));
-          });
-        });
-
-        var more = totalUses > drawn
-          ? h("li", { style: Object.assign({}, S.usesMeta, { borderTop: "none" }) }, t("uses.more", { n: totalUses - drawn }))
-          : null;
-
-        var body = null;
-        if (uses.status === "loading") {
-          body = h("div", { style: S.usesMeta }, t("uses.loading"));
-        } else if (uses.status === "error") {
-          body = h("div", { style: Object.assign({}, S.usesMeta, { color: S.conditionChip.color }) }, t("uses.error") + uses.error);
-        } else if (rows.length === 0) {
-          body = h("div", { style: S.usesMeta }, t("uses.empty"));
-        } else {
-          body = h("ul", { style: S.usesList }, rows, more);
-        }
-
-        return h("div", {
-          style: S.usesBox,
-          role: "dialog",
-          "aria-modal": "false",
-          "aria-label": t("uses.title") + t("ui.sep") + title,
-          "data-uses-scope": uses.scope,
-          "data-uses-status": uses.status,
-          onClick: function (event) { event.stopPropagation(); }
-        },
-          h("div", { style: S.usesHead },
-            h("span", { style: S.usesTitle, title: file.path || "" }, title),
-            uses.status === "ok" ? h("button", {
-              type: "button",
-              style: S.useBadge,
-              title: t("uses.title"),
-              "data-uses-scope-toggle": uses.scope === "session" ? "path" : "session",
-              onClick: function () { toggleUsesScope(); }
-            }, viaLabel(groups.length === 1 ? (groups[0].via || "dispatch") : "dispatch")) : null,
-            h("button", {
-              type: "button",
-              style: S.useBadge,
-              title: t("uses.close"),
-              "aria-label": t("uses.close"),
-              onClick: function () { setUses(null); }
-            }, "✕")
-          ),
-          h("div", { style: S.usesMeta }, metaBits.join(t("ui.sep"))),
-          uses.truncated === true ? h("div", { style: S.usesMeta }, t("uses.truncated", { n: groups.length })) : null,
-          body
-        );
-      };
-
-      /**
-       * Flip the drawer between "this session" and "every session that touched the file".
-       *
-       * The host answers both shapes from one handler, and the scope is the whole point of the
-       * merged view: the row's own `sessionId` is one attribution among several, so a reader who
-       * wants to know *which* sessions edited a file has to be able to widen the question.
-       */
-      var toggleUsesScope = function () {
-        if (uses === null || uses.file === null || uses.file === undefined) return;
-        var file = uses.file;
-        var next = uses.scope === "session" ? "path" : "session";
-        if (next === "session" && !file.sessionId) return;
-        var query = "?path=" + encodeURIComponent(file.path) + (next === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
-        setUses({ file: file, scope: next, status: "loading", groups: [], error: "" });
-        getJson("/api/file-uses" + query).then(function (payload) {
-          setUses({ file: file, scope: next, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
-        }).catch(function (error) {
-          setUses({ file: file, scope: next, status: "error", groups: [], error: String((error && error.message) || error) });
-        });
-      };
+      var openUses = usesDrawer.openUses;
+      var renderUses = usesDrawer.renderUses;
 
       var activeState = scope === "all" ? allData : data;
       // Every branch renders the same child list (header, summary, list, menu, modal, toast)

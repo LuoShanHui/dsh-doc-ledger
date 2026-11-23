@@ -134,6 +134,38 @@ check("缓存失效图：注册表缓存不随任何原因清空（一次枚举�
   assert.equal(CACHE_GRAPH.icons.clearedBy.includes("registry"), true, "关联程序变了要重抽图标");
 });
 
+// --- snapshot rev vs channel rev (P1-4 / P1-C of the 0.8.0 review) ---------
+// An earlier 0.8.0 build folded the data channel into `rev`, which meant a single row becoming
+// exact re-rendered the whole table — silently rewriting the performance argument the
+// optimization review had accepted (0 DOM mutations across a 17 s poll). The two fingerprints are
+// separate now, and the separation is what these assertions pin.
+check("快照 rev 不含数据通道，通道有自己的指纹（保住轮询 0 重渲染的契约）", () => {
+  const source = readFileSync(fileURLToPath(new URL("../index.js", import.meta.url)), "utf8");
+  const revStart = source.indexOf("function snapshotRev(sessions)");
+  const chanStart = source.indexOf("function channelRev(sessions)");
+  assert.ok(revStart > 0, "snapshotRev must exist");
+  assert.ok(chanStart > revStart, "channelRev must be declared next to snapshotRev");
+  const revBody = source.slice(revStart, chanStart);
+  assert.equal(/via/.test(revBody), false, "snapshotRev 不得再哈希 via（那会让通道变化触发整表重渲染）");
+  const chanBody = source.slice(chanStart, chanStart + 900);
+  assert.match(chanBody, /file\.via/, "channelRev 必须按行收集 via");
+  assert.match(chanBody, /file\.path/, "channelRev 必须带路径，客户端才能只补受影响的行");
+  // Both must reach the payload, or the client cannot tell the two apart.
+  assert.match(source, /rev: snapshotRev\(sessions\)/, "payload 必须带 rev");
+  assert.match(source, /channelRev: channelRev\(sessions\)/, "payload 必须带 channelRev");
+});
+
+check("客户端按 channelRev 只补通道变化，不改 rev", () => {
+  const frame = readFileSync(fileURLToPath(new URL("../src/client/120-frame-inner.js", import.meta.url)), "utf8");
+  assert.match(frame, /channelRevRef/, "客户端必须有独立的 channelRev ref");
+  assert.match(frame, /channelUnchanged/, "静默轮询要比较 channelRev");
+  // The critical shape: rev unchanged must NOT return before the channel check, or the badge
+  // would freeze forever.
+  const block = frame.slice(frame.indexOf("if (unchanged === true && opts.silent === true)"), frame.indexOf("if (unchanged === true && opts.silent === true)") + 1400);
+  assert.ok(block.indexOf("channelUnchanged") > 0, "rev 未变时仍要检查 channelRev，否则通道标记永远不更新");
+  assert.equal(/revRef\.current\[target\] = payload\.channelRev/.test(frame), false, "通道指纹不能写进 revRef");
+});
+
 // --- obsolete-file cleanup -------------------------------------------------
 // The snapshot cache was replaced by per-session ledgers; leaving the old file in ~/.dsh
 // forever is pure garbage, so startup removes it. Tested against a temp dir.

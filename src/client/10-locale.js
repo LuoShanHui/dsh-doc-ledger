@@ -27,7 +27,7 @@
       "encoding.gb18030Mixed": "GB18030 混合解码",
 
       // search box
-      "search.placeholder": "搜索… 空格分词 AND，支持 ext: / type: / session: 前缀与 -排除  (Ctrl+K)",
+      "search.placeholder": "搜索… 空格分词 AND；前缀 ext: type: session: before: after:；- 排除  (Ctrl+K)",
       "search.aria": "搜索文档路径、类型或会话",
 
       // row (file)
@@ -209,6 +209,7 @@
       "toast.favouriteRemoved": "已取消收藏",
       "toast.noteSaved": "备注已保存",
       "toast.noteCleared": "备注已删除",
+      "note.scope": "收藏与备注按本机绝对路径保存：换设备或文件重命名后不会跟着走",
 
       // The active-conditions bar needs the favourite term too, or a narrowed list would look
       // unexplained while its chip is on another row.
@@ -376,7 +377,7 @@
 
       "encoding.gb18030Mixed": "GB18030 mixed decoding",
 
-      "search.placeholder": "Search… space-separated AND, ext: / type: / session: prefixes, -exclusion  (Ctrl+K)",
+      "search.placeholder": "Search… AND terms; prefixes ext: type: session: before: after:; - excludes  (Ctrl+K)",
       "search.aria": "Search document paths, types or sessions",
 
       "row.missingSuffix": " (file no longer exists)",
@@ -547,6 +548,7 @@
       "toast.favouriteRemoved": "Removed from favourites",
       "toast.noteSaved": "Note saved",
       "toast.noteCleared": "Note deleted",
+      "note.scope": "Favourites and notes are stored locally by absolute path: they do not follow a device change or a file rename",
 
       "condition.favourite": "Favourites only",
       "menu.copySessionName": "Copy session name",

@@ -46,6 +46,6 @@
 
 ## 6. 发布前最后一步
 
-- [ ] `npm test`（221 项）、`npm run check:client`、`npm run check:ui` 全绿；
+- [ ] `npm test`、`npm run check:client`、`npm run check:ui` 全绿（0.7.0 当时是 221 项 / 13 支 / 7 条 UI 契约）；
 - [ ] 本清单全部勾掉后打 tag `v0.7.0`，同步 GitHub Release 与 `docs/release-v0.7.0.md`；
 - [ ] 若勾选过程中发现文档与实际不符，**先改文档与 docs-consistency 断言，再发布**。

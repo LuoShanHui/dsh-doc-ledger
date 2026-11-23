@@ -180,6 +180,41 @@ check("rebinding：伪造 Host 取 /icon 被 403", async () => {
   assert.equal(r.status, 403);
 });
 
+check("rebinding：伪造 Host 读 /api/file-uses 被 403（不回跨会话操作历史）", async () => {
+  // The review's P1-3: /api/file-uses is the one route that aggregates per-file operation history
+  // ACROSS sessions, so its information surface is larger than /api/file's. The implementation
+  // inherits originProblem() because it sits behind the same dispatch, but that is exactly the
+  // kind of thing a refactor can move — so the matrix must cover this branch like the others.
+  const r = await callRaw("attacker.test", "/api/file-uses?path=" + encodeURIComponent(root), {
+    origin: "http://attacker.test",
+    "sec-fetch-site": "same-origin"
+  });
+  assert.equal(r.status, 403);
+  assert.equal(r.json.ok, false);
+  assert.ok(!r.body.includes("uses"), "响应体不得包含任何操作记录");
+});
+
+check("rebinding：伪造 Host + session 参数读 /api/file-uses 仍被 403", async () => {
+  // A rebinding page can guess a session id from the URL bar; the Host guard must reject before
+  // the session is even resolved, or the 403/200 difference becomes a session-existence oracle.
+  const r = await callRaw("evil.example:60580", "/api/file-uses?session=session-a&path=" + encodeURIComponent(root), {
+    origin: "http://evil.example:60580",
+    "sec-fetch-site": "same-origin"
+  });
+  assert.equal(r.status, 403);
+  assert.match(r.json.error, /Host/);
+});
+
+check("/api/file-uses 与 /api/file 同级：外部 Origin / 外部 Referer 都被 403", async () => {
+  const path = "/api/file-uses?path=" + encodeURIComponent(root);
+  const origin = await call(path, { headers: { origin: "https://evil.example" } });
+  assert.equal(origin.status, 403, "外部 Origin 必须被拒");
+  const referer = await call(path, { headers: { referer: "https://evil.example/page" } });
+  assert.equal(referer.status, 403, "外部 Referer 必须被拒");
+  const nullOrigin = await call(path, { headers: { origin: "null" } });
+  assert.equal(nullOrigin.status, 403, "file:// 形状的 Origin: null 目前按既有规则拒绝");
+});
+
 check("回环 Host（127.0.0.1 / localhost / [::1]）都放行", async () => {
   for (const host of ["127.0.0.1:" + server.address().port, "localhost:" + server.address().port, "[::1]:" + server.address().port]) {
     const r = await callRaw(host, "/api/config");

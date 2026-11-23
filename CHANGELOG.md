@@ -3,7 +3,12 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
-## [0.8.0] - 2026-11-23
+## [0.8.0] - 未发布（unreleased）
+
+> **状态：未发布。** 代码与自动断言已完成（`npm test` / `check:ui` / `check:client` 全绿），
+> 但**真机验收尚未完成**：`docs/acceptance-0.7.0.md` 与 `docs/acceptance-0.8.0.md` 的勾选项仍为空，
+> git 也没有 `v0.7.0` / `v0.8.0` tag。评审 §14 的唯一硬门禁是「真实 Cordis 安装 + 桌面版 `file://` 验收」，
+> 其中 `file://` 请求头采样是唯一涉及安全的未验证项。**在真机证据到位前，不按「已发布」口径对外。**
 
 **差异化版本：把引擎里早就算出来的数据交到用户手上（逐次操作时间轴、数据通道外显、跨会话归属、收藏 / 备注）。**
 对应评审报告 `deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md` 的 0.8.0 清单（⑦ ⑨）。
@@ -35,6 +40,10 @@
   明确提示，不静默失败。导出同时多一列「收藏 / 备注」：★ 与备注正文随导出带走（#13 的「备注可随导出带走」）。
 ### Changed
 
+- **O06 第一次切片：抽屉与收藏 / 备注移出 FrameInner**：新增分片 `src/client/115-overlays.js`
+  （`useAnnotations()` / `useUsesDrawer()`），把复核点名的「状态数从 26 涨到 35」的增长曲线先止住：
+  `120-frame-inner.js` 2239 → 2110 行、自由 `useState` 35 → 32，且**新增一条结构守卫**禁止这两个
+  状态簇回迁（纯函数测试看不到状态放置位置，这正是这类回归容易溜过去的原因）。manifest 15 → 16 个分片。
 - **派生视图状态收敛（O06 的可行内核）**：新增纯函数 `deriveViewState()`，把「暂停原因 / 筛选条是否挂载 /
   扩展名行是否可见 / 卡片默认开合 / 空态是否需要解释条件」从散落在 `FrameInner` 里的独立布尔组合
   收敛成一处派生。这些缺陷的共同形状是「两个布尔互相矛盾」——暂停标签与轮询门不一致、
@@ -68,12 +77,39 @@
 
 ### Fixed
 
+- **发布口径与真机证据脱节（复核 P0-1）**：`CHANGELOG` 的 0.7.0 / 0.8.0 段落改为「未发布（unreleased）」，
+  并写明原因：两份验收清单仍 0 勾选、git 没有 `v0.7.0` / `v0.8.0` tag。`market-submission.md` 增加
+  「不要在上架材料里写已完成 / 已发布」与打 tag 前置说明。**这是纪律修复，不是代码修复**——
+  复核报告指出「已发布 + 门禁 0/58 + 无 tag」三者并存是本次最严重的问题。
+- **数字漂移复发，且防漂移工具自己有盲区（复核 P0-2）**：`docs-consistency-check` 的 key 数断言
+  从「README 任意一处出现正确数字即通过」改为「**每一份当前状态文档里的每一处提及都必须等于真源**」，
+  扫描范围扩到 `docs/review-status.md`、当前版本的 `docs/acceptance-*.md`、当前版本 release notes、
+  `SECURITY.md`、`market-submission.md` 与 `ci.yml`；历史版本段（旧 CHANGELOG、旧验收清单）刻意排除，
+  改写它们等于伪造当时验证过什么。另新增两条：「UI 契约条数在所有文档里一致」「验收清单的断言总数
+  与 UI 条数来自当前真源（两份文档不得互相打架）」。当次就抓出 4 处真实漂移（README 307 / 验收清单 244+11）。
+- **UI 回归仍是 advisory（复核 P1-2）**：`ci.yml` 两个 leg 都去掉 `continue-on-error: true`。
+  改为「失败自动重试一次再判」——永久 advisory 会掩盖真回归，而一次 CDP 抖动不该阻断无关改动。
+  Windows leg 额外设 `DOC_LEDGER_REQUIRE_UI=1`：那是唯一支持平台，找不到浏览器必须是失败而不是静默跳过。
+  并加断言钉住这个形状，防止 advisory 悄悄回退。
+- **`/api/file-uses` 缺 rebinding 断言（复核 P1-3）**：`route-check` 新增 3 项——伪造 Host 读
+  `file-uses` 被 403 且响应不含操作记录、带 `session` 参数仍被 403（否则 403/200 差异会变成
+  会话存在性探针）、外部 Origin / Referer / `Origin: null` 与 `/api/file` 同级被拒。32 → 35 项。
+- **`via` 进 `snapshotRev` 改写了评审接受的性能论证（复核 P1-4）**：拆出独立的 `channelRev`。
+  `snapshotRev` 回到只哈希计数 / 时间 / 缺失 / 标题，轮询「没变就不重渲染」的契约恢复；
+  通道变化单独下发，客户端按 `channelRev` 只补受影响的行（行按文件对象 memoise）。
+  `cache-check` 新增 2 项断言钉住这个拆分（`snapshotRev` 不得再出现 `via`、rev 未变时仍要检查通道）。
+- **搜索语法口径与实现不一致（复核 P1-5）**：`review-status.md` 改为「实现」而非「文档化」；
+  搜索框 placeholder 明示支持的语法；**补齐 `before:` / `after:` 时间范围**（复核指出的唯一语法缺口）：
+  支持日 / 月 / 年三种粒度、多个边界组合成区间、非法日期视为「无约束」而不是「无结果」、
+  `-after:` 取反；用文件三个时间戳里最近的一次活动判定。断言 6 项 + 无头渲染级 1 条。
+- **收藏 / 备注的持久化边界未说明（复核 P2）**：备注输入框现在带一句「按本机绝对路径保存，
+  换设备或文件重命名后不会跟着走」。
 - **合并卡的行会漏掉会话归属**：`mergeSessions()` 现在给合并行打 `merged: true`，抽屉据此选择
   按路径查询；此前合并行与单会话行无法区分，抽屉只能猜。
 - **`withNote()` 会把大写路径的旧备注留在不可达的键上**：写入时统一归一化为小写，
   否则 `noteOf()` 的小写查找永远读不到它，而键还占着位置。
 
-## [0.7.0] - 2026-11-23
+## [0.7.0] - 未发布（unreleased）
 
 **稳定版：只做减法、可信度外显、文档 / 上架一致性与自动化验收，不新增用户可见的「新能力」。**
 本轮把评审报告 `deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md`

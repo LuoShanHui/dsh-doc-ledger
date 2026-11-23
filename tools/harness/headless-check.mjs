@@ -422,6 +422,36 @@ async function main() {
       assert(typeof copied === "string" && copied.indexOf("#") >= 0, "下载被拒绝时必须回落到剪贴板，且内容带导出头部");
     });
 
+    // 1a5. Search grammar beyond prefixes (#7 / review P1-5): a date range narrows the list, and a
+    // malformed date is "no constraint" rather than "nothing matches" (a typo must not look like an
+    // empty ledger).
+    await check("搜索语法：before:/after: 收窄列表，非法日期不误伤", async () => {
+      await navigate("");
+      const type = async function (text) {
+        await evaluate('(function () { var input = window.__h.q("input"); var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set; input.focus(); setter.call(input, ' + JSON.stringify(text) + '); input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
+        await sleep(300);
+      };
+      const all = await evaluate('window.__h.all("[data-row-index]").length');
+      assert(all > 5, "初始应有多行，实际 " + all);
+
+      // The fixture's files are all stamped in 2026-11, so a 2026 window keeps them and a 2020
+      // window drops every one of them.
+      await type("after:2026-01-01");
+      await waitFor('window.__h.all("[data-row-index]").length > 0', "rows inside the date window");
+      await type("after:2020-01-01 before:2020-12-31");
+      await waitFor('window.__h.all("[data-row-index]").length === 0', "rows outside the date window");
+      // A malformed date is not a filter at all.
+      await type("after:not-a-date");
+      await waitFor('window.__h.all("[data-row-index]").length === ' + all, "the full list again");
+      // The condition bar must name the date term, or a narrowed list would look unexplained.
+      await type("after:2026-01-01");
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "1"', "the date condition chip");
+      const bar = await evaluate('window.__h.q("[data-active-conditions]").innerText');
+      assert(bar.indexOf("after:2026-01-01") >= 0, "条件条要写出日期条件原文：" + bar.slice(0, 120));
+      await evaluate('window.__h.click(window.__h.q("[data-active-conditions]").querySelectorAll("button")[0]); true');
+      await waitFor('window.__h.all("[data-row-index]").length === ' + all, "the list restored");
+    });
+
     // 1b. The single active-conditions bar (#5) and the search grammar (#7).
     await check("生效条件条：每个条件可单独移除，空态列出全部条件；搜索语法可用", async () => {
       await navigate("");

@@ -198,7 +198,7 @@ exactly four rules, in this order:
    a program.
 
 The plugin's routes do **not** go through the GUI's login state (the host only protects `/`), so those four
-rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**32 assertions**, including
+rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**35 assertions**, including
 the rebinding matrix and a request-header missing/malformed matrix) in CI, so a refactor cannot silently drop
 one of them. That assertion count is derived from the script's real output by
 `tools/docs-consistency-check.mjs`, so the number cannot drift on its own.
@@ -217,7 +217,7 @@ one of them. That assertion count is derived from the script's real output by
 - **`exists` is cached for 20 seconds**: a file deleted on disk shows as "Deleted" up to 20 seconds later.
   "Re-check existence" in the row menu sends `force=1`, which **also clears that stat cache** and re-checks
   immediately (the inconsistency fixed in 0.7.0).
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (312 keys) and
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (313 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -793,10 +793,10 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - cache decisions: 13 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
 - the operation-history route: 14 assertions against the real handler on a real HTTP server (session
   ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
-- client pure functions: 91 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+- client pure functions: 96 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
-- i18n: 307 keys with matching zh/en sets, references and placeholders;
+- i18n: 313 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
@@ -845,7 +845,7 @@ any extra round trip.
 ```
 index.js             host plugin: routes, snapshots and caches, registry enumeration, icon extraction
 client.js            client plugin: the sidebar tab (assembled from src/client/*.js — do not edit by hand)
-src/client/*.js      client sources, 15 fragments by responsibility; run npm run build:client after editing
+src/client/*.js      client sources, 16 fragments by responsibility; run npm run build:client after editing
 lib/ledger.js        engine: events -> per-file ledger (pure functions, no dependencies)
 lib/ui.js            static report only: assembles a self-contained HTML file
 lib/ui.css           static report only
@@ -860,10 +860,10 @@ tools/report.mjs     static report generator (reuses the same engine)
 tools/ledger-scan-check.mjs    engine regression: 16 PTC scenarios
 tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
-tools/route-check.mjs          host route and security regression: 32 assertions (incl. DNS rebinding + header matrix)
+tools/route-check.mjs          host route and security regression: 35 assertions (incl. DNS rebinding + header matrix)
 tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
-tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard and the invalidation graph (O05): 16 assertions
-tools/client-core-check.mjs    client pure functions: 91 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
+tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05) and the rev/channelRev split: 18 assertions
+tools/client-core-check.mjs    client pure functions: 96 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
 tools/theme-check.mjs          theme factory: 10 assertions (two themes, dead-preset removal, key parity, pairwise distinct)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
@@ -871,10 +871,10 @@ tools/release-notes-check.mjs  release-note parity: English twin, structure, tag
 tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon for awesome-lint
 tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 12 user-visible contracts (npm run check:ui; advisory in CI for one release)
+tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; advisory in CI for one release)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 32 + operation history 14 + cache 16 + client 91 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 10 = **256 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 307 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 35 + operation history 14 + cache 18 + client 96 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 13 = **269 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that
