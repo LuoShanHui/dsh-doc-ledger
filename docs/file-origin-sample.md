@@ -71,6 +71,19 @@ dsh-app://app/ 页面
 本工作区 0.8.0 的方案 B′ 把前两行的 403 改成 200（精确白名单），并保留后两行的语义；
 对应断言在 `tools/route-check.mjs` 的「桌面版」段落。真机装 0.8.0 后应复测同一张表。
 
+## 4.2 §8-7 证据：运行中的桌面版当前就有数据（插件 0.5.0）
+
+```
+GET /doc-ledger/api/all?scope=current  (仅带 dsh-auth-token cookie, 模拟宿主转发形态)
+→ status=200 ok=true sessions=35
+
+~/.dsh/doc-ledger-client.log 尾部（实时）
+→ {"step":"session","detail":"session-73b48249-…","href":"dsh-app://app/"}
+```
+
+即：**桌面版此刻正在正常工作**，渲染页面的 `href` 就是 `dsh-app://app/`。等 0.8.0 装到
+`~/.dsh/profiles/desktop` 后，再按 §6 复验一次 `observed` 字段与 PASS 样本。
+
 ## 5. 为什么放行 `dsh-app://app` 安全、放行 `null` 不安全
 
 1. `Origin` / `Referer` 是浏览器强制设置的 forbidden header，网页 JS 指定不了；
