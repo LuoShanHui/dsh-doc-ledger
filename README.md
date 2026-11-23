@@ -461,7 +461,10 @@ to replay to rebuild it). 0.8.0 gave that data two outputs:
   "Load earlier sessions" button appears; each click raises the cap by 40 and refetches until every session is in.
 - **Auto refresh**: on by default, every 8 seconds. Refreshing is **silent** — the current list and scroll
   position are preserved and no "Loading…" appears; when the returned `rev` matches the current one the panel
-  **does not re-render at all** (0 DOM mutations measured while polling). It pauses while the quick-look
+  **does not re-render at all** (0 DOM mutations measured while polling). One deliberate exception: the
+data channel (`via`) has its own `channelRev` fingerprint, so when an exact dispatch record replaces a
+heuristic one only the affected rows repaint — `rev` itself stays put, so the "unchanged means nothing
+re-renders" contract still holds. It pauses while the quick-look
   dialog is open, while the panel is hidden (`document.hidden`), when switched to "All sessions", or when the
   toggle is turned off (`Auto` ⇄ `Paused`, persisted); the button's tooltip now names the exact pause reason
   (manual / all sessions / dialog open / panel hidden). The summary also shows a self-ticking "updated Xs ago"

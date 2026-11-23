@@ -14,7 +14,7 @@
 1. **Host 必须是回环字面量**（`127.0.0.1` / `localhost` / `[::1]`）。这是 DNS rebinding 的主防线：
    把 `Origin` 和请求自带的 `Host` 相比毫无意义，攻击页面把自己的域名解析到 `127.0.0.1` 后，
    两项都由它决定。修复前实测过 rebinding 页面用 `/api/file` 读到台账文档的完整正文、
-   用 `/icon` 拉起 PowerShell；本次修复把 `route-check` 从 14 项扩到 23 项。
+   用 `/icon` 拉起 PowerShell；**当时**这次修复把 `route-check` 从 14 项扩到 23 项（现在是 35 项，见下方）。
 2. **同源校验**：`Sec-Fetch-Site` 是 `cross-site`/`same-site`、`Origin`/`Referer` 指向别的站点、
    `Origin: null`、或 `Origin` 端口与 `Host` 不一致的请求一律 403。请求完全不带这些头时按
    「非浏览器客户端」放行（这是 `file://` 桌面版仍需真机采样的原因，见 README「已验证 / 未验证」）。
