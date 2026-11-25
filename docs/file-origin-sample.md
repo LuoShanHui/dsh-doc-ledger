@@ -138,6 +138,27 @@ route-check + acceptance-auto + docs-consistency 后哈希不变）。
 被污染的条目共 5 条，形态：`Origin: http://127.0.0.1:1`、`Origin: unparsable`、`Origin: null`、`Origin: dsh-app://evil`、`Origin: dsh-app://app:8080`。这些**全部是合成探测，不是真实请求**，
 因此该文件已重置为空样本（只保留说明性 note），等待真机桌面流量写入真实证据。
 
+## 4.5 PASS 样本机制已生效（2026-11-25，debug 已开）
+
+在 `~/.dsh/profiles/desktop/cordis.patch.yml` 的 `doc-ledger` insert 下临时加 `debug: true`，
+宿主热加载后 `GET /doc-ledger/api/config` 返回 `debug=true`、带 `observed`，
+并且证据文件里立刻出现了第一条 PASS 样本：
+
+```json
+{ "reason": "PASS: first /api/config", "origin": null, "referer": null, "sec-fetch-site": null,
+  "user-agent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; zh-CN) WindowsPowerShell/5.1.26100.8875" }
+```
+
+**诚实说明**：这条样本的 `user-agent` 是 PowerShell —— 它来自我用 `Invoke-WebRequest` 做的探测，
+**不是桌面 renderer 的流量**。它的价值是证明「PASS 样本路径」真的会落盘（R3 的机制通了），
+但「桌面版健康时留下真实证据」这一步仍要等面板在桌面版里被打开一次。
+
+另一条事实：`~/.dsh/doc-ledger-client.log` 的 mtime 仍是 **2026-11-13**，最后一条是
+`{"step":"session",…,"href":"dsh-app://app/"}` —— 说明桌面版面板**自 11-13 起没有被打开过**，
+所以 renderer 侧既没跑旧 bundle 也没跑新 bundle。要拿真实样本，需要在桌面版里打开一次「文档台账」tab。
+
+验完请把 `debug: true` 删掉（备份在 `cordis.patch.yml.bak-before-debug-20261125`）。
+
 ## 5. 为什么放行 `dsh-app://app` 安全、放行 `null` 不安全
 
 1. `Origin` / `Referer` 是浏览器强制设置的 forbidden header，网页 JS 指定不了；
