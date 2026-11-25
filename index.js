@@ -357,7 +357,10 @@ export function recordOriginSample(req, reason, options = {}) {
   const signature = JSON.stringify([sample.reason, sample.host, sample.origin, sample.referer, sample["sec-fetch-site"]]);
   if (seen.has(signature)) return null;
   seen.add(signature);
-  let document = { note: "doc-ledger: shapes the origin guard rejected; paste into docs/file-origin-sample.md", samples: [] };
+  // The note states both outcomes on purpose: since the desktop design work this file records not
+  // only rejections but (with debug on) the first request that PASSED, which is the only way a
+  // healthy desktop leaves evidence at all.
+  let document = { note: "doc-ledger: request shapes seen by the origin guard (rejections, plus the first PASS when debug is on); paste the interesting ones into docs/file-origin-sample.md", samples: [] };
   try {
     if (existsSync(file)) {
       const parsed = JSON.parse(readFileSync(file, "utf8"));

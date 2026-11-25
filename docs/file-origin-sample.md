@@ -84,6 +84,33 @@ GET /doc-ledger/api/all?scope=current  (仅带 dsh-auth-token cookie, 模拟宿�
 即：**桌面版此刻正在正常工作**，渲染页面的 `href` 就是 `dsh-app://app/`。等 0.8.0 装到
 `~/.dsh/profiles/desktop` 后，再按 §6 复验一次 `observed` 字段与 PASS 样本。
 
+## 4.3 0.8.0 已装入 desktop profile（2026-11-25）与已/待验证项
+
+安装动作（在用户要求下执行）：把工作区 0.8.0 镜像到 `~/.dsh/profiles/desktop/node_modules/dsh-doc-ledger`
+（原 0.5.0 备份为 `dsh-doc-ledger.bak-0.5.0-20261125`）。
+
+**已用「安装后的产物」独立挂载验证（不是工作区副本）**：
+
+```
+plugin.version = 0.8.0
+GET /api/config → observed: { host: "127.0.0.1:<port>", hasOrigin: false, origin: null,
+                              hasReferer: false, referer: null, secFetchSite: null, hasAuthCookie: true }
+Origin: dsh-app://app      → 200
+Referer: dsh-app://app/    → 200
+Origin: null               → 403
+Origin: dsh-app://evil     → 403
+Origin: dsh-app://app:8080 → 403
+```
+
+并且 `~/.dsh/doc-ledger-origin-sample.json` 里出现了 `reason: "PASS: first /api/config"` 的样本
+（`origin: null`、`user-agent: node`）——**注意这条目前来自上面那次独立挂载探测，不是运行中的桌面版**。
+真机重启后，第一个来自桌面 renderer 的 `/api/config` 会写入带浏览器 `user-agent` 的 PASS 样本，
+那时才算「真机通过样本」到位。
+
+**待重启生效**：运行中的桌面版宿主进程仍持有 0.5.0 的模块（`/api/config` 无 `observed`、
+`Origin: dsh-app://app` 仍 403）。关闭并重新打开 DSH 桌面版后，宿主加载 0.8.0，
+再按 §6 复验即可。
+
 ## 5. 为什么放行 `dsh-app://app` 安全、放行 `null` 不安全
 
 1. `Origin` / `Referer` 是浏览器强制设置的 forbidden header，网页 JS 指定不了；
