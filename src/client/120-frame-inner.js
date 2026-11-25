@@ -921,7 +921,14 @@
         onClick: toggleAllCards
       }, everyOpen === true || bulkBusy === true ? t("expand.collapse") : t("expand.expand")) : null;
 
-      var summaryLine = ready ? h("div", { style: S.summary },
+      // `data-filtered-files` is a test hook, in the same spirit as `data-active-conditions` and
+      // `data-row-index`: the summary text is prose, so a regression test that parses it would break
+      // on wording changes. The number the filter chips promise must be readable exactly.
+      var summaryLine = ready ? h("div", {
+        style: S.summary,
+        "data-filtered-files": String(filterActive ? visible.files : -1),
+        "data-filtered-sessions": String(filterActive ? visible.sessions : -1)
+      },
         h("span", { style: S.summaryText },
           t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +

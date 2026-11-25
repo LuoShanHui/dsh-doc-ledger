@@ -137,6 +137,10 @@ const SESSIONS = [
   file("NOTES", "config", { reads: 2, writes: 0 }),
   file("TODO", "config", { reads: 1, writes: 0 }),
       file("docs\\archive\\旧版设计稿.md", "doc", { exists: false, reads: 1, writes: 0, bytes: null }),
+      // A second deleted row whose creation is CONFIRMED. Without it the fixture's only deleted row
+      // is also inferred, so "deleted ∩ inferred" and "deleted" are the same set and the two view
+      // toggles' asymmetry (each chip must honour the sibling term) is invisible to the UI test.
+      file("docs\\archive\\旧版接口说明.md", "doc", { exists: false, created: "confirmed", reads: 1, writes: 1, bytes: null }),
   // `created: null` + writes > 0 is the engine's "modified, not created" case; without one of
   // these the split view's "Modified (only)" section is never exercised.
   file("docs\\legacy.config", "config", { created: null, writes: 2, reads: 0 }),

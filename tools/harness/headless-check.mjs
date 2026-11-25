@@ -268,6 +268,33 @@ async function main() {
       assert(cleared.rows > 0, "清除后列表必须恢复");
     });
 
+    // 1a1. The three view toggles each show how many rows ARMING them would leave, so the contract
+    // is: read the number, click, and the filtered result must contain exactly that many files.
+    // The two predicates used to be asymmetric (deletedPasses ignored inferredOnly while
+    // inferredPasses honoured deletedOnly), so the deleted chip promised 2 and delivered 1.
+    //
+    // Compare against the summary line (filtered to N files), not the row elements: with the split
+    // view on, the same row renders in two groups, so counting row nodes double-counts.
+    await check("视图 chip：已删除 / 仅推断 的数字等于点下去后的行数（互不无视）", async () => {
+      await navigate("");
+      const chipCount = (label) => '(() => { var b = window.__h.btn("' + label + '"); return b === null ? null : Number(b.textContent.replace(/[^0-9]/g, "")); })()';
+      const filteredFiles = () => '(() => { var el = document.querySelector("[data-filtered-files]"); return el === null ? null : Number(el.getAttribute("data-filtered-files")); })()';
+      await evaluate('window.__h.click(window.__h.btn("仅推断")); true');
+      await waitFor('window.__h.btn("仅推断").getAttribute("aria-pressed") === "true"', "inferred toggle armed");
+      const promisedDeleted = await evaluate(chipCount("已删除"));
+      assert(typeof promisedDeleted === "number" && !Number.isNaN(promisedDeleted), "「已删除」chip 必须带数字");
+      await evaluate('window.__h.click(window.__h.btn("已删除")); true');
+      await waitFor('window.__h.btn("已删除").getAttribute("aria-pressed") === "true"', "deleted toggle armed");
+      const bothArmed = await evaluate(filteredFiles());
+      assert(bothArmed === promisedDeleted,
+        "「已删除」chip 承诺 " + promisedDeleted + " 个文件，点下去后筛选结果是 " + bothArmed + " 个（chip 在骗人）");
+      const named = await evaluate('window.__h.q("[data-active-conditions]").textContent');
+      assert(named.indexOf("已删除") >= 0, "生效条件条必须列出「已删除」：" + named);
+      assert(named.indexOf("仅推断") >= 0, "生效条件条必须列出「仅推断」：" + named);
+      await evaluate('window.__h.click(window.__h.btn("清除筛选")); true');
+      await waitFor('window.__h.btn("已删除").getAttribute("aria-pressed") === "false"', "view toggles reset");
+    });
+
     // 1a. The data channel (O03-A): a heuristic row must be visibly marked, an exact row not.
     await check("数据通道：code / literal 启发式行带可见标记，dispatch 行不标", async () => {
       await navigate("");

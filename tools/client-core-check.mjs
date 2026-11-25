@@ -1455,6 +1455,77 @@ check("menuItemsForSession: 复制两项常驻，跳转项随能力与父子关�
   assert.ok(labels.some((label) => label.indexOf("子会话") >= 0), "子会话条目要带标题");
 });
 
+// --- the two view toggles must be symmetric (real defect, 2026-11-25) -------
+// The panel has three view toggles riding beside the type chips: "only deleted", "only inferred",
+// "only favourites". Each chip shows how many rows arming it would leave, so each must apply every
+// OTHER term and skip only its own. They were asymmetric: `inferredPasses` honoured `deletedOnly`
+// but `deletedPasses` ignored `inferredOnly`, so with "inferred only" armed the deleted chip read 2
+// while clicking it produced 1 row — a chip that lies about what it will show.
+const viewRow = (path, extra) => Object.assign({
+  name: path.split("\\").pop(), path, rel: path, category: "code", reads: 1, writes: 1,
+  createdAt: 1, updatedAt: 1, firstUsedAt: 1, lastUsedAt: 1,
+  created: "inferred", via: "dispatch", exists: true, bytes: 10
+}, extra || {});
+const viewSessions = () => [{
+  sessionId: "s1",
+  files: [
+    viewRow("C:\\w\\gone.md", { exists: false, created: "inferred" }),
+    viewRow("C:\\w\\alive.md", { exists: true, created: "inferred" }),
+    viewRow("C:\\w\\alive2.md", { exists: true, created: "confirmed" }),
+    viewRow("C:\\w\\gone2.md", { exists: false, created: "confirmed" }),
+    viewRow("C:\\w\\cfg.yml", { category: "config", exists: true, created: "inferred" })
+  ]
+}];
+const viewConditions = (extra) => f("filterConditions")(Object.assign({ query: "", typeSet: null, extSet: null }, extra));
+const countRows = (sessions, conditions) => {
+  let total = 0;
+  for (const session of sessions) for (const file of session.files) if (f("rowPasses")(file, conditions)) total += 1;
+  return total;
+};
+
+check("视图 chip 的计数必须等于点下去后的行数（已删除 / 仅推断 不得互相无视）", () => {
+  restoreDictionary();
+  const sessions = viewSessions();
+  const combos = [
+    ["none", {}],
+    ["inferredOnly", { inferredOnly: true }],
+    ["deletedOnly", { deletedOnly: true }],
+    ["favouriteOnly", { favouriteOnly: true }],
+    ["inferredOnly+typeSet", { inferredOnly: true, typeSet: { config: true } }],
+    ["deletedOnly+typeSet", { deletedOnly: true, typeSet: { config: true } }],
+    ["both", { inferredOnly: true, deletedOnly: true }]
+  ];
+  for (const [name, extra] of combos) {
+    const base = viewConditions(extra);
+    const chipDeleted = f("countDeleted")(sessions, base);
+    const chipInferred = f("countInferred")(sessions, base);
+    // What the reader actually gets by ALSO arming the chip.
+    const yieldsDeleted = countRows(sessions, viewConditions(Object.assign({}, extra, { deletedOnly: true })));
+    const yieldsInferred = countRows(sessions, viewConditions(Object.assign({}, extra, { inferredOnly: true })));
+    assert.equal(chipDeleted, yieldsDeleted,
+      "「已删除」chip 的计数必须等于点下去后的行数（组合 " + name + "）：chip=" + chipDeleted + " 实际=" + yieldsDeleted);
+    assert.equal(chipInferred, yieldsInferred,
+      "「仅推断」chip 的计数必须等于点下去后的行数（组合 " + name + "）：chip=" + chipInferred + " 实际=" + yieldsInferred);
+  }
+});
+
+check("两个视图判定函数对称：各自只忽略自己那一项", () => {
+  restoreDictionary();
+  const sessions = viewSessions();
+  // deletedPasses must reject an inferred-only row when inferredOnly is armed...
+  const inferredArmed = viewConditions({ inferredOnly: true });
+  const confirmedGone = sessions[0].files[3];
+  assert.equal(f("deletedPasses")(confirmedGone, inferredArmed), false,
+    "仅推断开启时，已删除 chip 不得把「确认创建」的行算进去");
+  // ...but it must still ignore its OWN term, or an armed toggle would read 0.
+  const deletedArmed = viewConditions({ deletedOnly: true });
+  assert.equal(f("deletedPasses")(sessions[0].files[0], deletedArmed), true,
+    "已删除 chip 不得被自己那一项清空（否则开关一开数字就变 0）");
+  const inferredOnlyArmed = viewConditions({ inferredOnly: true });
+  assert.equal(f("inferredPasses")(sessions[0].files[1], inferredOnlyArmed), true,
+    "仅推断 chip 同样不得被自己那一项清空");
+});
+
 let passed = 0;
 for (const [name, body] of cases) {
   body();

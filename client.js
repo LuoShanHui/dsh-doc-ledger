@@ -1961,17 +1961,24 @@ window.__ModuleLoader__.load({
 
     /**
      * Whether a row is a candidate for the "only deleted" toggle: it must be gone from disk and
-     * survive the search and both levels of the type filter.
+     * survive the search, both levels of the type filter, and every OTHER view term.
      *
      * Deliberately ignores `deletedOnly` itself. The chip that calls this is the control that
      * turns that term on and off, so letting the term narrow its own count would make the number
      * read 0 while the toggle is armed — the count would answer "how many pass the filter I just
      * applied" instead of "how many the filter would leave me".
+     *
+     * It does NOT ignore `inferredOnly`. This was a real defect (2026-11-25): the two view toggles
+     * were asymmetric — `inferredPasses` honoured `deletedOnly` but this one ignored
+     * `inferredOnly`, so with "inferred only" armed the deleted chip read 2 while clicking it
+     * produced 1 row. The rule is symmetric: each chip reports the rows you get if you also arm
+     * it, so each must apply the sibling term and only skip its own.
      */
     function deletedPasses(file, conditions) {
       if (file === null || file === undefined) return false;
       if (file.exists !== false) return false;
       var c = conditions || {};
+      if (c.inferredOnly === true && file.created !== "inferred") return false;
       if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
@@ -4857,7 +4864,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-25 16:29";
+      var BUILD_TAG = "2026-11-25 18:34";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -5704,7 +5711,14 @@ window.__ModuleLoader__.load({
         onClick: toggleAllCards
       }, everyOpen === true || bulkBusy === true ? t("expand.collapse") : t("expand.expand")) : null;
 
-      var summaryLine = ready ? h("div", { style: S.summary },
+      // `data-filtered-files` is a test hook, in the same spirit as `data-active-conditions` and
+      // `data-row-index`: the summary text is prose, so a regression test that parses it would break
+      // on wording changes. The number the filter chips promise must be readable exactly.
+      var summaryLine = ready ? h("div", {
+        style: S.summary,
+        "data-filtered-files": String(filterActive ? visible.files : -1),
+        "data-filtered-sessions": String(filterActive ? visible.sessions : -1)
+      },
         h("span", { style: S.summaryText },
           t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +

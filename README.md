@@ -815,7 +815,7 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - cache decisions: 13 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
 - the operation-history route: 14 assertions against the real handler on a real HTTP server (session
   ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
-- client pure functions: 105 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+- client pure functions: 107 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
 - i18n: 313 keys with matching zh/en sets, references and placeholders;
@@ -887,7 +887,7 @@ tools/harness/                 UI verification: real client.js + fake ctx + synt
 tools/route-check.mjs          host route and security regression: 46 assertions (incl. DNS rebinding + header matrix)
 tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 18 assertions
-tools/client-core-check.mjs    client pure functions: 105 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
+tools/client-core-check.mjs    client pure functions: 107 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
 tools/theme-check.mjs          theme factory: 10 assertions (two themes, dead-preset removal, key parity, pairwise distinct)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
@@ -896,10 +896,10 @@ tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon 
 tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
+tools/harness/headless-check.mjs headless UI regression: 14 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 19 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **295 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 19 + client 107 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **297 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

@@ -243,17 +243,24 @@
 
     /**
      * Whether a row is a candidate for the "only deleted" toggle: it must be gone from disk and
-     * survive the search and both levels of the type filter.
+     * survive the search, both levels of the type filter, and every OTHER view term.
      *
      * Deliberately ignores `deletedOnly` itself. The chip that calls this is the control that
      * turns that term on and off, so letting the term narrow its own count would make the number
      * read 0 while the toggle is armed — the count would answer "how many pass the filter I just
      * applied" instead of "how many the filter would leave me".
+     *
+     * It does NOT ignore `inferredOnly`. This was a real defect (2026-11-25): the two view toggles
+     * were asymmetric — `inferredPasses` honoured `deletedOnly` but this one ignored
+     * `inferredOnly`, so with "inferred only" armed the deleted chip read 2 while clicking it
+     * produced 1 row. The rule is symmetric: each chip reports the rows you get if you also arm
+     * it, so each must apply the sibling term and only skip its own.
      */
     function deletedPasses(file, conditions) {
       if (file === null || file === undefined) return false;
       if (file.exists !== false) return false;
       var c = conditions || {};
+      if (c.inferredOnly === true && file.created !== "inferred") return false;
       if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
       return matches(file, c.query);
