@@ -107,9 +107,36 @@ Origin: dsh-app://app:8080 → 403
 真机重启后，第一个来自桌面 renderer 的 `/api/config` 会写入带浏览器 `user-agent` 的 PASS 样本，
 那时才算「真机通过样本」到位。
 
-**待重启生效**：运行中的桌面版宿主进程仍持有 0.5.0 的模块（`/api/config` 无 `observed`、
-`Origin: dsh-app://app` 仍 403）。关闭并重新打开 DSH 桌面版后，宿主加载 0.8.0，
-再按 §6 复验即可。
+**已在运行中的桌面版上生效（无需重启应用）**：DSH 宿主会监听 profile 的 `cordis.patch.yml`，
+改动该文件即触发插件重载。实测（2026-11-25）：
+
+```
+live plugin version = 0.8.0
+GET /api/config → 200, observed = { host: "127.0.0.1:63406", hasOrigin: false, origin: null,
+                                    hasReferer: false, referer: null, secFetchSite: null,
+                                    hasAuthCookie: false }
+Origin: dsh-app://app      → 200   （装 0.5.0 时是 403）
+Referer: dsh-app://app/    → 200   （装 0.5.0 时是 403）
+Origin: null               → 403
+Origin: dsh-app://evil     → 403
+GET /api/all?scope=current → 200, sessions=35
+```
+
+**仍待用户操作**：桌面 renderer 里跑的仍是旧 `client.js`（`doc-ledger-client.log` 尾部停在 11-23），
+**刷新一次页面**（Ctrl+R）才会加载 0.8.0 的面板；首次打开会有一次缓存重放（引擎指纹变化，本机 82 会话约 4.5 秒）。
+PASS 样本需要 `debug: true`（当前 profile 未开启），需要时在 `cordis.patch.yml` 的 `doc-ledger` insert
+下加 `debug: true` 即可，验完删掉。
+
+## 4.4 采样文件曾被测试污染，已加隔离并重置（2026-11-25）
+
+安装与验证过程中发现一个**测试卫生缺陷**：`tools/route-check.mjs` 的探测请求会走插件的
+`recordOriginSample`，而它当时把路径硬编码在 `~/.dsh`，于是每次 `npm test` 都把合成探测形态写进
+**真机证据文件**，把真实样本挤出（文件上限 5 条）。本轮修复：新增 `DOC_LEDGER_SAMPLE_DIR` 覆盖，
+`route-check` 在整轮运行前把它指向临时目录，测试不再触碰 `~/.dsh`（已用文件哈希验证：跑完
+route-check + acceptance-auto + docs-consistency 后哈希不变）。
+
+被污染的条目共 5 条，形态：`Origin: http://127.0.0.1:1`、`Origin: unparsable`、`Origin: null`、`Origin: dsh-app://evil`、`Origin: dsh-app://app:8080`。这些**全部是合成探测，不是真实请求**，
+因此该文件已重置为空样本（只保留说明性 note），等待真机桌面流量写入真实证据。
 
 ## 5. 为什么放行 `dsh-app://app` 安全、放行 `null` 不安全
 

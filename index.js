@@ -318,8 +318,22 @@ export function isHostProtocolUrl(value) {
  * Bounded and best effort on purpose: at most `ORIGIN_SAMPLE_MAX` distinct shapes per process,
  * 200 chars per value, and a failure to write must never affect the response.
  */
-const ORIGIN_SAMPLE_FILE = join(homedir(), ".dsh", "doc-ledger-origin-sample.json");
 const ORIGIN_SAMPLE_MAX = 5;
+
+/**
+ * Where the evidence file lives.
+ *
+ * Resolved per call, not at module load, so a test can point it at a temporary directory through
+ * `DOC_LEDGER_SAMPLE_DIR`. Without that, every `npm test` run wrote its synthetic probe shapes into
+ * the developer's real `~/.dsh/doc-ledger-origin-sample.json` — which is exactly how a machine's
+ * genuine evidence gets evicted by test noise (found on 2026-11-25, after tests had overwritten it).
+ */
+function originSampleDir(override) {
+  if (typeof override === "string" && override !== "") return override;
+  const env = process.env.DOC_LEDGER_SAMPLE_DIR;
+  if (typeof env === "string" && env !== "") return env;
+  return join(homedir(), ".dsh");
+}
 
 /** The header fields that decide an origin verdict, with long values truncated. */
 export function originHeaderSample(req, reason) {
@@ -350,7 +364,7 @@ export function originHeaderSample(req, reason) {
  * temporary directory instead of writing into the real `~/.dsh`.
  */
 export function recordOriginSample(req, reason, options = {}) {
-  const dir = options.dir ?? join(homedir(), ".dsh");
+  const dir = originSampleDir(options.dir);
   const file = join(dir, "doc-ledger-origin-sample.json");
   const seen = options.seen ?? new Set();
   const sample = originHeaderSample(req, reason);

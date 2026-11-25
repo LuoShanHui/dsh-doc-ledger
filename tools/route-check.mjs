@@ -27,6 +27,18 @@ const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-route-"));
 const OUTSIDER = join(scratch, "outsider.txt");
 writeFileSync(OUTSIDER, "not part of any ledger\n", "utf8");
 
+// Redirect the plugin's evidence recorder for the WHOLE run: every rejected probe request below
+// would otherwise be appended to the developer's real `~/.dsh/doc-ledger-origin-sample.json` and
+// evict genuine evidence (measured 2026-11-25). The recorder resolves the override per call, so
+// setting it before the first request is enough.
+if (process.env.DOC_LEDGER_SAMPLE_DIR === undefined || process.env.DOC_LEDGER_SAMPLE_DIR === "") {
+  const sampleDir = mkdtempSync(join(tmpdir(), "doc-ledger-origin-run-"));
+  process.env.DOC_LEDGER_SAMPLE_DIR = sampleDir;
+  process.on("exit", () => {
+    try { rmSync(sampleDir, { recursive: true, force: true }); } catch { /* best effort */ }
+  });
+}
+
 const cleanups = [];
 const registrations = [];
 const ctx = {
@@ -267,7 +279,10 @@ check("debug 模式下首个通过请求也会落一条 PASS 样本（解 R3：�
   // The rejection-only recorder could never answer "is the desktop blocked?" — a healthy desktop
   // produces no rejections at all. With `debug: true`, the first PASSING /api/config is recorded
   // instead, so the evidence file always exists and always describes the real forwarded shape.
-  const samplePath = join(homedir(), ".dsh", "doc-ledger-origin-sample.json");
+  const dir = mkdtempSync(join(tmpdir(), "doc-ledger-origin-pass-"));
+  const previousEnv = process.env.DOC_LEDGER_SAMPLE_DIR;
+  process.env.DOC_LEDGER_SAMPLE_DIR = dir;
+  const samplePath = join(dir, "doc-ledger-origin-sample.json");
   const previous = existsSync(samplePath) ? readFileSync(samplePath, "utf8") : null;
   const debugRegistrations = [];
   const debugCtx = Object.assign({}, ctx, {
@@ -296,8 +311,9 @@ check("debug 模式下首个通过请求也会落一条 PASS 样本（解 R3：�
       await new Promise((resolve) => debugServer.close(resolve));
     }
   } finally {
-    if (previous === null) rmSync(samplePath, { force: true });
-    else writeFileSync(samplePath, previous, "utf8");
+    if (previousEnv === undefined) delete process.env.DOC_LEDGER_SAMPLE_DIR;
+    else process.env.DOC_LEDGER_SAMPLE_DIR = previousEnv;
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -441,22 +457,25 @@ check("origin 采样：被拒绝的请求形态写进本机文件，且去重 / 
   }
 });
 
-check("origin 采样：真实的被拒请求会落到磁盘（end-to-end，结束后恢复现场）", async () => {
+check("origin 采样：真实的被拒请求会落到磁盘（end-to-end，指向临时目录）", async () => {
   // The unit above pins the recorder; this proves the guard actually calls it — otherwise the
-  // desktop evidence path would be dead code. The real file is used because the path is resolved
-  // at import time; it is restored afterwards so a developer's `~/.dsh` is not polluted by a test.
-  const samplePath = join(homedir(), ".dsh", "doc-ledger-origin-sample.json");
-  const previous = existsSync(samplePath) ? readFileSync(samplePath, "utf8") : null;
+  // desktop evidence path would be dead code. `DOC_LEDGER_SAMPLE_DIR` redirects the file so a test
+  // can never evict the developer's real evidence (it did, before this override existed).
+  const dir = mkdtempSync(join(tmpdir(), "doc-ledger-origin-e2e-"));
+  const previous = process.env.DOC_LEDGER_SAMPLE_DIR;
+  process.env.DOC_LEDGER_SAMPLE_DIR = dir;
   try {
     const r = await callRaw("attacker.test", "/api/all", { origin: "http://attacker.test" });
     assert.equal(r.status, 403);
+    const samplePath = join(dir, "doc-ledger-origin-sample.json");
     assert.ok(existsSync(samplePath), "被拒绝的真实请求必须留下样本文件：" + samplePath);
     const document = JSON.parse(readFileSync(samplePath, "utf8"));
     assert.ok(Array.isArray(document.samples) && document.samples.length > 0);
     assert.ok(document.samples.some((sample) => sample.reason && sample.reason.indexOf("Host") >= 0), "样本要带拒绝原因");
   } finally {
-    if (previous === null) rmSync(samplePath, { force: true });
-    else writeFileSync(samplePath, previous, "utf8");
+    if (previous === undefined) delete process.env.DOC_LEDGER_SAMPLE_DIR;
+    else process.env.DOC_LEDGER_SAMPLE_DIR = previous;
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
