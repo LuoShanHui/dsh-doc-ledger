@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { CACHE_GRAPH, ENGINE_FINGERPRINT, ENGINE_RULES, ENGINE_SOURCE_HASH, LEDGER_ENGINE, cacheGraphProblems, cachesInvalidatedBy, cleanObsoleteFiles, ledgerReusable, normalizeRecords } from "../index.js";
+import { CACHE_GRAPH, ENGINE_FINGERPRINT, ENGINE_RULES, ENGINE_SOURCE_HASH, LEDGER_ENGINE, cacheGraphProblems, cachesInvalidatedBy, cleanObsoleteFiles, isLocalPath, ledgerReusable, normalizeRecords } from "../index.js";
 import { categoryOf } from "../lib/ledger.js";
 
 const NOW = 1_000_000;
@@ -174,6 +174,26 @@ check("客户端按 channelRev 只补通道变化，不改 rev", () => {
   // ...and the frame must not have grown a second copy of the rule.
   const frame = read("120-frame-inner.js");
   assert.equal(/channelRevRef/.test(frame), false, "第二部分缓存逻辑不得回到 FrameInner");
+});
+
+check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循环冻 20 秒）", () => {
+  // Measured 2026-11-25 on the real machine: a row whose path was a "literal" guess at a network
+  // share made statSync block for 20 049 ms — the full SMB timeout. Node is single-threaded, so the
+  // panel's own HTTP server stalled with it (the "load all sessions" view looked hung; even
+  // /api/config took >2 s mid-replay). Only drive-letter paths may be stat'ed.
+  for (const local of ["C:\\a\\b.md", "E:\\x\\y.java", "D:/a/b.md", "c:\\lower\\case.txt"]) {
+    assert.equal(isLocalPath(local), true, "must be treated as local: " + local);
+  }
+  for (const remote of ["\\\\server\\share\\x.md", "relative.md", "", "https://x/y.md", "//server/share/x.md"]) {
+    assert.equal(isLocalPath(remote), false, "must NOT be stat'ed: " + remote);
+  }
+  // The guard is pointless if statOf ignores it.
+  const source = readFileSync(fileURLToPath(new URL("../index.js", import.meta.url)), "utf8");
+  const from = source.indexOf("function statOf(");
+  assert.ok(from > 0, "index.js must still define statOf");
+  const statOf = source.slice(from, from + 1200);
+  assert.ok(statOf.indexOf("isLocalPath(path)") > 0, "statOf 必须先判 isLocalPath，再 statSync");
+  assert.ok(statOf.indexOf("exists: null") > 0, "网络路径的存在性必须是 unknown(null)，不能谎报为已删除");
 });
 
 // --- obsolete-file cleanup -------------------------------------------------

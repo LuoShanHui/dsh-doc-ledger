@@ -550,6 +550,17 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 
 ## 踩过的坑
 
+### 一个死 UNC 路径能把整个宿主冻 20 秒
+
+台账里出现了一行 `\\server\share\x.md` —— 它是从某个会话正文里用「literal」启发式**猜**出来的路径，
+机器上根本没有这台服务器。旧实现给每一行都同步 `statSync` 求大小与存在性，而这个路径的 SMB 解析
+会阻塞**整整 20 049 ms**（实测）。Node 是单线程，所以宿主的事件循环一起冻住：面板自己的 HTTP 服务也停摆，
+「加载全部会话」看起来像卡死，`/api/config` 在重放期间也要 2 秒以上。
+
+**修法**：只对盘符绝对路径（`C:\…` / `D:/…`）做同步 stat；UNC、相对路径、URL 形状一律给
+`exists: null`（未知），既不阻塞也不谎报「已删除」。实测：默认页冷重放 **20.9 s → 0.9 s**，
+limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按本地磁盘假设」——一个猜出来的路径就够拖垮全进程。
+
 每条按**现象 → 根因 → 修法**写；长篇复现步骤留在正文对应小节，这里用链接指过去。
 
 ### 宿主 API 契约
@@ -793,7 +804,7 @@ tools/preview-decode-check.mjs 解码回归：10 个编码场景
 tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合成台账（npm run harness）
 tools/route-check.mjs          宿主路由与安全回归：46 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
 tools/file-uses-check.mjs      操作记录路由回归：14 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404）
-tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分：18 项
+tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分 + 网络路径 stat 守卫：19 项
 tools/client-core-check.mjs    客户端纯函数回归：105 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
 tools/theme-check.mjs          主题工厂回归：10 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token）
 tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳，按分区选择；文件大小后缀）
@@ -806,7 +817,7 @@ tools/registry-check.mjs       市场条目：图标路径真实存在、awesome
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 46 + 操作记录 14 + 缓存 18 + 客户端 105 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 18 = **294 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
+`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 46 + 操作记录 14 + 缓存 19 + 客户端 105 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 18 = **295 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，

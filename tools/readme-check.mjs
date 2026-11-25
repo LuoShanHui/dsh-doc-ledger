@@ -48,12 +48,15 @@ check("两版 `###` 小节的顺序一一对应（踩坑四小节位置一致）
     return out;
   };
   const all = (text) => headings(text, "###");
-  assert.equal(trapsOf(en).length, 4, "README.md 'Traps we hit' must keep 4 subsections");
-  assert.equal(trapsOf(zh).length, 4, "README.zh.md '踩过的坑' must keep 4 subsections");
-  // Same absolute position: the four traps subsections are the last four h3 before Routes.
+  assert.ok(trapsOf(en).length >= 4, "README.md 'Traps we hit' must keep at least 4 subsections");
+  assert.ok(trapsOf(zh).length >= 4, "README.zh.md '踩过的坑' must keep at least 4 subsections");
+  // Same absolute positions: the traps subsections must occupy the same slots in both files.
+  const trapsEn = trapsOf(en).length;
+  const trapsZh = trapsOf(zh).length;
+  assert.equal(trapsEn, trapsZh, "两版的踩坑小节数量必须一致（en " + trapsEn + " / zh " + trapsZh + "）");
   assert.deepEqual(
-    all(en).slice(-4).map((_, i) => all(en).length - 4 + i),
-    all(zh).slice(-4).map((_, i) => all(zh).length - 4 + i),
+    all(en).slice(-trapsEn).map((_, i) => all(en).length - trapsEn + i),
+    all(zh).slice(-trapsZh).map((_, i) => all(zh).length - trapsZh + i),
     "traps subsections must sit at the same positions in both files"
   );
 });

@@ -658,6 +658,21 @@ invalidates every entry rather than producing a wrong answer, and at most 250 se
 
 ## Traps we hit
 
+### One dead UNC path can freeze the whole host for 20 s
+
+The ledger contained a row for `\\server\share\x.md` — a path the "literal" heuristic had
+**guessed** from a session's prose; that server does not exist. The old code ran a synchronous
+`statSync` on every row to get size and existence, and resolving that one path blocked for
+**20 049 ms** (measured) — the full SMB timeout. Node is single-threaded, so the host's event loop froze
+with it: the panel's own HTTP server stalled, the "load all sessions" view looked hung, and
+`/api/config` took over 2 s while the replay was in flight.
+
+**Fix**: only drive-letter absolute paths (`C:\…` / `D:/…`) are stat'ed synchronously;
+UNC, relative and URL-shaped paths get `exists: null` (unknown) instead — no blocking, and no
+lying "deleted" mark. Measured after the fix: default page cold replay **20.9 s → 0.9 s**, limit=300
+**20.3 s → 0.3 s**. The lesson: never assume synchronous IO costs what a local disk costs — one guessed
+path is enough to stall the whole process.
+
 Each entry follows **symptom → cause → fix**. These are the ones that cost real time; the details live here
 rather than being scattered through the reference above.
 
@@ -871,7 +886,7 @@ tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
 tools/route-check.mjs          host route and security regression: 46 assertions (incl. DNS rebinding + header matrix)
 tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
-tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05) and the rev/channelRev split: 18 assertions
+tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 18 assertions
 tools/client-core-check.mjs    client pure functions: 105 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
 tools/theme-check.mjs          theme factory: 10 assertions (two themes, dead-preset removal, key parity, pairwise distinct)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
@@ -884,7 +899,7 @@ tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, C
 tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 18 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **294 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 19 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **295 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

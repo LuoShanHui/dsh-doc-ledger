@@ -32,11 +32,11 @@ the issue ids (#n / Oxx) are quoted per item.
 | Export as a file (the download half of #12) | The export menu offers "Download as a Markdown / CSV file" (Blob + `<a download>`) with the same content and header as the copy actions; a sandboxed origin that refuses the download degrades to the clipboard with a clear message. Exports gain a star / note column, so a note travels with the file |
 | Capability table declared once (O01's light layer) | `/api/config`'s `capabilities` now comes from walking `HOST_CAPABILITIES` (`sessionQuery` / `webServer` / `logger`, each with a `probe()` and a missing-capability sentence), so the declaration and the panel's degraded banner read the same data. `route-check` pins that every capability is probed and reported and that every `degraded` entry carries a readable detail |
 | Cache invalidation graph (the feasible part of O05) | The medium, dependencies and clearing reasons of nine caches are declared in one place (`CACHE_GRAPH`), and `invalidate(reason)` is the single invalidation entry point. The assertion pins the **invariant** — "a cache must be cleared by every reason that clears anything it is derived from" — rather than a list of TTLs. `force=1` now goes through `invalidate("disk")` |
-| Verification | New `tools/file-uses-check.mjs` (14 assertions: session ownership, cross-session aggregation, field allowlist, ETag 304, cold-process 404); client pure functions 82 → 105; cache 13 → 18; report 4 → 6; headless UI contracts 10 → 13 (the drawer and the favourites loop) |
+| Verification | New `tools/file-uses-check.mjs` (14 assertions: session ownership, cross-session aggregation, field allowlist, ETag 304, cold-process 404); client pure functions 82 → 105; cache 13 → 19; report 4 → 6; headless UI contracts 10 → 13 (the drawer and the favourites loop) |
 
 ## Verification
 
-- `npm test`: **294 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
+- `npm test`: **295 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
   operation-history route suite and the favourites / notes assertions.
 - `npm run check:ui`: thirteen user-visible contracts, including "the drawer groups by session" and
   "a star appears and the condition bar agrees".

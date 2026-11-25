@@ -302,6 +302,23 @@ export function isHostProtocolUrl(value) {
 }
 
 /**
+ * Whether a path can be stat'ed synchronously without risking a network stall.
+ *
+ * Measured on this machine (2026-11-25): one row whose path was `\\server\share\x.md` (a "literal"
+ * guess extracted from a session that merely *mentioned* a network share) made `statSync` block for
+ * **20 049 ms** — the full SMB timeout. Node is single-threaded, so that froze the whole host event
+ * loop, including the HTTP server the panel is served from: the "load all sessions" view appeared
+ * to hang, and even `/api/config` took >2 s to answer while it was in progress.
+ *
+ * Only drive-letter absolute paths are stat'ed. UNC / relative / device paths keep the ledger's own
+ * verdict (`exists: null` = unknown) instead of blocking, so a row like that shows as unverified
+ * rather than pretending to be deleted.
+ */
+export function isLocalPath(value) {
+  return typeof value === "string" && /^[a-zA-Z]:[\\/]/.test(value);
+}
+
+/**
  * The desktop link evidence recorder.
  *
  * It used to record only the shapes the origin guard REJECTED, on the assumption that the desktop
@@ -686,6 +703,16 @@ export function apply(ctx, config = {}) {
     const hit = existsCache.get(path);
     const now = Date.now();
     if (hit !== undefined && now - hit.at < EXISTS_TTL_MS) return hit;
+    // Never stat a path outside a local drive. A UNC path is resolved over SMB and a dead share
+    // blocks `statSync` for the entire SMB timeout (measured 20 s for one bogus row), which stalls
+    // the whole host event loop — the panel's own HTTP server included. The cached `null` verdict
+    // means "unknown", so the row is neither hidden nor marked deleted.
+    if (!isLocalPath(path)) {
+      const unknown = { at: now, exists: null, bytes: null };
+      if (existsCache.size >= EXISTS_CACHE_MAX) existsCache.clear();
+      existsCache.set(path, unknown);
+      return unknown;
+    }
     let entry = { at: now, exists: false, bytes: null };
     try {
       const info = statSync(path);
