@@ -95,6 +95,16 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 
 **仍未做（需要你或真机）**：B 层刷新后目视、C 层 11 项目视、`v0.8.0` tag、`npm publish`、0.6.1 是否补发。
 
+### 一条命令复核全部自动门禁
+
+```bash
+npm test && npm run check:ui && npm run check:client && npm run acceptance:auto
+```
+
+预期：`npm test` **294 项 / 14 支**、`check:ui` **13 条**、`check:client` 逐字节一致（23 分片）、
+`acceptance:auto` A 层 **16 项 PASS** 并打印 `发布状态：pending N / 45 天`。
+任何一项非零退出都不要继续后面的发布步骤。
+
 ## 产物归属（`deliverables/`）
 
 三份评审 / 复核文档在 `deliverables/software-company/` 下并已进 git（`4643f67` / `76db9b2` 起）。
