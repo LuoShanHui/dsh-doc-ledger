@@ -14,6 +14,8 @@
    注意 pnpm 的 `file:` 是一次性拷贝，装完要核对 `node_modules/dsh-doc-ledger/package.json` 的 version 与 `client.js` 字节数，
    确认不是旧 bundle（见 `docs/release-v0.6.0.md`）。
 
+> **本清单同时覆盖 0.7.0**：0.7.0 未单独发版，改动已并入 0.8.0；`docs/acceptance-0.7.0.md` 只作留档。
+
 ## A 层 · 自动可验（可直接勾）
 
 `npm run acceptance:auto` 会跑引擎 / 客户端纯函数 / i18n / 文档一致性 / 产物逐字节 / 无头 UI 六个门禁，
