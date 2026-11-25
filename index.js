@@ -2507,7 +2507,7 @@ export function apply(ctx, config = {}) {
       const url = new URL(req.url ?? base, "http://127.0.0.1");
       const blocked = originProblem(req);
       if (blocked !== "") {
-        // The desktop `file://` shape that might be blocked by mistake is exactly what gets
+        // The shape a healthy desktop forwards (and any rejected probe) is exactly what gets
         // recorded here (bounded, best effort). The rule does NOT change; the evidence does exist.
         try {
           recordOriginSample(req, blocked, { seen: originSampleSeen });

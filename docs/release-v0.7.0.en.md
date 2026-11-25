@@ -3,7 +3,7 @@
 [Chinese](release-v0.7.0.md) · **English**
 
 0.7.0 adds no user-visible capability. It implements the "0.7.0 stable release" list from the optimization
-review (`deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md`): make the ledger
+review (`dsh-doc-ledger-optimization-review-2026-11-20.md`, an internal review record): make the ledger
 trustworthy first, explain the complexity that already exists, align docs and marketplace material, and move
 acceptance into CI.
 
@@ -28,7 +28,7 @@ acceptance into CI.
 
 ## Still unverified (release gate)
 
-A real Cordis installation (pnpm install + the `cordis.patch.yml` insert) and desktop `file://` slot props /
+A real Cordis installation (pnpm install + the `cordis.patch.yml` insert) and desktop (`dsh-app://app/`) slot props /
 iframe mounting; the desktop request-header shape needs one real-machine sample. See the itemised checklist in
 [`acceptance-0.7.0.md`](acceptance-0.7.0.md).
 

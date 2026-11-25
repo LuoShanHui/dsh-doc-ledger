@@ -93,12 +93,23 @@ check("英文版只用 en-* 截图，中文版用 zh-*（首图除外）", () =>
   assert.deepEqual(pngs(en).filter((p) => !p.includes("en-")), [], "README.md must use en-* screenshots only");
   assert.deepEqual(pngs(zh).filter((p) => p.includes("en-")), [], "README.zh.md must not use en-* screenshots");
 });
+/**
+ * Match a npm `files` entry against a relative path, with the same glob semantics npm uses for a
+ * single-star entry: `docs/*.png` covers `docs/en-overview.png`.
+ */
+function filesEntryMatches(entry, rel) {
+  if (!entry.includes("*")) return rel === entry || rel.startsWith(entry.replace(/\/$/, "") + "/");
+  const escape = (part) => part.replace(/[.+?^${}()|[\]\\]/g, (ch) => "\\" + ch).replace(/\*/g, "[^/]*");
+  return new RegExp("^" + entry.split("/").map(escape).join("/") + "$").test(rel);
+}
+
+
 check("npm 包会把 README 引用的每张图都带上", () => {
-  // 只有 docs 整个目录进了 `files`，两版 README 的 9 张 en-*/zh-* 截图才不会在 npm 包里裂掉。
-  // 之前只列了 en-overview / zh-overview 两张，其余 7 张发布后是死链。
+  // `files` 现在是显式白名单（2026-11-25 收紧：整个 docs/ 进包会带上验收清单与内部记录），
+  // 所以这里按 glob 语义逐个核对 README 引用的图，收紧白名单时不能悄悄弄裂一张。
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const files = pkg.files ?? [];
-  const covered = (rel) => files.some((entry) => rel === entry || rel.startsWith(entry.replace(/\/$/, "") + "/"));
+  const covered = (rel) => files.some((entry) => filesEntryMatches(entry, rel));
   const referenced = new Set();
   for (const text of [en, zh]) {
     for (const m of text.matchAll(/!\[[^\]]*\]\(([^)#?]+)/g)) {

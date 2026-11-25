@@ -65,7 +65,12 @@
     "CHANGELOG.md",
     "SECURITY.md",
     "LICENSE",
-    "docs"
+    "docs/i18n.md",
+    "docs/i18n-strings.md",
+    "docs/icon.svg",
+    "docs/icon-512.png",
+    "docs/social-preview.png",
+    "docs/*.png"
   ],
   "publishConfig": {
     "access": "public"

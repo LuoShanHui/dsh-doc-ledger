@@ -4,7 +4,7 @@
 
 0.7.0 made the ledger trustworthy and the existing complexity explainable. 0.8.0 starts **handing the user
 what the engine had been computing all along**. It implements the 0.8.0 lists (items ⑦ and ⑨) from the
-optimization review (`deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md`);
+optimization review (`dsh-doc-ledger-optimization-review-2026-11-20.md`, an internal review record);
 the issue ids (#n / Oxx) are quoted per item.
 
 ## What changed
@@ -23,7 +23,7 @@ the issue ids (#n / Oxx) are quoted per item.
 | Fourth O06 slice | `119-preview.js` (`usePreviewModal`) moves the quick-look dialog's state, loaders, focus trap and whole tree out of the panel: `FrameInner` 2030 → 1800 lines, `useState` 27 → 24; 2239 → 1800 / 35 → 24 cumulatively |
 | Unreleased dwell limit | `npm run acceptance:auto` now prints "pending N / 45 days (owner)" first and warns past the limit, so a release cannot silently become a zombie |
 | Desktop support (Plan B′) | The real machine disproved the "desktop is `file://`" premise: the renderer uses the host's privileged scheme **`dsh-app://app/`**, and `/doc-ledger/*` is forwarded to the loopback port by the Electron main process (stripping host/origin/cookie/sec-fetch-site, injecting `dsh-auth-token`) — so the desktop was working all along. Implemented an **exact** host-protocol allowlist (`dsh-app://app` allowed; `evil`, port-confused and `null` still rejected), the `observed` field on `/api/config`, a PASS sample under `debug`, and 9 desktop assertions (route-check 37 → 46); 15 `file://` document claims corrected and guarded by a consistency assertion |
-| Layered acceptance + sample capture (remediation P0) | The checklist is now A (auto-verifiable: `npm run acceptance:auto` prints a PASS table) / B (the one real-machine `file://` sample, the only security-relevant gate) / C (human visual). Every request rejected by `originProblem` has its header shape written to `~/.dsh/doc-ledger-origin-sample.json` (deduped, truncated, capped), so one desktop attempt produces the evidence — the rule itself is untouched |
+| Layered acceptance + sample capture (remediation P0) | The checklist is now A (auto-verifiable: `npm run acceptance:auto` prints a PASS table) / B (desktop forwarding-link review, the only manual security step) / C (human visual). Every request rejected by `originProblem` has its header shape written to `~/.dsh/doc-ledger-origin-sample.json` (deduped, truncated, capped), so one desktop attempt produces the evidence — the rule itself is untouched |
 | Checkers off the whitelist (remediation 3.3 / 3.4) | `docs-consistency-check` went from a 10-file enumeration to a `docs/` directory scan with a version-based historical exemption; `i18n-check`'s dynamic prefix expansion became an explicit allowlist (theme ids derived from `THEME_ORDER`), restoring dead-key detection |
 | O06 slices 1-3 | `115-overlays.js` (drawer + favourites/notes), `118-export.js` (pure export builders), `117-prefs.js` (sort / layout preferences): `FrameInner` 2239 → **2030 lines**, `useState` 35 → **27**, with the guard tightened each time. The export slice also exposed and fixed a real defect: the Markdown row was one cell short |
 | First O06 slice | New `src/client/115-overlays.js` (`useAnnotations` / `useUsesDrawer`) moves the drawer and the favourites / notes state out of `FrameInner`: 2239 → 2110 lines, `useState` 35 → 32, plus a structural guard that forbids moving them back. This is step one of "stop the growth curve first, then talk about the full re-cut" |
@@ -32,11 +32,11 @@ the issue ids (#n / Oxx) are quoted per item.
 | Export as a file (the download half of #12) | The export menu offers "Download as a Markdown / CSV file" (Blob + `<a download>`) with the same content and header as the copy actions; a sandboxed origin that refuses the download degrades to the clipboard with a clear message. Exports gain a star / note column, so a note travels with the file |
 | Capability table declared once (O01's light layer) | `/api/config`'s `capabilities` now comes from walking `HOST_CAPABILITIES` (`sessionQuery` / `webServer` / `logger`, each with a `probe()` and a missing-capability sentence), so the declaration and the panel's degraded banner read the same data. `route-check` pins that every capability is probed and reported and that every `degraded` entry carries a readable detail |
 | Cache invalidation graph (the feasible part of O05) | The medium, dependencies and clearing reasons of nine caches are declared in one place (`CACHE_GRAPH`), and `invalidate(reason)` is the single invalidation entry point. The assertion pins the **invariant** — "a cache must be cleared by every reason that clears anything it is derived from" — rather than a list of TTLs. `force=1` now goes through `invalidate("disk")` |
-| Verification | New `tools/file-uses-check.mjs` (14 assertions: session ownership, cross-session aggregation, field allowlist, ETag 304, cold-process 404); client pure functions 82 → 91; cache 13 → 16; report 4 → 6; headless UI contracts 10 → 13 (the drawer and the favourites loop) |
+| Verification | New `tools/file-uses-check.mjs` (14 assertions: session ownership, cross-session aggregation, field allowlist, ETag 304, cold-process 404); client pure functions 82 → 105; cache 13 → 18; report 4 → 6; headless UI contracts 10 → 13 (the drawer and the favourites loop) |
 
 ## Verification
 
-- `npm test`: **293 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
+- `npm test`: **294 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
   operation-history route suite and the favourites / notes assertions.
 - `npm run check:ui`: thirteen user-visible contracts, including "the drawer groups by session" and
   "a star appears and the condition bar agrees".
@@ -58,6 +58,6 @@ Or from npm: `"dsh-doc-ledger": "0.8.0"`.
 
 ## Still unverified (release gate)
 
-A real Cordis install, the desktop `file://` slot props / iframe mount, and a request-header sample; plus one
+A real Cordis install, the desktop (`dsh-app://app/`) slot props / iframe mount, and a forwarding-link review; plus one
 real-machine measurement of how long the `uses` drawer takes to replay a very large session. The itemised
 checklist is [`acceptance-0.8.0.md`](acceptance-0.8.0.md).

@@ -42,7 +42,7 @@ dsh-app://app/ 页面
 | `Sec-Fetch-Site` | **无**（被剥离） | Fetch Metadata 检查在桌面版上跳过 |
 | `Referer` | 通常无；若出现则为 `dsh-app://app/` | **未被剥离**，也是方案 B′ 要放行的那个值 |
 
-## 4. 规则矩阵（方案 B′ 的契约，由 `tools/route-check.mjs` 的 8 条桌面断言守着）
+## 4. 规则矩阵（方案 B′ 的契约，由 `tools/route-check.mjs` 的 9 条桌面断言守着）
 
 | Host | Sec-Fetch-Site | Origin | Referer | 结果 | 说明 |
 |---|---|---|---|---|---|
@@ -69,7 +69,7 @@ dsh-app://app/ 页面
 | 仅 `Cookie: dsh-auth-token=probe`（宿主转发后的真实形态） | **200** | 桌面版今天可用；插件看到的就是「非浏览器客户端」 |
 
 本工作区 0.8.0 的方案 B′ 把前两行的 403 改成 200（精确白名单），并保留后两行的语义；
-对应断言在 `tools/route-check.mjs` 的「桌面版」段落。真机装 0.8.0 后应复测同一张表。
+对应 9 条断言在 `tools/route-check.mjs` 的「桌面版」段落。真机装 0.8.0 后应复测同一张表。
 
 ## 4.2 §8-7 证据：运行中的桌面版当前就有数据（插件 0.5.0）
 

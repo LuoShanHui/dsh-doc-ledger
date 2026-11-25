@@ -4857,7 +4857,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-23 16:08";
+      var BUILD_TAG = "2026-11-25 16:29";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -5023,7 +5023,7 @@ window.__ModuleLoader__.load({
        * Save one export as a file (#12's "download instead of copy" half).
        *
        * A Blob + `<a download>` is the only dependency-free way to produce a file from a plugin
-       * page, and it is not guaranteed under a desktop `file://` origin. So the failure path is
+       * page, and it is not guaranteed under the desktop's `dsh-app://app/` origin. So the failure path is
        * not an error dialog: it falls back to the clipboard, which always works, and says so.
        */
       var downloadText = function (text, format) {

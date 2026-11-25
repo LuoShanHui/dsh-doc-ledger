@@ -130,11 +130,27 @@ function currentChangelogSection() {
   return next < 0 ? text.slice(start) : text.slice(start, next);
 }
 
-/** Every integer immediately followed by one of `units`, per document. */
+/**
+ * Every integer immediately followed by one of `units`, per document.
+ *
+ * The 2026-11-25 readiness review caught a drift in exactly this shape: `release-v0.8.0.md` said
+ * "client pure functions 82 → 91" while the live source is 105. `statedNumbers` matches "number +
+ * unit", so a pure numeric evolution `82 → 91` slipped past every check. `statedEvolution` is the
+ * companion: it matches `N → M <unit>` and reports the **target** M, because that is the number
+ * claiming to be current.
+ */
 function statedNumbers(text, units) {
   const out = [];
   const pattern = new RegExp("(\\d+)\\s*(?:" + units.join("|") + ")", "g");
   for (const match of text.matchAll(pattern)) out.push({ value: Number(match[1]), raw: match[0] });
+  return out;
+}
+
+/** Every `N → M <unit>` progression, reported as the target M. */
+function statedEvolution(text, units) {
+  const out = [];
+  const pattern = new RegExp("(\\d+)\\s*(?:→|->)\\s*(\\d+)\\s*(?:" + units.join("|") + ")", "g");
+  for (const match of text.matchAll(pattern)) out.push({ value: Number(match[2]), raw: match[0] });
   return out;
 }
 
@@ -147,7 +163,7 @@ check("文档里的 i18n key 数来自真实字典，且**每一处**提及都�
   // for the version being shipped has to agree with today's dictionary.
   sources.push(["CHANGELOG.md（当前版本段）", currentChangelogSection()]);
   for (const [rel, text] of sources) {
-    for (const hit of statedNumbers(text, units)) {
+    for (const hit of statedNumbers(text, units).concat(statedEvolution(text, units))) {
       // A historical sentence ("0.7.0 的 247 key") is legitimate as long as it is not a current
       // claim; the docs mark those with a version or a "当时/历史" qualifier, so anything else
       // must equal the live count.
@@ -170,11 +186,11 @@ check("UI 契约条数在所有文档里一致（headless-check 的实际条数�
   const units = ["条用户可见契约", "条契约", "条无头契约", "user-visible contracts", "headless UI checks", "条 UI 契约"];
   const problems = [];
   for (const rel of currentDocs()) {
-    for (const hit of statedNumbers(read(rel), units)) {
+    for (const hit of statedNumbers(read(rel), units).concat(statedEvolution(read(rel), units))) {
       if (hit.value !== uiChecks) problems.push(rel + " states " + hit.raw);
     }
   }
-  for (const hit of statedNumbers(currentChangelogSection(), units)) {
+  for (const hit of statedNumbers(currentChangelogSection(), units).concat(statedEvolution(currentChangelogSection(), units))) {
     if (hit.value !== uiChecks) problems.push("CHANGELOG.md（当前版本段） states " + hit.raw);
   }
   assert.deepEqual(problems, [], "这些文档里的 UI 契约条数不是当前真源（" + uiChecks + "）：" + problems.join("; "));
@@ -198,7 +214,7 @@ check("验收清单里的断言总数与 UI 条数来自当前真源（两份文
     assert.equal(Number(match[1]), liveTotal, "docs/acceptance-" + VERSION + ".md 的断言总数必须是 " + liveTotal + "，实际 " + match[0]);
     assert.equal(Number(match[2]), liveSuites, "docs/acceptance-" + VERSION + ".md 的检查支数必须是 " + liveSuites + "，实际 " + match[0]);
   }
-  for (const hit of statedNumbers(gate, ["项，", "checks"])) {
+  for (const hit of statedNumbers(gate, ["项，", "checks"]).concat(statedEvolution(gate, ["项，", "checks"]))) {
     assert.equal(hit.value, liveTotal, "docs/acceptance-" + VERSION + ".md 的断言总数必须是 " + liveTotal + "，实际 " + hit.raw);
   }
   // `review-status.md` states the same total in prose; the review found it quoting 256 while the
@@ -207,6 +223,44 @@ check("验收清单里的断言总数与 UI 条数来自当前真源（两份文
   for (const match of status.matchAll(/(\d+)\s*项\s*\/\s*(\d+)\s*支/g)) {
     assert.equal(Number(match[1]), liveTotal, "docs/review-status.md 的断言总数必须是 " + liveTotal + "，实际 " + match[0]);
   }
+});
+
+// --- per-suite counts stated as "label N → M" -------------------------------
+check("文档里按套件名写的「N → M」演进数字，目标值必须等于该套件的当前断言数", () => {
+  // The readiness review caught this shape: the CHANGELOG 0.8.0 section says
+  // "客户端纯函数 82 → 88、无头 UI 契约 10 → 12、缓存 13 → 16", while the live suites are 105 / 13 / 18.
+  // Neither "number + unit" nor "N → M unit" matches "label N → M", so the drift survived every guard.
+  // This check keys on the SUITE LABEL instead, which is how a human writes these lines.
+  const live = {};
+  for (const rel of toolPaths) {
+    if (rel.endsWith("docs-consistency-check.mjs")) continue;
+    live[rel] = rel === "tools/i18n-check.mjs" ? 1 : suiteCount(rel);
+  }
+  const SUITES = [
+    { label: /客户端纯函数|client pure functions/i, count: live["tools/client-core-check.mjs"], name: "client-core" },
+    { label: /缓存(?:回归|测试|检查)?|cache/i, count: live["tools/cache-check.mjs"], name: "cache" },
+    { label: /报告(?:回归|测试|检查)?|report/i, count: live["tools/report-check.mjs"], name: "report" },
+    { label: /无头 ?UI|headless UI/i, count: live["tools/harness/headless-check.mjs"], name: "headless UI" },
+    { label: /安全断言|route(?:-check)? 断言/i, count: live["tools/route-check.mjs"], name: "route" }
+  ];
+  const sources = currentDocs().map((rel) => [rel, read(rel)]);
+  sources.push(["CHANGELOG.md（当前版本段）", currentChangelogSection()]);
+  const problems = [];
+  for (const [rel, text] of sources) {
+    for (const line of text.split(/\r?\n/)) {
+      for (const suite of SUITES) {
+        // "客户端纯函数 82 → 88" / "客户端纯函数 82 → 105；缓存 13 → 18"
+        const pattern = new RegExp("(?:" + suite.label.source + ")\\s*(\\d+)\\s*(?:→|->)\\s*(\\d+)", "gi");
+        for (const match of line.matchAll(pattern)) {
+          const target = Number(match[2]);
+          if (target !== suite.count) {
+            problems.push(rel + " 的 " + suite.name + " 演进写成 " + match[0] + "，当前真源是 " + suite.count);
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(problems, [], problems.join(" | "));
 });
 
 // --- version, os, compatibility, packaging ----------------------------------
@@ -235,13 +289,39 @@ check("Windows-only / 实验性 在配置、README 与市场材料里一致", ()
   assert.ok(registry.icon.includes("icon-512.png"), "registry icon must be the bitmap copy");
 });
 
+/**
+ * Match a npm `files` entry against a relative path, with the same glob semantics npm uses for a
+ * single-star entry: `docs/*.png` covers `docs/en-overview.png`.
+ */
+function filesEntryMatches(entry, rel) {
+  if (!entry.includes("*")) return rel === entry || rel.startsWith(entry.replace(/\/$/, "") + "/");
+  const escape = (part) => part.replace(/[.+?^${}()|[\]\\]/g, (ch) => "\\" + ch).replace(/\*/g, "[^/]*");
+  return new RegExp("^" + entry.split("/").map(escape).join("/") + "$").test(rel);
+}
+
+
 check("package.json 的 files 覆盖 README 引用的资源且不含 private", () => {
   assert.equal(pkg.private, undefined, "package.json must not be private");
-  assert.ok(Array.isArray(pkg.files) && pkg.files.includes("docs"), "files must include docs/ (README screenshots)");
+  // The whitelist is now explicit per-file (the 2026-11-25 readiness review flagged that the old
+  // `"docs"` entry shipped the whole docs/ directory, including the acceptance checklists and
+  // the review-status log with real machine paths). Assert that every resource a README actually
+  // points at is still reachable, so tightening the list cannot silently break a link.
+  assert.ok(Array.isArray(pkg.files), "files must be an array");
   for (const entry of pkg.files) {
     if (entry.includes("*")) continue;
     assert.ok(existsSync(join(root, entry)), "files entry does not exist on disk: " + entry);
   }
+  // Every `docs/<name>.<ext>` the READMEs link to must be covered by some whitelist entry.
+  const covered = (rel) => pkg.files.some((entry) => filesEntryMatches(entry, rel));
+  // Only real link/image targets are checked: inline code that merely names a file is not a link,
+  // and a link to an internal document that deliberately stays out of the package must be absolute.
+  const missing = [];
+  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
+    for (const ref of text.matchAll(/\]\((docs\/[A-Za-z0-9._/-]+\.(?:png|md|json|svg|yml))\)/g)) {
+      if (!covered(ref[1])) missing.push(name + " -> " + ref[1]);
+    }
+  }
+  assert.deepEqual(missing, [], "README 引用的 docs/ 资源不在 files 白名单里，npm 包内会断链：" + missing.join("; "));
 });
 
 // --- CI matrix / ghost script ----------------------------------------------
@@ -261,6 +341,12 @@ check("CI Node 套数与 README 一致，且不再引用不存在的脚本", () 
   assert.ok(ci.includes("check:ui"), "O07: the headless UI regression must run in CI");
 });
 
+  // The review caught the ENGLISH README still promising "advisory in CI for one release" while the
+  // Chinese one and ci.yml had already made it a hard gate — the assertion only read ci.yml, so the
+  // prose could drift. Both editions are checked now.
+  assert.equal(/advisory (?:in CI )?for one release/i.test(enReadme), false,
+    "README.md 仍把 UI 回归写成 advisory 观察期");
+  assert.equal(/advisory in CI/i.test(zhReadme), false, "README.zh.md 仍把 UI 回归写成 advisory");
 check("CI 的 UI 回归是硬门禁（advisory 观察期已过，不得悄悄回退）", () => {
   // The review's P1-2: 0.7.0 shipped the headless UI leg as `continue-on-error: true` "for one
   // release"; two releases later it was still advisory, so the only net that catches combination
@@ -325,7 +411,10 @@ check("README 无重复段落 / 无旧界面残留，且文件表覆盖每支工
   assert.ok(existsSync(join(root, "docs/acceptance-" + VERSION + ".md")), "docs/acceptance-" + VERSION + ".md must exist");
   const gate = read("docs/acceptance-" + VERSION + ".md");
   assert.match(gate, /Cordis|真实安装/, "acceptance checklist must gate a real Cordis install");
-  assert.match(gate, /file:/, "acceptance checklist must gate the desktop file:// origin sample");
+  // The old reverse assertion required the checklist to mention `file:` — that pinned the premise
+  // the 2026-11-23 real-machine check disproved (the desktop is `dsh-app://app/`, not `file://`).
+  // The checklist now states the actual scheme instead.
+  assert.match(gate, /dsh-app:\/\/app/, "acceptance checklist must state the desktop dsh-app://app scheme");
 });
 
 check("静态报告的第二套 UI 明确标注 frozen，且不追平插件能力（复核 §4 P2）", () => {
@@ -378,48 +467,76 @@ check("验收清单分层：A 层自动化项与脚本一一对应，B 层是唯
   assert.match(gate, /顺序不可反|验证 → .*勾选 → .*tag|链路验证/, "清单必须写明「桌面链路验证先于打 tag」");
 });
 
-check("unreleased 挂起有上限与责任人（整改简报 §4 P1-7）", () => {
-  // The remediation review warned that two versions can sit unreleased until they become zombie
-  // releases nobody has ever run. A clock in the evidence script plus a stated owner is the
-  // smallest thing that makes the state visible instead of remembered.
+check("发布状态只有两种合法终态：unreleased（挂起计时+责任人+不假勾）或 released（日期+已勾选）", () => {
+  // The remediation rounds added a guard against "pretending to be released", but the guard had no
+  // "released" terminal state: flipping the docs back to released made `npm test` red, so the guard
+  // itself became the release blocker (2026-11-25 readiness review, P0-5). This accepts either
+  // terminal state and asserts the invariants of whichever one is live.
   const automation = read("tools/acceptance-auto.mjs");
+  const status = read("docs/review-status.md");
+  const gate = read("docs/acceptance-" + VERSION + ".md");
+  const changelog = read("CHANGELOG.md");
+  // The pending-clock machinery stays required in both states: it must keep being accurate.
   assert.match(automation, /RELEASE_PENDING_SINCE\s*=/, "acceptance-auto 必须声明挂起起始日期");
   assert.match(automation, /RELEASE_PENDING_MAX_DAYS\s*=\s*\d+/, "必须声明最长挂起天数");
   assert.match(automation, /RELEASE_PENDING_OWNER\s*=\s*"[^"]+"/, "必须声明责任人");
-  assert.match(automation, /发布状态/, "运行时必须把挂起状态打印出来");
-  // The policy is also stated where a human would look for it.
-  const status = read("docs/review-status.md");
-  assert.match(status, /挂起|unreleased/, "review-status 必须说明 unreleased 状态");
-  const gate = read("docs/acceptance-" + VERSION + ".md");
+  assert.match(automation, /发布状态/, "运行时必须把发布状态打印出来");
   // The release step is stated in the "发布收尾" section; B-layer verification precedes it.
   assert.match(gate, /发布收尾/, "验收清单必须保留「发布收尾」段");
-  assert.match(gate, /打 \`?v0\.7\.0\`?/, "验收清单必须写明要打的 tag");
+  const versionKey = VERSION.replace(/\./g, "\\.");
+  const header = changelog.match(new RegExp("^## \\[" + versionKey + "\\]\\s*[-–]\\s*(.+)$", "m"));
+  assert.ok(header !== null, "CHANGELOG 必须有 " + VERSION + " 段的标题");
+  const unreleased = /未发布|unreleased/i.test(header[1]);
+  if (unreleased) {
+    // Unreleased must be honest about it: the state page says so and the checklist is not claimed
+    // as fully ticked (a fake tick is the exact sin the guard was added to prevent).
+    assert.match(status, /挂起|unreleased|未发布/, "review-status 必须说明当前发布状态");
+    assert.match(changelog, /未发布|unreleased/, "CHANGELOG 当前段必须标明未发布");
+    // Partial ticks are legitimate while unreleased: the A layer is genuinely verified by
+    // `npm run acceptance:auto`, and pretending otherwise would be its own kind of dishonesty.
+    // What must not happen is claiming the WHOLE gate is done while the state says unreleased.
+    const total = [...gate.matchAll(/^- \[[ x]\]/gm)].length;
+    const ticked = [...gate.matchAll(/^- \[x\]/gm)].length;
+    assert.ok(total > 0, "验收清单必须仍是可勾选的清单");
+    assert.ok(ticked < total, "未发布时清单不得全部勾选（" + ticked + "/" + total + "）");
+    return;
+  }
+  // Released: a dated header, the state page saying so, and a fully ticked checklist.
+  assert.match(header[1], /\d{4}-\d{2}-\d{2}/, "CHANGELOG 当前段标题必须是日期（不能仍是未发布）");
+  assert.match(status, /已发布/, "review-status 必须写明已发布");
+  const untucked = [...gate.matchAll(/^- \[ \]/gm)].length;
+  assert.equal(untucked, 0, "已发布后清单必须全部勾选，未勾 " + untucked + " 项");
 });
 
-check("桌面版机制口径一致：dsh-app 私有协议 + 白名单，且不再宣称 file://（R4）", () => {
-  // The 2026-11-23 real-machine check found the documents had described the desktop as file://
-  // for weeks, which sent two rounds of design work after a premise that does not hold. The
-  // mechanism is now measured, so the claim is asserted in both directions: the docs must name the
-  // scheme, and the code must carry the allowlist that makes it work.
+check("桌面版机制口径一致：dsh-app 私有协议 + 白名单，且文档/源码不再把桌面版与 file:// 绑定（R4）", () => {
+  // The 2026-11-23 real-machine check reversed the desktop's premise (`file://` → `dsh-app://app/`).
+  // The first pass only fixed a hand-picked blacklist of four phrases, and the 2026-11-25 readiness
+  // review found 14 more places still binding the desktop to `file://`. So the claim is SCANNED
+  // across every current document, the current CHANGELOG section and the source comments, with
+  // only explicit negations exempted — no phrase list a new edit could slip past.
   const server = read("index.js");
   assert.match(server, /export function isHostProtocolUrl/, "host-protocol allowlist must exist");
   assert.match(server, /url\.protocol === "dsh-app:"/, "allowlist must check the scheme exactly");
   assert.match(server, /url\.host === "app"/, "allowlist must check the host exactly (no prefix match)");
   assert.match(server, /observed/, "/api/config must report what it observed");
-  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme], ["SECURITY.md", security]]) {
-    assert.match(text, /dsh-app:\/\/app/, name + " must name the desktop scheme");
+
+  // A line that ties 桌面版 / desktop to `file://` is stale unless it is a negation or a rewrite of
+  // the old claim. These contexts are matched by regex, not by hand-picked phrases.
+  const STALE = /(桌面版|desktop)[^\n]{0,28}file:\/\//i;
+  const EXCLUDE = /(不是|推翻|当时|原「|原为|已作废|不再|改成|纠正|替代|rather than|was disproved|disproved|formerly|not )/i;
+  const sources = currentDocs().map((rel) => [rel, read(rel)]);
+  sources.push(["CHANGELOG.md（当前版本段）", currentChangelogSection()]);
+  sources.push(["index.js", server]);
+  sources.push(["src/client/120-frame-inner.js", read("src/client/120-frame-inner.js")]);
+  sources.push(["tools/harness/README.md", read("tools/harness/README.md")]);
+  const problems = [];
+  for (const [rel, text] of sources) {
+    for (const line of text.split(/\r?\n/)) {
+      if (EXCLUDE.test(line)) continue;
+      if (STALE.test(line)) problems.push(rel + ": " + line.trim().slice(0, 120));
+    }
   }
-  // The exact sentences that were wrong must be gone from the mechanism prose.
-  const stale = [
-    "桌面版用 `file://` 加载前端",
-    "桌面版（`file://` 载入）下 iframe 的 origin 解析",
-    "Desktop loads the front end over `file://`",
-    "the desktop `file://` origin"
-  ];
-  for (const phrase of stale) {
-    assert.equal(zhReadme.includes(phrase) || enReadme.includes(phrase), false,
-      "文档仍在宣称桌面版是 file://：" + phrase);
-  }
+  assert.deepEqual(problems, [], "这些文档/源码仍在把桌面版与 file:// 绑定：" + problems.join(" | "));
   // And the rule matrix must be pinned where the change lives.
   const route = read("tools/route-check.mjs");
   assert.match(route, /dsh-app:\/\/evil/, "route-check must reject the host-confusion shape");

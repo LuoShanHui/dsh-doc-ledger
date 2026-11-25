@@ -65,8 +65,8 @@ under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
 > injection) and has only been verified on DSH `>=0.2.0-rc.1 <0.3.0-0`. When the host changes those
 > interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md) — is the 0.8.0 release gate.
-> [`docs/review-status.md`](docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
+> [`docs/acceptance-0.8.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.0.md) — is the 0.8.0 release gate.
+> [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
 
 ## What it does
 
@@ -310,7 +310,7 @@ to replay to rebuild it). 0.8.0 gave that data two outputs:
   `localStorage` keyed by absolute path (never in the ledger or its cache) and survive a refresh, a session
   switch and a restart. Rows show a star and a "note" marker, the filter row gains a "Favourites" count and an
   "only favourites" view, and the active-conditions bar and export header name the term.
-- **Export as a file**: the export menu also offers "Download as a Markdown / CSV file" (Blob + `<a download>`), with the same content and header as the copy actions. A sandboxed `file://` origin that refuses the download degrades to the clipboard instead of failing. Exports carry the star and the note as a column (#12 / #13).
+- **Export as a file**: the export menu also offers "Download as a Markdown / CSV file" (Blob + `<a download>`), with the same content and header as the copy actions. A desktop origin (`dsh-app://app/`) that refuses the download degrades to the clipboard instead of failing. Exports carry the star and the note as a column (#12 / #13).
 - **Operation drawer**: "Operation history" in the row menu lists every read / write / edit / delete /
   present this session made to that file, with time, turn and `seq`. The button next to the title switches to
   "across sessions", which groups the timeline by session and names each one (that is the default view for a
@@ -808,15 +808,16 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - the static report generator (it has its own suite now, on the real code path).
 
 Not verified (the 0.8.0 release gate; see the itemised checklist in
-[`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)):
+[`docs/acceptance-0.8.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.0.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
-- a real Cordis installation (pnpm install + `cordis.patch.yml` insert) — the desktop link itself is
-  **verified**: the page is `dsh-app://app/`, the host forwards `/doc-ledger/*` to the loopback port, and
-  the plugin allows that privileged origin exactly (see `docs/file-origin-sample.md`). `Origin: null`
-  stays rejected: a local `file://` page cannot reach loopback at all (three fetch shapes failed inside
-  the browser stack), so allowing it would only widen the surface;
+- a real Cordis installation (pnpm install + `cordis.patch.yml` insert);
+- the desktop panel actually loading the new bundle after a renderer refresh. The desktop LINK itself is
+  **verified** (page `dsh-app://app/`, host forwards `/doc-ledger/*` to the loopback port, the plugin allows
+  that privileged origin exactly — see `docs/file-origin-sample.md`), and `Origin: null` stays rejected:
+  a local `file://` page cannot reach loopback at all (three fetch shapes failed inside the browser
+  stack), so allowing it would only widen the surface;
 - Linux and macOS (the launch and icon code is Windows-only by construction);
 - very large ledgers (thousands of files in one session).
 - **Replay cost, measured and accepted**: a 16.7 MB session costs 446–1 800 ms per replay, of which the
@@ -880,10 +881,10 @@ tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon 
 tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; advisory in CI for one release)
+tools/harness/headless-check.mjs headless UI regression: 13 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 18 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 17 = **293 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression; advisory for one release, then a hard gate).
+`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 18 + client 105 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **294 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

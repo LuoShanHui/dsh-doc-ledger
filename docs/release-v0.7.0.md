@@ -2,7 +2,7 @@
 
 [English](release-v0.7.0.en.md) · **中文**
 
-0.7.0 不新增用户可见的新能力。它把评审报告（`deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md`）
+0.7.0 不新增用户可见的新能力。它把评审报告（`dsh-doc-ledger-optimization-review-2026-11-20.md`，内部评审记录）
 的「0.7.0 稳定版」清单落地：先让台账可信、让现有复杂度可解释、让文档与上架材料对齐，并把验收自动化到 CI 里。
 
 ## 改了什么
@@ -24,7 +24,7 @@
 
 ## 仍未验证（发布门禁）
 
-真实 Cordis 安装（pnpm install + `cordis.patch.yml` insert）与桌面版 `file://` 下的 slot props / iframe
+真实 Cordis 安装（pnpm install + `cordis.patch.yml` insert）与桌面版（`dsh-app://app/`）下的 slot props / iframe
 挂载；桌面版请求头形态需要一次真机采样。逐项可勾选清单见 [`acceptance-0.7.0.md`](acceptance-0.7.0.md)。
 
 ## 升级

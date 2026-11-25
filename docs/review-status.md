@@ -1,6 +1,6 @@
 # 评审落地状态（0.7.0 / 0.8.0）
 
-> 对应 `deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
+> 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
 ## 0.7.0（稳定版，代码完成 · 未发布 / unreleased）
@@ -27,7 +27,7 @@
 | ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 18 项（含 3 条不变式 + rev / channelRev 拆分） |
 | O06 状态机（可行内核 + 第一次切片） | `deriveViewState()` 收敛派生视图状态；`115-overlays.js` 移出抽屉 / 收藏 / 备注（`useState` 35 → 32） | `client-core-check` 3 组组合断言 + 1 条切片守卫 |
 
-验证（当前）：`npm test` **293 项 / 14 支**，`npm run check:ui` **13 条**无头契约，
+验证（当前）：`npm test` **294 项 / 14 支**，`npm run check:ui` **13 条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.0.md` 真机清单**0 项勾选**。
 
 > **状态口径**：两个版本的代码与自动断言都完成了，但**都没有真机验收、也没有 git tag**，
@@ -35,7 +35,7 @@
 
 ## 落地复核（2026-11-23）的整改
 
-复核报告 `deliverables/software-company/dsh-doc-ledger-implementation-review-2026-11-23.md` 的结论是
+复核报告 `dsh-doc-ledger-implementation-review-2026-11-23.md`（内部记录）的结论是
 「实现度远超预期，但发布纪律没跟上，且数字漂移与状态膨胀两类根因换了位置复发」。本轮逐条处理：
 
 | 复核项 | 处理 |
@@ -76,6 +76,25 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 仅带 `dsh-auth-token` cookie → 200。前两条正是 R1/R2 要消除的风险，方案 B′ 把前两条改为 200 并保留第三条语义。
 证据与 0.8.0 复验步骤见 `docs/file-origin-sample.md`。
 
+## 第四轮复核（2026-11-25）的落地情况
+
+对照 `dsh-doc-ledger-release-readiness-review-2026-11-25.md`（内部记录）的 §5 阶段 0 清单：
+
+| 复核项 | 处理 | 验证方式 |
+|---|---|---|
+| **P0-5 检查器把「未发布」写成永久硬断言，改文档会让 `npm test` 变红** | 改成**两终态状态机**：`unreleased`（须有挂起计时 + 责任人 + 清单未全部勾选）或 `released`（当前段标题必须是日期 + `review-status` 写明已发布 + 清单全部勾选）；同时删掉「必须打 `v0.7.0`」的硬编码 | 反向探针：标题改成日期而清单留 19 项未勾 → **失败**（「已发布后清单必须全部勾选，未勾 19 项」）；补齐后 → **通过** |
+| **P1-6 / P1-7 R4 残留 14 处 + CHANGELOG 自相矛盾** | CHANGELOG 顶部状态、两条 release note、`review-status` 的「待你拍板」、`tools/harness/README`、README 导出段、`120-frame-inner.js` 与 `index.js` 注释全部改为 `dsh-app://app/` 口径；CHANGELOG 的「15 处全部改正」改为如实说明「11-23 改主段落，11-25 又找出 14 处」 | 见下一行的扫描断言 |
+| **P1-8 R4 断言只查 4 条短语黑名单** | 改为对 `currentDocs()` + 当前 CHANGELOG 段 + `index.js` / `120-frame-inner.js` / `harness/README` 做**正则扫描**（桌面版|desktop 与 file:// 同行，仅豁免「不是 / 推翻 / 当时 / 原 / 已作废」等否定语境）；删掉要求清单必含 `file:` 的反向旧断言 | 反向探针：新建 `docs/probe-r4.md` 写旧措辞 → **失败**；在 CHANGELOG 当前段插一行旧措辞 → **失败** |
+| **P1-9 数字漂移换形态复发（82 → 91 溜过 `statedNumbers`）** | 新增 `statedEvolution()`（匹配 N → M 单位，取目标值 M）与一条按**套件名**匹配的 label N → M 断言；修正 `release-v0.8.0` 的 91 → 105、16 → 18，CHANGELOG 的 88 → 105、16 → 18 | 反向探针：把 CHANGELOG 的 `客户端纯函数 82 → 105` 改回 82 → 91 → **失败** |
+| **P1-10 英文 README 仍说 advisory** | 英文版两处改为 hard gate，并把断言扩到**两版 README 的措辞**（不只读 `ci.yml`） | `npm test` |
+| **P0-4 验收清单循环依赖** | 装法改为两段：已发布用 tag/npm；**发布前自查**用本地路径（并注明这是唯一允许 `file:` 的场景），发布收尾加「顺序不可反」说明 | 文档自述 + `npm test` |
+| **P1-12 npm 包 78 个文件、含内部文档与本机路径** | `files` 从整个 `docs` 改为显式白名单（保留 i18n 文档、图标、16 张截图；排除验收清单 / review-status / 采样记录 / 上架材料 / i18n-plan）；README 里指向内部文档的链接改为 GitHub 绝对 URL，包内不再断链 | `npm pack --dry-run`：78 → **56 文件**；新增断言按 glob 语义核对 README 链接的每个 `docs/` 资源都在白名单里（反向探针：加一条指向 `docs/review-status.md` 的相对链接 → **失败**） |
+| **P1-13 B 层措辞 / 8 条 vs 9 条** | 统一为 **9 条**桌面断言；B 层第 4 项改为「没有真实流量留下的 `Origin: null` 拒绝记录」，并说明 `Referer: dsh-app://app/` 自 0.8.0 起已放行 | `npm test` |
+| **P2-15 版本序列断层** | CHANGELOG 0.7.0 段标题改为「未单独发版（并入 0.8.0）」；0.6.1 标注「仅 tag，未发 npm」；清单只要求打 `v0.8.0` | `npm test` |
+| **P2-14 `deliverables/` 归属** | 仍保留追踪（内部记录，不进 npm 包），文档里对它的引用改为不带路径的内部记录名，避免公开仓库出现指向私目录的断链 | 待你拍板是否改 .gitignore（一行命令见「产物归属」段） |
+
+**仍未做（需要你或真机）**：B 层刷新后目视、C 层 11 项目视、`v0.8.0` tag、`npm publish`、0.6.1 是否补发。
+
 ## 产物归属（`deliverables/`）
 
 三份评审 / 复核文档在 `deliverables/software-company/` 下并已进 git（`4643f67` / `76db9b2` 起）。
@@ -91,13 +110,15 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 |---|---|---|
 | 3.1 P0 真机验收 0/58 + 桌面链路采样 | 验收清单改 **A/B/C 三层**：A 层 `npm run acceptance:auto` 输出 16 项 PASS 表可直接勾；B 层单列为唯一安全门禁，产出物模板 `docs/file-origin-sample.md` 已建；插件把被 `originProblem` 拒绝的请求头自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出证据，**规则未改** | `acceptance:auto` 16 项 PASS；route-check 37 项（含 2 项采样断言）；docs-consistency 断言三层结构与产出物存在 |
 | 3.2 P1 状态机总量净增 | 第三次切片 `117-prefs.js`（`useViewPreferences`）；连同上轮 overlays、本轮 export：`FrameInner` 2239 → **2030 行**、`useState` 35 → **27**，守卫同步收紧 | 结构守卫禁止三类状态回迁 |
-| 3.3 P1 检查器文件集合是硬编码白名单 | `CURRENT_DOCS` 枚举 → `docs/` 目录扫描 + 按版本号豁免历史文档 | 实测新建 `docs/probe-tmp.md` 写旧数字会被拦下 |
+| 3.3 P1 检查器文件集合是硬编码白名单 | `CURRENT_DOCS` 枚举 → `docs/` 目录扫描 + 按版本号豁免历史文档 | 实测新建一个未被豁免的 `docs/` 文档写旧数字会被拦下（当时用 `probe-tmp.md` 验证，验证后删除） |
 | 3.4 P2 i18n 动态前缀让死 key 检测失效 | 无条件展开 → 显式 `DYNAMIC_PREFIX`（theme id 从 `THEME_ORDER` 派生），表外无字面调用即判死键 | 实测临时加 `theme.timeline` 被拦下 |
 | 3.5 提示 `deliverables/` 已进 git | 保留追踪（不进 npm 包），并在本文件写明一行取消追踪的方法 | — |
 
-**仍需你/真机完成**：A 层勾选（`npm run acceptance:auto` 已可一键出结果）、B 层采样（`docs/file-origin-sample.md`）、
-C 层目视、打 `v0.7.0` / `v0.8.0` tag。**待你拍板**：桌面版 `file://` 是否在支持范围内（决定 `Origin: null`
-是加白名单还是写成明确设计决定）；0.7.0 / 0.8.0 是否在验收后发布。
+**仍需你/真机完成**：A 层勾选（`npm run acceptance:auto` 已可一键出结果）、B 层桌面转发链路复核
+（`docs/file-origin-sample.md`）、C 层目视、打 `v0.8.0` tag。
+**原「桌面版 `file://` 支持范围」的待拍板项已由真机实测关闭**：桌面版是宿主私有协议 `dsh-app://app/`，
+链路本来就通；规则对 `dsh-app://app` 精确放行、对 `Origin: null` 仍拒绝（本机 `file://` 页面到不了回环）。
+仍待拍板：**0.8.0 是否发 npm**（0.6.1 / 0.7.0 未发 npm 的处理见第四轮复核 §4.3）。
 
 ### 状态机现状（诚实口径）
 

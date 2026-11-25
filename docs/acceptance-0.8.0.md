@@ -3,19 +3,25 @@
 > 三层结构（来自 2026-11-23 整改核实简报 P0 建议）：**A 自动可验 · B 真机一次性采样 · C 人工目视**。
 > 上一版把 33 项混在一张表里，导致「已经能自动验的」和「只能真机做的」一起被无限推迟；
 > 现在每层有明确的产出物。**B 层已由 2026-11-23 真机实测反转为「桌面版是 `dsh-app://app/`，链路一直可用」，
-> 现在的门禁是「按记录复核一次 + 8 条桌面断言全绿」**，不再需要发明凭证（原方案 B 的 nonce/CORS 前提不成立）。
+> 现在的门禁是「按记录复核一次 + 9 条桌面断言全绿」**，不再需要发明凭证（原方案 B 的 nonce/CORS 前提不成立）。
 
-装法必须用 `github:LuoShanHui/dsh-doc-ledger#v0.8.0` 或 npm 0.8.0，
-**不要用 `file:` 本地目录**（pnpm 的 `file:` 是一次性拷贝，测到的可能是旧 bundle——见 `docs/release-v0.6.0.md`）。
+**装法（按顺序取第一个可用的）**：
+
+1. 已发布：`github:LuoShanHui/dsh-doc-ledger#v0.8.0` 或 npm `dsh-doc-ledger@0.8.0`；
+2. **发布前自查（本清单此刻的状态）**：用本地路径安装当前工作区
+   `file:D:/Users/hemin/Documents/deepseek-harness/default-workspace/dsh-doc-ledger`
+   ——这是**唯一**允许 `file:` 的场景：清单还没打完 tag，否则会出现「要求按 tag 安装，而 tag 由本清单最后一步创建」的循环依赖。
+   注意 pnpm 的 `file:` 是一次性拷贝，装完要核对 `node_modules/dsh-doc-ledger/package.json` 的 version 与 `client.js` 字节数，
+   确认不是旧 bundle（见 `docs/release-v0.6.0.md`）。
 
 ## A 层 · 自动可验（可直接勾）
 
 `npm run acceptance:auto` 会跑引擎 / 客户端纯函数 / i18n / 文档一致性 / 产物逐字节 / 无头 UI 六个门禁，
 并打印逐项 PASS/FAIL。**全部 PASS 才勾这一层**（否则不要勾）。
 
-- [ ] `npm run acceptance:auto` 输出「A 层全部通过」（当前 16 项）
-- [ ] 勾之前确认输出里的 `A11`（`before:`/`after:`）、`A5`（逐字节一致）都是 PASS 而不是跳过
-- [ ] 该脚本本身在 CI 之外可重复运行：`npm test` 全绿（293 项 / 14 支）、`npm run check:ui` 全绿（13 条）
+- [x] `npm run acceptance:auto` 输出「A 层全部通过」（当前 16 项）
+- [x] 勾之前确认输出里的 `A11`（`before:`/`after:`）、`A5`（逐字节一致）都是 PASS 而不是跳过
+- [x] 该脚本本身在 CI 之外可重复运行：`npm test` 全绿（294 项 / 14 支）、`npm run check:ui` 全绿（13 条）
 
 > A 层覆盖的是：引擎折叠、解码与客户端纯函数、i18n 键集合与动态前缀、文档↔代码一致性、
 > 产物逐字节一致、无头 UI 的 13 条用户可见契约（筛选不隐形 / 数据通道 / 抽屉 / 收藏备注 / 导出下载 /
@@ -31,9 +37,10 @@ Electron 主进程转发到回环端口，转发时剥离 `host`/`origin`/`cooki
 - [ ] 桌面版打开「文档台账」tab，确认有数据（不是空态 / 不是「刷新失败」）
 - [ ] `~/.dsh/doc-ledger-client.log` 最新 `step:"data"` 为 `all ok sessions=N`，`href` 为 `dsh-app://app/`
 - [ ] `GET /doc-ledger/api/config` 的 `observed` 字段记录到真实 host / origin / referer / sec-fetch-site / hasAuthCookie
-- [ ] `~/.dsh/doc-ledger-origin-sample.json` 无 `Origin: null` / `Referer: dsh-app://…` 的拒绝记录
+- [ ] `~/.dsh/doc-ledger-origin-sample.json` 里没有**真实流量**留下的 `Origin: null` 拒绝记录
+  （`Referer: dsh-app://app/` 自 0.8.0 起已放行，不该再出现该形状的拒绝）
 - [ ] 把实测表填进 `docs/file-origin-sample.md`（差异处标注）
-- [ ] `npm test` 中 8 条桌面断言（`dsh-app://app` 放行、`evil` / 端口混淆 / `null` 拒绝、观测字段）全绿
+- [ ] `npm test` 中 9 条桌面断言（`dsh-app://app` 放行、`Referer` 带完整路径放行、`evil` / 端口混淆 / `null` 拒绝、宿主转发形态 200、`observed` 字段、PASS 样本去重）全绿
 
 ## C 层 · 人工目视（自动断言覆盖不到的真实运行时）
 
@@ -51,6 +58,9 @@ Electron 主进程转发到回环端口，转发时剥离 `host`/`origin`/`cooki
 
 ## 发布收尾
 
+> 顺序不可反：**A/B/C 三层勾完 → 打 tag → 才改「已发布」口径**。清单开头第 2 种装法只在打 tag 之前有效，
+> 打 tag 之后一律按第 1 种（tag / npm）复验一次，避免「用本地路径验完就宣布发布」。
+
 - [ ] A 层全 PASS、B 层产出物落盘、C 层全部勾选
-- [ ] 打 `v0.7.0` 与 `v0.8.0` tag（当前 `git tag` 只到 `v0.6.1`）
+- [ ] 打 `v0.8.0` tag（当前 `git tag` 只到 `v0.6.1`）；0.7.0 不单独发版，改动已并入 0.8.0
 - [ ] 打 tag 之后才把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的 unreleased 改回已发布

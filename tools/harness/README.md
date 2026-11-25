@@ -93,5 +93,5 @@ await page.locator('[data-row-index]').first().click();        // 宿主预览�
 
 - 宿主半侧的路由与安全（用 `tools/route-check.mjs`，那是真 HTTP server）；
 - 缓存决策（`tools/cache-check.mjs`）；
-- 真实 DSH 的 slot 生命周期、locale 切换、主题变量、桌面版 `file://` 请求头——这些只能在真窗口里看
+- 真实 DSH 的 slot 生命周期、locale 切换、主题变量、桌面版 `dsh-app://app/` 转发链路——这些只能在真窗口里看
   （验收清单见 `docs/acceptance-0.7.0.md`）。

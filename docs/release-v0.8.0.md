@@ -3,7 +3,7 @@
 [English](release-v0.8.0.en.md) · **中文**
 
 0.7.0 让台账可信、让复杂度可解释；0.8.0 开始**把引擎里早就算出来的东西真正交到用户手上**。
-对应评审报告 `deliverables/software-company/dsh-doc-ledger-optimization-review-2026-11-20.md`
+对应评审报告 `dsh-doc-ledger-optimization-review-2026-11-20.md`（内部评审记录，不随 npm 包分发）
 的 0.8.0 执行清单（⑦ ⑨ 两档），来源编号（#n / Oxx）写在各条后面。
 
 ## 改了什么
@@ -22,7 +22,7 @@
 | O06 第四次切片 | `119-preview.js`（`usePreviewModal`）把快速查看对话框的状态、加载器、焦点陷阱与整棵树搬出面板：`FrameInner` 2030 → 1800 行、`useState` 27 → 24，累计 2239 → 1800 行 / 35 → 24 |
 | unreleased 挂起上限 | `npm run acceptance:auto` 先打印「发布状态：pending N / 45 天（责任人）」并按上限警示，防两个版本变成僵尸版本 |
 | 桌面版支持（方案 B′） | 真机实测推翻「桌面版是 `file://`」的前提：它是宿主私有协议 **`dsh-app://app/`**，`/doc-ledger/*` 由 Electron 主进程转发到回环端口（剥离 host/origin/cookie/sec-fetch-site、注入 `dsh-auth-token`），所以桌面版一直在工作。据此加「宿主协议**精确**白名单」（`dsh-app://app` 放行，`evil` / 带端口 / `null` 仍拒）、`/api/config` 的 `observed` 观测字段、`debug` 下的 PASS 样本，以及 9 项桌面断言（route-check 37 → 46）；15 处 `file://` 文档措辞全部纠正并加一致性断言 |
-| 验收分层 + 采样取证（整改简报 P0） | 验收清单分 A（`npm run acceptance:auto` 直接出 PASS 表）/ B（真机 `file://` 采样，唯一安全门禁）/ C（人工目视）三层；被 `originProblem` 拒绝的请求形态自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出采样证据，规则本身不改 |
+| 验收分层 + 采样取证（整改简报 P0） | 验收清单分 A（`npm run acceptance:auto` 直接出 PASS 表）/ B（桌面转发链路复核，唯一手工安全项）/ C（人工目视）三层；被 `originProblem` 拒绝的请求形态自动写进 `~/.dsh/doc-ledger-origin-sample.json`（去重 / 截断 / 上限），桌面版一次尝试即可产出采样证据，规则本身不改 |
 | 检查器去枚举（整改简报 3.3 / 3.4） | `docs-consistency-check` 从 10 文件枚举改为 `docs/` 目录扫描 + 版本号豁免；`i18n-check` 的动态前缀展开改为显式 allowlist（theme id 从 `THEME_ORDER` 派生），死 key 检测恢复效力 |
 | O06 第一 / 二 / 三次切片 | `115-overlays.js`（抽屉 + 收藏备注）、`118-export.js`（导出纯函数）、`117-prefs.js`（排序 / 布局偏好）：`FrameInner` 2239 → **2030 行**、`useState` 35 → **27**，守卫随之下调；切片还暴露并修掉 Markdown 导出少一列的真实缺陷 |
 | O06 第一次切片 | 新增 `src/client/115-overlays.js`（`useAnnotations` / `useUsesDrawer`），把抽屉与收藏 / 备注的状态移出 `FrameInner`：2239 → 2110 行、`useState` 35 → 32，并加结构守卫禁止回迁。这是「先止住增长曲线、再谈全量重切」的第一步 |
@@ -31,11 +31,11 @@
 | 导出为文件（#12 的下载半边） | 导出菜单新增「下载为 Markdown / CSV 文件」（Blob + `<a download>`），内容与头部与复制一致；沙箱 origin 拒绝下载时回落到剪贴板并明确提示。导出多一列「收藏 / 备注」，★ 与备注正文随导出带走 |
 | 能力探测声明化（O01 轻量层） | `/api/config` 的 `capabilities` 由 `HOST_CAPABILITIES` 表遍历产生（`sessionQuery` / `webServer` / `logger`，各有 `probe()` 与缺位说明），声明处与面板降级提示是同一份数据；`route-check` 钉住「每个能力都被探测并报告、每条 degraded 都有可读说明」 |
 | 缓存失效依赖图（O05 的可行子集） | 9 个缓存的介质 / 依赖 / 失效原因声明在一处（`CACHE_GRAPH`），`invalidate(reason)` 是唯一失效入口；断言钉的是不变式「一个缓存必须被它依赖的每一个原因清掉」，而不是 TTL 列表。`force=1` 改走 `invalidate("disk")` |
-| 验证 | 新增 `tools/file-uses-check.mjs`（14 项：会话归属校验、跨会话聚合、字段白名单、ETag 304、冷进程 404）；客户端纯函数 82 → 91；缓存 13 → 16；报告 4 → 6；无头 UI 回归 10 → 13 条（操作记录抽屉、收藏闭环、导出下载） |
+| 验证 | 新增 `tools/file-uses-check.mjs`（14 项：会话归属校验、跨会话聚合、字段白名单、ETag 304、冷进程 404）；客户端纯函数 82 → 105；缓存 13 → 18；报告 4 → 6；无头 UI 回归 10 → 13 条（操作记录抽屉、收藏闭环、导出下载） |
 
 ## 验证
 
-- `npm test`：**293 项断言，14 支检查**（0.7.0 是 221 / 13），含新增的操作记录路由回归与收藏 / 备注断言。
+- `npm test`：**294 项断言，14 支检查**（0.7.0 是 221 / 13），含新增的操作记录路由回归与收藏 / 备注断言。
 - `npm run check:ui`：13 条用户可见契约，含「抽屉按会话分组」与「收藏标记 + 条件条同步」。
 - `npm run check:client`：提交产物与源码分片逐字节一致。
 
@@ -53,6 +53,6 @@
 
 ## 仍未验证（发布门禁）
 
-真实 Cordis 安装与桌面版 `file://` 下的 slot props / iframe 挂载、请求头形态采样；以及
+真实 Cordis 安装与桌面版（`dsh-app://app/`）下的 slot props / iframe 挂载、转发链路复核；以及
 「`uses` 抽屉在超大会话上的回放耗时」需要一次真机测量。逐项可勾选清单见
 [`acceptance-0.8.0.md`](acceptance-0.8.0.md)。

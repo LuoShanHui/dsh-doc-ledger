@@ -58,8 +58,8 @@
 
 > 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入），
 > 只在 DSH `>=0.2.0-rc.1 <0.3.0-0` 上验证过；宿主改接口时这个插件需要跟着改。
-> 安装验收清单见 [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)，它是 0.8.0 的发布门禁。
-> 评审逐项落地情况（做了什么、怎么验、哪些明确没做及原因）见 [`docs/review-status.md`](docs/review-status.md)。
+> 安装验收清单见 [`docs/acceptance-0.8.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.0.md)，它是 0.8.0 的发布门禁。
+> 评审逐项落地情况（做了什么、怎么验、哪些明确没做及原因）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
 
 ## 它做什么
 
@@ -720,12 +720,14 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
 
-未验证（需要一次真实安装，已列为 0.8.0 发布门禁，逐项清单见 [`docs/acceptance-0.8.0.md`](docs/acceptance-0.8.0.md)）：
+未验证（0.8.0 发布门禁，逐项清单见 [`docs/acceptance-0.8.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.0.md)）：
 
-- 真实 Cordis 运行时下的 slot props 与 iframe 挂载；
-- 桌面版（`dsh-app://app/` 载入）下的**已经验证**：链路与请求头形态见 `docs/file-origin-sample.md`；规则对 `Origin: null` 仍然拒绝（本机 `file://` 页面根本到不了回环，实测三种 fetch 全部在浏览器网络层失败），
-  桌面版可能因此被误挡，也可能因不带该头而放行——未采样前不改规则）；客户端已做 `__DSH_BOOT__` 兜底，
-  仍建议先用 Web GUI 验证。
+- 真实 Cordis 运行时下的 slot props 与 iframe 挂载（无头回归用的是假 ctx + 真 `client.js`）；
+- 桌面版面板 UI 的加载：**链路本身已验证**（页面是 `dsh-app://app/`，宿主把 `/doc-ledger/*` 转发到回环端口，
+  插件对该私有协议精确放行——见 `docs/file-origin-sample.md`），但 renderer 刷新后加载新 `client.js` 的
+  一次真机目视还没做；
+- Linux / macOS（启动与图标代码按设计只支持 Windows）；
+- 超大台账（单会话上万文件）。
 
 ## PTC 预设会话怎么记
 
@@ -804,7 +806,7 @@ tools/registry-check.mjs       市场条目：图标路径真实存在、awesome
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 46 + 操作记录 14 + 缓存 18 + 客户端 105 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 17 = **293 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
+`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 46 + 操作记录 14 + 缓存 18 + 客户端 105 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 18 = **294 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，

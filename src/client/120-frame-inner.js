@@ -240,7 +240,7 @@
        * Save one export as a file (#12's "download instead of copy" half).
        *
        * A Blob + `<a download>` is the only dependency-free way to produce a file from a plugin
-       * page, and it is not guaranteed under a desktop `file://` origin. So the failure path is
+       * page, and it is not guaranteed under the desktop's `dsh-app://app/` origin. So the failure path is
        * not an error dialog: it falls back to the clipboard, which always works, and says so.
        */
       var downloadText = function (text, format) {
