@@ -2451,8 +2451,20 @@ export function apply(ctx, config = {}) {
     },
     {
       id: "logger",
-      detail: "The host has no logger service: warnings are dropped instead of being written to the log.",
-      probe: () => ctx.get("logger") !== undefined && ctx.get("logger") !== null,
+      // `logger` is NOT a provided service — it is an own property the cordis `Context`
+      // constructor assigns (`this.logger = new LoggerService(self)`), so `ctx.get("logger")` is
+      // always `undefined` and probing that way reported a healthy host as degraded. The plugin
+      // itself already used the correct accessor at the top of `apply` (`ctx.logger?.warn`); only
+      // this probe was wrong. Test for the CALLABLE, because a LoggerService is a callable object
+      // (`ctx.logger("name")` returns a named Logger) with info / warn / error / debug on its
+      // prototype.
+      detail: "The host exposes no logger: warnings are dropped instead of being written to the log.",
+      probe: () => {
+        const logger = ctx.logger;
+        if (logger === undefined || logger === null) return false;
+        if (typeof logger !== "object" && typeof logger !== "function") return false;
+        return typeof logger.warn === "function" || typeof logger.info === "function";
+      },
     },
   ];
 

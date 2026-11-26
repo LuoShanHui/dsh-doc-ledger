@@ -175,6 +175,14 @@
 
 ### Fixed
 
+- **能力探测把健康的宿主报成「没有 logger 服务」**：`logger` 不是 cordis 的 provided service，
+  而是 `Context` 构造函数里直接赋的自有属性（`this.logger = new LoggerService(self)`），所以
+  `ctx.get("logger")` **永远是 undefined**。插件的探测正是这么写的，于是面板一直显示
+  「The host has no logger service: warnings are dropped…」，而实际上日志一直在正常写入。
+  修法：探测改读 `ctx.logger` 并检查它是可调用的（LoggerService 是可调用对象，`info` / `warn` /
+  `error` / `debug` 在原型上）——这也是插件自己在 `apply` 开头一直用的访问方式，只有探测写错了。
+  `route-check` 的假 ctx 同步改成真实形状（logger 是自有属性、`get()` 不返回它），并加断言钉住
+  「`ctx.logger` 存在时必须报告可用」；反向验证：把探测改回旧写法 → 失败。
 - **「已删除」chip 的数字在「仅推断」开启时说谎**：两个视图开关的判定函数不对称——
   `inferredPasses` 会尊重 `deletedOnly`，但 `deletedPasses` 忽略 `inferredOnly`。于是打开「仅推断」后
   「已删除」chip 仍然报 2，点下去却只出 1 行。现在两者对称：**每个 chip 只忽略自己那一项，

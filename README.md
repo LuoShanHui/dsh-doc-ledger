@@ -658,6 +658,18 @@ invalidates every entry rather than producing a wrong answer, and at most 250 se
 
 ## Traps we hit
 
+### Treating a host built-in as an injectable service
+
+In cordis, `ctx.logger` and `ctx.get("logger")` are two different things: `logger` is an own property
+the `Context` constructor assigns (`this.logger = new LoggerService(self)`), not a service registered
+through `ctx.provide()`, so `ctx.get("logger")` always returns `undefined`. The capability probe used
+the latter, so a healthy desktop was permanently reported as "The host has no logger service:
+warnings are dropped instead of being written to the log".
+
+Lesson: `ctx.get(name)` only consults the provided-service store; host built-ins (logger / reflect /
+registry / events) are read as plain properties. And when probing a callable service, check for the
+method you will actually call rather than just `!== undefined`.
+
 ### One dead UNC path can freeze the whole host for 20 s
 
 The ledger contained a row for `\\server\share\x.md` — a path the "literal" heuristic had

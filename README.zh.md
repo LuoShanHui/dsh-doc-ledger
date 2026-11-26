@@ -550,6 +550,16 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 
 ## 踩过的坑
 
+### 把「宿主自带的东西」当成「可注入的服务」
+
+cordis 里 `ctx.logger` 和 `ctx.get("logger")` 是**两件不同的事**：`logger` 是 `Context` 构造函数里直接赋的
+自有属性（`this.logger = new LoggerService(self)`），不是通过 `ctx.provide()` 注册的 service，所以
+`ctx.get("logger")` 永远返回 `undefined`。插件的能力探测用了后者，于是**健康的桌面版一直被报成**
+「The host has no logger service: warnings are dropped instead of being written to the log」。
+
+教训：`ctx.get(name)` 只查 provided-service 存储；宿主内置的（logger / reflect / registry / events）
+要直接按属性读。判断一个可调用服务是否存在时，别只看 `!== undefined`，要检查它有没有要用的方法。
+
 ### 一个死 UNC 路径能把整个宿主冻 20 秒
 
 台账里出现了一行 `\\server\share\x.md` —— 它是从某个会话正文里用「literal」启发式**猜**出来的路径，

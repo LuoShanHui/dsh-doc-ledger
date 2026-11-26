@@ -50,9 +50,12 @@ const ctx = {
   // No sessionQuery in the fake context: the routes must answer with empty data and a
   // warning instead of throwing. The two services this plugin does have are reachable through
   // `get` like any Cordis service, which is exactly how /api/config probes them (O01).
+  // Only genuinely PROVIDED services come back from get(). On a real cordis Context the
+  // provided-service store never contains "logger" (the constructor assigns it as an own
+  // property), so this stub deliberately does not return it either — the capability probe must
+  // read `ctx.logger` instead.
   get: (key) => {
     if (key === "webServer") return ctx.webServer;
-    if (key === "logger") return ctx.logger;
     return undefined;
   },
   webServer: {
@@ -61,7 +64,11 @@ const ctx = {
       return () => {};
     }
   },
-  logger: { info() {}, warn() {}, error() {} }
+  // `logger` is an own property of the cordis Context (the constructor assigns
+  // `this.logger = new LoggerService(self)`), NOT a provided service — so it must be reachable as
+  // `ctx.logger` and must NOT be returned by `ctx.get("logger")`. The fake ctx has to model that,
+  // or the capability probe passes for the wrong reason (it did: see the logger probe fix).
+  logger: { info() {}, warn() {}, error() {}, debug() {} }
 };
 
 apply(ctx, { debug: false });
@@ -504,7 +511,12 @@ check("/api/config 报告版本 / 平台 / 能力 / 降级原因", async () => {
     assert.equal(typeof data.capabilities[id], "boolean", "capability " + id + " 必须被探测并报告");
   }
   assert.equal(data.capabilities.webServer, true, "假 ctx 提供 webServer，必须报告存在");
-  assert.equal(data.capabilities.logger, true, "假 ctx 提供 logger，必须报告存在");
+  // The host always has a logger (cordis assigns it in the Context constructor), and `ctx.get`
+  // never returns it. The probe must therefore look at `ctx.logger`, and this fake ctx proves it:
+  // `get("logger")` here returns undefined, yet the capability must read true.
+  assert.equal(data.capabilities.logger, true, "ctx.logger 存在时必须报告 logger 能力可用");
+  assert.equal(ctx.get("logger"), undefined,
+    "logger 是 Context 的自有属性，不是 provided service：get() 取不到它（这正是原探测误报的原因）");
   // Every degraded entry names a code the panel can turn into a sentence; no free-form strings.
   for (const entry of data.degraded) {
     assert.equal(typeof entry.code, "string");
