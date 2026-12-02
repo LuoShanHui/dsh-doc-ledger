@@ -27,8 +27,13 @@
 | ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 18 项（含 3 条不变式 + rev / channelRev 拆分） |
 | O06 状态机（可行内核 + 第一次切片） | `deriveViewState()` 收敛派生视图状态；`115-overlays.js` 移出抽屉 / 收藏 / 备注（`useState` 35 → 32） | `client-core-check` 3 组组合断言 + 1 条切片守卫 |
 
-验证（当前）：`npm test` **297 项 / 14 支**，`npm run check:ui` **14 条**无头契约，
+验证（当前）：`npm test` **304 项 / 15 支**，`npm run check:ui` **16 条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.0.md` 真机清单**0 项勾选**。
+
+运行时性能优化（2026-11-30）：已完成产品裁决，**有条件放行**，见
+`deliverables/software-company/qa-perf-regression-2026-11-30.md` §10；验收结论仍为 `IS_PASS: NO`
+（3 条【验收】FAIL 如实保留，未恒真化）——放行是**产品决策覆盖验收结论，不是验收转绿**，
+不改变下一条的 unreleased 口径。
 
 > **状态口径**：两个版本的代码与自动断言都完成了，但**都没有真机验收、也没有 git tag**，
 > 因此都是 unreleased。详见 `CHANGELOG.md` 顶部与 `docs/acceptance-0.8.0.md`。
@@ -98,10 +103,13 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 ### 一条命令复核全部自动门禁
 
 ```bash
-npm test && npm run check:ui && npm run check:client && npm run acceptance:auto
+npm run verify
 ```
 
-预期：`npm test` **297 项 / 14 支**、`check:ui` **14 条**、`check:client` 逐字节一致（23 分片）、
+`verify` 严格串行执行 `npm test` → `check:client` → `check:ui` → `acceptance:auto` → `check:docs`，
+并通过 `DOC_LEDGER_UI_PORT` 把两个会占用 UI 端口的步骤分到 8897 / 8898（并行会撞 `EADDRINUSE` 假红）。
+
+预期：`npm test` **304 项 / 15 支**、`check:ui` **16 条**、`check:client` 逐字节一致（23 分片）、
 `acceptance:auto` A 层 **16 项 PASS** 并打印 `发布状态：pending N / 45 天`。
 任何一项非零退出都不要继续后面的发布步骤。
 

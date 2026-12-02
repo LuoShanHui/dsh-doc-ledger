@@ -1,0 +1,314 @@
+{
+  "label": "before",
+  "sourcePath": "D:\\Users\\hemin\\Documents\\deepseek-harness\\default-workspace\\dsh-doc-ledger\\tools\\perf-baseline\\before-index.js",
+  "sha256": "34f8afb32deabeb8dc050095b9c2a60bfa0dae44bf5ca0856bfddaa395b63a0c",
+  "sourceBytes": 114988,
+  "measuredAt": "2026-11-30T12:05:02.049Z",
+  "params": {
+    "sessions": 40,
+    "filesPerSession": 70,
+    "uniquePaths": 2051,
+    "polls": 10,
+    "pollMs": 8000,
+    "scope": "both"
+  },
+  "scenarios": {
+    "all": {
+      "scope": "all",
+      "cold": {
+        "ms": 80.203,
+        "statSync": 2051,
+        "bytes": 947567,
+        "sha1": "c430ee95c6ee"
+      },
+      "shapes": {
+        "sessions": 40,
+        "rows": 2800,
+        "uniquePaths": 2051,
+        "payloadBytes": 947567,
+        "rev": "72a18fc2c81e",
+        "channelRev": "3a00a2285759",
+        "truncated": false,
+        "maxSessions": 40
+      },
+      "polls": [
+        {
+          "index": 1,
+          "virtualAtMs": 8000,
+          "ms": 13.852,
+          "statSync": 0,
+          "bytes": 947567,
+          "sha1": "b0c0f23fad97",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000008000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 2,
+          "virtualAtMs": 16000,
+          "ms": 12.606,
+          "statSync": 0,
+          "bytes": 947567,
+          "sha1": "c55bb30e6dea",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000016000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 3,
+          "virtualAtMs": 24000,
+          "ms": 59.064,
+          "statSync": 2051,
+          "bytes": 947567,
+          "sha1": "4bcdfa5ffeeb",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000024000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 4,
+          "virtualAtMs": 32000,
+          "ms": 12.882,
+          "statSync": 0,
+          "bytes": 947567,
+          "sha1": "f7465c53d3bd",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000032000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 5,
+          "virtualAtMs": 40000,
+          "ms": 11.923,
+          "statSync": 0,
+          "bytes": 947567,
+          "sha1": "42b31f518d5d",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000040000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 6,
+          "virtualAtMs": 48000,
+          "ms": 54.601,
+          "statSync": 2051,
+          "bytes": 947567,
+          "sha1": "8ebc6a138970",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000048000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 7,
+          "virtualAtMs": 56000,
+          "ms": 10.827,
+          "statSync": 0,
+          "bytes": 947567,
+          "sha1": "2d822efc70fb",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000056000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 8,
+          "virtualAtMs": 64000,
+          "ms": 11.607,
+          "statSync": 0,
+          "bytes": 947567,
+          "sha1": "355888835e26",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000064000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 9,
+          "virtualAtMs": 72000,
+          "ms": 53.156,
+          "statSync": 2051,
+          "bytes": 947567,
+          "sha1": "edb11377ce58",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000072000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 10,
+          "virtualAtMs": 80000,
+          "ms": 9.637,
+          "statSync": 0,
+          "bytes": 947567,
+          "sha1": "147099a36d34",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000080000,
+          "semanticChangedVsCold": false
+        }
+      ],
+      "summary": {
+        "polls": 10,
+        "totalMs": 250.155,
+        "avgMs": 25.015,
+        "maxMs": 59.064,
+        "totalStatSync": 6153,
+        "maxStatSync": 2051,
+        "bursts": 3,
+        "snapshotHits": 0,
+        "semanticDrift": 0
+      }
+    },
+    "current": {
+      "scope": "current",
+      "cold": {
+        "ms": 2.531,
+        "statSync": 70,
+        "bytes": 23611,
+        "sha1": "68d9d35bee25"
+      },
+      "shapes": {
+        "sessions": 1,
+        "rows": 70,
+        "uniquePaths": 70,
+        "payloadBytes": 23611,
+        "rev": "bd4b6203b54d",
+        "channelRev": "e7adba722628",
+        "truncated": false,
+        "maxSessions": 40
+      },
+      "polls": [
+        {
+          "index": 1,
+          "virtualAtMs": 8000,
+          "ms": 0.353,
+          "statSync": 0,
+          "bytes": 23611,
+          "sha1": "42ce186a477d",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000008000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 2,
+          "virtualAtMs": 16000,
+          "ms": 0.327,
+          "statSync": 0,
+          "bytes": 23611,
+          "sha1": "3578ea48d5d6",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000016000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 3,
+          "virtualAtMs": 24000,
+          "ms": 1.54,
+          "statSync": 70,
+          "bytes": 23611,
+          "sha1": "4545b3e7ca30",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000024000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 4,
+          "virtualAtMs": 32000,
+          "ms": 0.312,
+          "statSync": 0,
+          "bytes": 23611,
+          "sha1": "fe03bd92aaf5",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000032000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 5,
+          "virtualAtMs": 40000,
+          "ms": 0.304,
+          "statSync": 0,
+          "bytes": 23611,
+          "sha1": "4b8765f8b768",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000040000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 6,
+          "virtualAtMs": 48000,
+          "ms": 1.472,
+          "statSync": 70,
+          "bytes": 23611,
+          "sha1": "a2142196f02a",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000048000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 7,
+          "virtualAtMs": 56000,
+          "ms": 0.313,
+          "statSync": 0,
+          "bytes": 23611,
+          "sha1": "02a5b69471a3",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000056000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 8,
+          "virtualAtMs": 64000,
+          "ms": 0.402,
+          "statSync": 0,
+          "bytes": 23611,
+          "sha1": "227f2e436261",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000064000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 9,
+          "virtualAtMs": 72000,
+          "ms": 1.824,
+          "statSync": 70,
+          "bytes": 23611,
+          "sha1": "42ec1566623a",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000072000,
+          "semanticChangedVsCold": false
+        },
+        {
+          "index": 10,
+          "virtualAtMs": 80000,
+          "ms": 0.332,
+          "statSync": 0,
+          "bytes": 23611,
+          "sha1": "2171fc2af3c0",
+          "snapshotCacheHit": false,
+          "generatedAt": 1700000080000,
+          "semanticChangedVsCold": false
+        }
+      ],
+      "summary": {
+        "polls": 10,
+        "totalMs": 7.179,
+        "avgMs": 0.718,
+        "maxMs": 1.824,
+        "totalStatSync": 210,
+        "maxStatSync": 70,
+        "bursts": 3,
+        "snapshotHits": 0,
+        "semanticDrift": 0
+      }
+    }
+  },
+  "notes": [
+    "口径 1（主）：合成台账 40 会话 × 70 文件行 = 2800 行，取自 2051 个唯一路径池；默认贴近本机 2 908 行 / 2 051 唯一路径。",
+    "口径 2：虚拟时钟每轮 +8000 ms 模拟客户端静默轮询；耗时用 performance.now() 量真实 CPU 时间，不 sleep。",
+    "cold = 一次 scope 全量 + force=1（绕过 snapshot 缓存、清 stat 缓存、floor=0），代表一次完整折叠。",
+    "statSync 次数 = monkeypatch node:fs 后所有调用的增量；本合成环境里只有 foldSessions→statOf 会调用它。",
+    "payload 字节数 = sendJson 写出的 JSON Buffer 长度（mock req 不带 accept-encoding，故不 gzip）。",
+    "缓存命中判定 = 相邻两次响应体 sha1 相同（命中时服务端返回的是同一个 payload 对象）。",
+    "局限 A：合成路径在磁盘上不存在，statSync 都是快速 ENOENT；本机真实路径会命中文件系统缓存，单次 syscall 成本不同，但『调用次数 / 惊群分布』与真实一致。",
+    "局限 B：影子 home 没有 ~/.dsh/sessions，sessionLogIndex() 返回 null，replay 走 TTL 而非 stamp 精确失效；因此测的是『重复折叠 + stat』，不是日志解码（真实环境 LIVE_REPLAY_FLOOR_MS 已消除后者）。",
+    "局限 C：客户端 8 s 静默轮询实际只请求 scope=current（114-data.js:106-112），scope=all 是用户切视图/刷新时才有；故 all 是压力上界口径，current 才是真实轮询口径，两者都测。",
+    "局限 D：单次耗时含 Node 事件循环噪声（saveLedgerCacheSoon / saveTitleCacheSoon 的 timer）；两份版本对称，累计值可比。",
+    "局限 E：这是纯 Node 侧 CPU / syscall 基准，不测浏览器渲染、网络传输或 DSH 宿主 readSession 解码。"
+  ]
+}

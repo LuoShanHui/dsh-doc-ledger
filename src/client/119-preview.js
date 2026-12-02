@@ -132,6 +132,11 @@
           if (previewApps[appIndex].isDefault) { defaultApp = previewApps[appIndex]; break; }
         }
         var defaultLabel = defaultApp !== null ? defaultApp.label : t("preview.defaultApp");
+        // The host's `binary` flag is authoritative once the body has loaded; the path-based
+        // classifier covers the loading state and the row menu, before that response arrives.
+        var binary = preview.binary === true || isBinaryPreviewFile(preview.file || {});
+        var binaryFamily = preview.file && preview.file.category
+          ? categoryLabel(preview.file.category) : t("category.binary");
 
         // One line of context above the body. File facts come first: in a narrow window
         // the row ellipsizes, and "how big / how decoded" matters more than the counters.
@@ -153,10 +158,16 @@
         // Truncation and undecodable bytes are shown as a notice row instead of being appended to
         // the body, where they were easy to miss and got copied along.
         var notices = [];
-        if (preview.truncated === true) {
-          notices.push(t("preview.truncated", { shown: fmtBytes(preview.shown), total: fmtBytes(preview.bytes) }));
+        if (binary === true) {
+          // Truncation / decode counts are meaningless for a file that was never text.
+          notices.push(t("preview.binaryTitle", { family: binaryFamily }));
+          if (hostPreviewReady() === false) notices.push(t("preview.hostUnavailable"));
+        } else {
+          if (preview.truncated === true) {
+            notices.push(t("preview.truncated", { shown: fmtBytes(preview.shown), total: fmtBytes(preview.bytes) }));
+          }
+          if (preview.replacements > 0) notices.push(t("preview.undecodable", { n: preview.replacements }));
         }
-        if (preview.replacements > 0) notices.push(t("preview.undecodable", { n: preview.replacements }));
         var previewNotice = notices.length === 0 ? null : h("div", { style: S.modalWarn }, notices.join(t("ui.sep")));
 
         return h("div", { style: S.modal, onClick: function () { setPreview(null); } },
@@ -203,7 +214,7 @@
                     title: t("preview.chooseOther"),
                     onClick: function (event) { event.stopPropagation(); setPreviewMenu(!previewMenu); }
                   }, "\u25be"),
-                  previewMenu === true ? h("div", { style: S.dropdown },
+                  previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
                     previewApps.length === 0 ? h("div", { style: S.menuLabel }, t("menu.noApps")) : null,
                     previewApps.map(function (app) {
                       return h("div", {
@@ -245,18 +256,20 @@
                 // Escape hatch from the modal into the host's full preview (images, PDFs, Office,
                 // rendered markdown) — never offered for a deleted file.
                 hostPreviewReady() && preview.file !== null && preview.file !== undefined && preview.file.exists !== false ? h("button", {
-                  style: S.button,
-                  title: t("preview.sidebarTitle"),
+                  style: binary === true ? Object.assign({}, S.buttonOn || S.button, { fontWeight: 700 }) : S.button,
+                  title: binary === true ? t("preview.hostOnlyTitle") : t("preview.sidebarTitle"),
                   onClick: function () {
                     if (hostPreviewOpen(preview.file, sessionId)) setPreview(null);
                   }
-                }, t("preview.sidebar")) : null,
+                }, binary === true ? t("preview.hostOnly") : t("preview.sidebar")) : null,
                 h("button", {
                   style: S.button,
                   title: t("preview.reloadTitle"),
                   onClick: refreshPreview
                 }, t("toolbar.refresh")),
-                h("button", {
+                // No content-copy button for binary files: the only thing it could copy is the
+                // undecodable character stream the reader complained about (U10).
+                binary === true ? null : h("button", {
                   style: S.button,
                   title: preview.truncated === true ? t("preview.copyTruncated") : t("preview.copyContent"),
                   onClick: function () { copyText(preview.text || "", t("toast.copiedContent")); }
@@ -264,11 +277,19 @@
                 h("button", { style: S.button, onClick: function () { setPreview(null); } }, t("preview.close"))
               )
             ),
-            h("div", { style: S.modalMeta, title: t("preview.modeHintTitle") }, t("preview.modeHint")),
+            h("div", {
+              style: S.modalMeta,
+              title: binary === true ? t("preview.hostOnlyTitle") : t("preview.modeHintTitle")
+            }, binary === true ? t("preview.binaryHint") : t("preview.modeHint")),
             previewMeta,
             previewNotice,
-            h("pre", { ref: preRef, style: S.pre, tabIndex: 0 },
-              preview.status === "loading" ? t("preview.loading") : (preview.text || "")),
+            binary === true
+              ? h("div", { style: S.modalWarn, "data-binary-body": "1" },
+                preview.status === "loading" ? t("preview.loading") : t("preview.binaryBody"))
+              : h("pre", { ref: preRef, style: S.pre, tabIndex: 0, "data-dl-scroll": "1" },
+                preview.status === "loading" ? t("preview.loading") : (preview.text || "")),
+            // U11: the two preview entry points are only discoverable in the README otherwise.
+            h("div", { style: S.modalMeta }, t("preview.keyboardHint")),
             h("div", {
               style: Object.assign({}, S.modalFoot, { cursor: "pointer" }),
               title: preview.path + t("preview.copyPathHint"),

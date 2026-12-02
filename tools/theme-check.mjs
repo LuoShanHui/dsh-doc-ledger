@@ -146,6 +146,89 @@ check("强调色与背景层次由自己派生，不依赖宿主的 ink/白", ()
   assert.ok(source.includes("var backdrop = dark"), "the backdrop must be derived from the surface");
 });
 
+check("N1 滚动条：两主题的滚动容器都有样式且颜色取自主题变量", () => {
+  // A scrollbar is a ::-webkit-* pseudo-element; React inline styles cannot express it. The
+  // plugin installs one static <style> whose rules read CSS custom properties set inline by
+  // scrollbarStyle(c). Pin both halves: the shared CSS must use the custom properties, and every
+  // scroll container in every theme must supply them from that theme's own palette.
+  assert.equal(typeof sandbox.installScrollbarStyles, "function", "缺少幂等的滚动条样式注入函数");
+  const css = sandbox.SCROLLBAR_CSS || "";
+  for (const piece of ["::-webkit-scrollbar {", "::-webkit-scrollbar-track", "::-webkit-scrollbar-thumb", "scrollbar-color:", "scrollbar-width:"]) {
+    assert.ok(css.includes(piece), "滚动条 CSS 规则缺少 " + piece);
+  }
+  assert.ok(css.includes("--dl-scroll-thumb") && css.includes("--dl-scroll-track") && css.includes("--dl-scroll-thumb-hover"),
+    "滚动条颜色必须通过容器上的 CSS 变量传入，不能写死在静态规则里");
+  assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css), false, "滚动条 CSS 里不能出现写死的颜色");
+
+  const containers = ["list", "pre", "dropdown", "usesList", "menu"];
+  for (const id of themes) {
+    const styles = sandbox.STYLE_THEMES[id]();
+    const palette = sandbox.palette();
+    for (const key of containers) {
+      const style = styles[key];
+      assert.ok(style && typeof style === "object", id + "." + key + " 必须是样式对象");
+      assert.equal(style.scrollbarWidth, "thin", id + "." + key + " 缺少标准属性 scrollbar-width");
+      assert.ok(typeof style.scrollbarColor === "string" && style.scrollbarColor.length > 0,
+        id + "." + key + " 缺少标准属性 scrollbar-color");
+      assert.equal(style["--dl-scroll-thumb"], palette.textDim, id + "." + key + " thumb 未取自主题 textDim");
+      assert.equal(style["--dl-scroll-track"], palette.bgSoft, id + "." + key + " track 未取自主题 bgSoft");
+      assert.equal(style["--dl-scroll-thumb-hover"], palette.text, id + "." + key + " hover 未取自主题 text");
+    }
+  }
+});
+
+check("N3 hover：两主题的 hover 变量存在、取自主题色且注入规则能盖过 inline 背景", () => {
+  // Row / card head / chips carry inline backgrounds, so a plain :hover CSS rule would lose to
+  // them. The injected rules therefore use !important and read custom properties set on the root.
+  const css = sandbox.HOVER_CSS || "";
+  for (const piece of [
+    '[data-dl-hover-row]:hover', '[data-dl-hover-card]:hover',
+    '[data-dl-hover-chip="off"]:hover', '[data-dl-hover-chip="on"]:hover'
+  ]) {
+    assert.ok(css.includes(piece), "hover CSS 缺少选择器 " + piece);
+  }
+  assert.ok(css.split("!important").length - 1 >= 4, "四条 hover 规则都必须用 !important 盖过 inline 背景");
+  assert.ok(css.includes("--dl-hover-row") && css.includes("--dl-hover-card") && css.includes("--dl-hover-chip") && css.includes("--dl-hover-chip-on"),
+    "hover 颜色必须通过 CSS 变量传入，不能写死在静态规则里");
+  assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css), false, "hover CSS 里不能出现写死的颜色");
+
+  for (const id of themes) {
+    const root = sandbox.STYLE_THEMES[id]().root;
+    const p = sandbox.palette();
+    assert.ok(root && typeof root === "object", id + ".root 必须是样式对象");
+    assert.ok(String(root["--dl-hover-row"]).includes(p.textDim), id + " 行 hover 未取自主题 textDim");
+    assert.ok(String(root["--dl-hover-card"]).includes(p.textDim), id + " 卡片 hover 未取自主题 textDim");
+    assert.ok(String(root["--dl-hover-chip"]).includes(p.textDim), id + " 未选中 chip hover 未取自主题 textDim");
+    assert.ok(String(root["--dl-hover-chip-on"]).includes(p.accent), id + " 选中 chip hover 未取自主题 accent");
+    assert.equal(root["--dl-hover-chip-text"], p.text, id + " chip hover 文字色未取自主题 text");
+  }
+});
+
+check("N4 抽屉拖拽手柄：两主题的 grip 样式存在、颜色取自主题且抽屉宽度由 ref 渲染", () => {
+  const overlays = readFileSync(join(root, "src", "client", "115-overlays.js"), "utf8");
+  // Width is applied imperatively for a smooth drag; React must render the same string from the
+  // ref so a poll / theme re-render cannot fight it. Pin that coordination plus a11y + persistence.
+  assert.ok(/widthRef\.current/.test(overlays) && /applyUsesWidth/.test(overlays),
+    "抽屉宽度必须由 ref 驱动并经 applyUsesWidth 写入 DOM");
+  assert.ok(/min\(" \+ widthRef\.current \+ "px, 100%\)/.test(overlays),
+    "渲染的宽度字符串必须是 min(Npx, 100%)，与拖拽写入保持一致");
+  assert.ok(/data-uses-resize/.test(overlays) && /role: "separator"/.test(overlays) && /aria-valuenow/.test(overlays),
+    "手柄必须有 data-uses-resize、role=separator 与 aria-valuenow");
+  assert.ok(/ArrowLeft/.test(overlays) && /ArrowRight/.test(overlays), "手柄必须支持左右方向键调宽");
+  assert.ok(/savePref\(USES_WIDTH_PREF/.test(overlays) && /loadPref\(USES_WIDTH_PREF/.test(overlays),
+    "宽度偏好必须读写 localStorage");
+
+  for (const id of themes) {
+    const styles = sandbox.STYLE_THEMES[id]();
+    const grip = styles.usesResizeGrip;
+    const bar = styles.usesResizeBar;
+    assert.ok(grip && grip.cursor === "col-resize" && grip.position === "absolute",
+      id + " 的拖拽手柄必须绝对定位且 col-resize");
+    assert.ok(bar && typeof bar.background === "string" && bar.background.length > 0,
+      id + " 的 grip 必须有着色条");
+  }
+});
+
 for (const [name, body] of cases) {
   body();
   console.log("  · " + name);

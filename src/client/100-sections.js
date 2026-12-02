@@ -24,8 +24,22 @@
               event.stopPropagation();
               props.onSort(event);
             }
-          }, props.sortLabel + (props.dir === "asc" ? " ↑" : " ↓"))
+          }, props.sortLabel + (props.dir === "asc" ? " ↑" : " ↓")),
+          // U9: direction is a real control, not a hidden side effect of clicking the current
+          // item again. It names the CURRENT direction so the next click's effect is predictable.
+          typeof props.onToggleDir === "function" ? h("button", {
+            type: "button",
+            style: S.sortChip,
+            title: t("sort.toggleDirTitle"),
+            "aria-label": t("sort.toggleDirTitle"),
+            onFocus: ringOn,
+            onBlur: ringOff,
+            onClick: function (event) { event.stopPropagation(); props.onToggleDir(); }
+          }, (props.dir === "asc" ? t("sort.asc") : t("sort.desc")) + (props.dir === "asc" ? " ↑" : " ↓")) : null
         ),
+        // U5: the two section predicates overlap by design. A note under the head says so where
+        // the duplicate row is seen — the predicates and the two-section layout stay untouched.
+        props.hint ? h("div", { style: S.sectionHint, "data-section-hint": "1" }, props.hint) : null,
         props.open ? props.rows : null
       );
     }
@@ -215,6 +229,8 @@
           // The head is a control: clicking it collapses or expands the card.
           var head = {
             style: S.cardHead,
+            // N3: card head hover feedback via injected CSS :hover rule (theme-derived wash).
+            "data-dl-hover-card": "1",
             onContextMenu: function (event) {
               // Right-click on the header is the session menu; the rows keep their own.
               event.preventDefault();
@@ -238,46 +254,71 @@
           react.createElement("span", { style: S.cardTitle, title: session.title },
             (props.open ? "▾ " : "▸ ") + (session.title || session.sessionId)),
           react.createElement("span", { style: S.cardMeta },
-            split
+            (split
               ? t("section.usedShort") + used.length + t("section.createdShort") + createdSplit.length + t("section.modifiedShort") + modifiedSplit.length
-              : t("section.usedShort") + used.length + t("section.createdShort") + created.length
+              : t("section.usedShort") + used.length + t("section.createdShort") + created.length) +
+            // Both predicates are inclusive; the counts are not a partition (U5).
+            (used.length > 0 && (split ? createdSplit.length + modifiedSplit.length : created.length) > 0 ? t("section.crossShort") : "")
           )
         ),
         showBody ? react.createElement("div", null,
           used.length > 0 ? react.createElement(Section, {
             title: t("section.used"), count: used.length, open: props.usedOpen, rows: usedRows,
+            hint: t("section.crossHint"),
             sortLabel: props.usedLabel, dir: props.usedSort.dir,
             onToggle: function () { props.onToggleSection(props.sessionId + ":used"); },
-            onSort: function (event) { props.onSortMenu(event, "used"); }
+            onSort: function (event) { props.onSortMenu(event, "used"); },
+            onToggleDir: function () { props.onToggleDir("used"); }
           }) : null,
           split
             ? [
               createdSplit.length > 0 ? react.createElement(Section, {
                 key: "created", title: t("section.created"), count: createdSplit.length, open: props.createdOpen, rows: createdSplitRows,
+                hint: t("section.crossHint"),
                 sortLabel: props.createdLabel, dir: props.createdSort.dir,
                 onToggle: function () { props.onToggleSection(props.sessionId + ":created"); },
                 onSort: function (event) { props.onSortMenu(event, "created"); },
+                onToggleDir: function () { props.onToggleDir("created"); },
                 extra: splitChip
               }) : null,
               modifiedSplit.length > 0 ? react.createElement(Section, {
                 key: "modified", title: t("section.modifiedOnly"), count: modifiedSplit.length, open: props.modifiedOpen, rows: modifiedSplitRows,
+                hint: t("section.crossHint"),
                 sortLabel: props.modifiedLabel, dir: props.modifiedSort.dir,
                 onToggle: function () { props.onToggleSection(props.sessionId + ":modified"); },
-                onSort: function (event) { props.onSortMenu(event, "modified"); }
+                onSort: function (event) { props.onSortMenu(event, "modified"); },
+                onToggleDir: function () { props.onToggleDir("modified"); }
               }) : null
             ]
             : (created.length > 0 ? react.createElement(Section, {
               title: t("section.createdModified"), count: created.length, open: props.createdOpen, rows: createdRows,
+              hint: t("section.crossHint"),
               sortLabel: props.createdLabel, dir: props.createdSort.dir,
               onToggle: function () { props.onToggleSection(props.sessionId + ":created"); },
               onSort: function (event) { props.onSortMenu(event, "created"); },
+              onToggleDir: function () { props.onToggleDir("created"); },
               extra: splitChip
             }) : null)
         ) : (props.open === true ? react.createElement("div", { style: S.skeleton, "data-skeleton": "1", "aria-hidden": "true" },
-          react.createElement("div", { style: S.skeletonRow }),
-          react.createElement("div", { style: S.skeletonRow }),
-          react.createElement("div", { style: S.skeletonRow }),
-          react.createElement("span", null, t("section.loadingRows", { n: used.length + created.length }))
+          // U18: each placeholder row is now ROW_H tall with a glyph + two text bars, matching a
+          // real row's height and density so filling in does not shift the content under the
+          // pointer. A read-only "… N 行" hint still tells the reader what is coming.
+          react.createElement("div", { style: S.skeletonRow },
+            react.createElement("span", { style: S.skeletonGlyph }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "42%" }) }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "22%", marginLeft: "auto" }) })
+          ),
+          react.createElement("div", { style: S.skeletonRow },
+            react.createElement("span", { style: S.skeletonGlyph }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "55%" }) }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "18%", marginLeft: "auto" }) })
+          ),
+          react.createElement("div", { style: S.skeletonRow },
+            react.createElement("span", { style: S.skeletonGlyph }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "36%" }) }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "24%", marginLeft: "auto" }) })
+          ),
+          react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "40%", marginTop: "3px" }) }, t("section.loadingRows", { n: used.length + created.length }))
         ) : null)
       );
     }, function (prev, next) {
@@ -367,6 +408,7 @@
         style: Object.assign({}, S.menu, { left: Math.min(menu.x, Math.max(4, bounds.w - width - 4)) + "px", top: top + "px", maxHeight: maxHeight + "px", overflowY: "auto", width: width + "px" }),
         role: "menu",
         tabIndex: -1,
+        "data-dl-scroll": "1",
         "aria-label": menu.title || t("sort.menu"),
         onClick: function (event) { event.stopPropagation(); },
         onKeyDown: function (event) {

@@ -41,12 +41,31 @@
       var extExpanded = extExpandedState[0];
       var setExtExpanded = extExpandedState[1];
 
-      // The three "view" terms are transient like the deleted/inferred toggles they sit beside:
-      // a remembered drill-down would reopen the panel already narrowed, which is the invisibility
-      // the 0.6.0 filter rework removed.
-      var deletedState = react.useState(false);
-      var inferredState = react.useState(false);
-      var favouriteOnlyState = react.useState(false);
+      // U8: the three view toggles are transient by default — a remembered drill-down would reopen
+      // the panel already narrowed, which is the invisibility the 0.6.0 filter rework removed. But
+      // "transient" used to be invisible, so a reader could not tell a changed filter from changed
+      // data on the next open. Now they may opt in to remembering these views ("记住视图"): when on,
+      // the last state is restored instead of silently resetting. Type/extension filters and the
+      // remember flag itself stay persistent as before.
+      var rememberState = react.useState(function () { return loadPref("rememberViews", false) === true; });
+      var rememberViews = rememberState[0];
+      var deletedState = react.useState(function () {
+        return rememberViews === true && loadPref("viewDeleted", false) === true;
+      });
+      var inferredState = react.useState(function () {
+        return rememberViews === true && loadPref("viewInferred", false) === true;
+      });
+      var favouriteOnlyState = react.useState(function () {
+        return rememberViews === true && loadPref("viewFavourite", false) === true;
+      });
+      // Persist the three view toggles only while the reader has asked to remember them. The
+      // effect keeps the existing stable setters untouched (the chips call them functionally).
+      react.useEffect(function () {
+        if (rememberViews !== true) return;
+        savePref("viewDeleted", deletedState[0] === true);
+        savePref("viewInferred", inferredState[0] === true);
+        savePref("viewFavourite", favouriteOnlyState[0] === true);
+      }, [deletedState[0], inferredState[0], favouriteOnlyState[0], rememberViews]);
 
       var families = familiesOf(typeFilter);
       var familyKey = families.join(",");
@@ -93,6 +112,13 @@
         setInferredOnly: inferredState[1],
         favouriteOnly: favouriteOnlyState[0],
         setFavouriteOnly: favouriteOnlyState[1],
+        /** U8: whether the three view toggles are remembered across panel opens. */
+        rememberViews: rememberViews,
+        toggleRemember: function () {
+          var next = rememberViews !== true;
+          rememberState[1](next);
+          savePref("rememberViews", next);
+        },
         /** Tick a family on the first row. Its own extensions are dropped by withFamilyToggled. */
         pickFamily: function (key) { apply(withFamilyToggled(typeFilter, key)); },
         /** Tick an extension on the second row; other families keep their ticks. */

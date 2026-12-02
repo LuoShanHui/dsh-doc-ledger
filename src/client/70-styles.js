@@ -225,6 +225,93 @@
     var ROW_H = 22;
 
     /**
+     * N1: a scrollbar is a pseudo-element, which React inline styles cannot express. One static
+     * <style> tag carries the ::-webkit-* rules; the colours are inherited from CSS custom
+     * properties set inline on each scroll container, so a theme / light-dark switch repaints the
+     * scrollbar with the rest of the panel — there is no second CSS to regenerate. The standard
+     * `scrollbar-color` / `scrollbar-width` are the fallback for engines without the pseudo-
+     * elements. No colour is hardcoded here: every value is a var() resolved from the container.
+     */
+    var SCROLLBAR_CSS = [
+      "[data-dl-scroll] { scrollbar-color: var(--dl-scroll-thumb) var(--dl-scroll-track); scrollbar-width: thin; }",
+      "[data-dl-scroll]::-webkit-scrollbar { width: 8px; height: 8px; }",
+      "[data-dl-scroll]::-webkit-scrollbar-track { background: var(--dl-scroll-track); }",
+      "[data-dl-scroll]::-webkit-scrollbar-thumb { background: var(--dl-scroll-thumb); border-radius: 4px; }",
+      "[data-dl-scroll]::-webkit-scrollbar-thumb:hover { background: var(--dl-scroll-thumb-hover); }",
+      "[data-dl-scroll]::-webkit-scrollbar-corner { background: transparent; }"
+    ].join("\n");
+
+    /**
+     * N3: hover feedback for the three dense interactive surfaces (file row, card head, type
+     * chip). React writes their backgrounds inline, and an inline declaration beats a plain
+     * stylesheet rule — so these `:hover` rules carry `!important` (React never emits important
+     * declarations, hence the wash reliably shows). Colours are read from custom properties set
+     * by hoverStyle(c) on the panel root: they inherit down and are rebuilt on every theme /
+     * light-dark switch, the same mechanism N1 uses for scrollbars.
+     *   - row / card / unselected chip: a neutral textDim wash, never accent, so a hovered chip
+     *     can't be mistaken for the accent-coloured selected state;
+     *   - selected chip: a brighter accent wash, staying in the accent family.
+     */
+    var HOVER_CSS = [
+      "[data-dl-hover-row]:hover { background: var(--dl-hover-row) !important; }",
+      "[data-dl-hover-card]:hover { background: var(--dl-hover-card) !important; }",
+      "[data-dl-hover-chip=\"off\"]:hover { background: var(--dl-hover-chip) !important; color: var(--dl-hover-chip-text) !important; }",
+      "[data-dl-hover-chip=\"on\"]:hover { background: var(--dl-hover-chip-on) !important; }"
+    ].join("\n");
+
+    /**
+     * Install the one injected <style> tag (N1 scrollbars + N3 hover), idempotently. Best effort
+     * on odd hosts. The name is kept from N1 — it already owns the tag and its theme-check guard.
+     */
+    function installScrollbarStyles() {
+      if (typeof document === "undefined") return;
+      var head = document.head || (typeof document.getElementsByTagName === "function" ? document.getElementsByTagName("head")[0] : null);
+      if (head === null || head === undefined) return;
+      var tag = typeof document.getElementById === "function" ? document.getElementById("doc-ledger-scrollbars") : null;
+      if (tag === null || tag === undefined) {
+        if (typeof document.createElement !== "function") return;
+        tag = document.createElement("style");
+        tag.id = "doc-ledger-scrollbars";
+        tag.setAttribute("data-doc-ledger", "1");
+        head.appendChild(tag);
+      }
+      var css = SCROLLBAR_CSS + "\n" + HOVER_CSS;
+      if ((tag.textContent || "").indexOf(css) < 0) tag.textContent = css;
+    }
+
+    /**
+     * Inline custom properties + standard fallback for a scroll container, all derived from the
+     * theme palette `c`: thumb uses textDim (legible on both schemes), track uses bgSoft, hover
+     * uses text. Kept as one helper so every scroll container stays in sync across themes.
+     */
+    function scrollbarStyle(c) {
+      return {
+        scrollbarColor: c.textDim + " " + c.bgSoft,
+        scrollbarWidth: "thin",
+        "--dl-scroll-thumb": c.textDim,
+        "--dl-scroll-track": c.bgSoft,
+        "--dl-scroll-thumb-hover": c.text
+      };
+    }
+
+    /**
+     * Inline custom properties for the N3 hover washes, set on the panel root so they inherit to
+     * every row / card head / chip and are rebuilt with the palette on a theme or scheme switch.
+     * All colours are derived from `c`: neutral textDim for row / card / unselected chip (so a
+     * hover is never confused with the accent-coloured selected state), a brighter accent for the
+     * selected chip's hover. Kept beside scrollbarStyle so both injection helpers stay together.
+     */
+    function hoverStyle(c) {
+      return {
+        "--dl-hover-row": "color-mix(in oklab, " + c.textDim + " 28%, transparent)",
+        "--dl-hover-card": "color-mix(in oklab, " + c.textDim + " 24%, " + c.bg + ")",
+        "--dl-hover-chip": "color-mix(in oklab, " + c.textDim + " 28%, transparent)",
+        "--dl-hover-chip-text": c.text,
+        "--dl-hover-chip-on": "color-mix(in oklab, " + c.accent + " 32%, transparent)"
+      };
+    }
+
+    /**
      * "compact": the densest of the four. Modelled on VS Code's explorer — fixed 22px rows,
      * hairline separators, no radius except where a control needs one, and the label doing all
      * the work through weight instead of colour.
@@ -232,12 +319,17 @@
     function compactStyles() {
       var c = palette();
       return {
-        root: { display: "flex", flexDirection: "column", height: "100%", minHeight: "320px", fontSize: "12px", color: c.text, background: c.bg, overflow: "hidden", position: "relative" },
+        // N3: hover washes are CSS custom properties on the root, inherited by every row / card
+        // head / chip; a theme or scheme switch rebuilds them with the new palette.
+        root: Object.assign({ display: "flex", flexDirection: "column", height: "100%", minHeight: "320px", fontSize: "12px", color: c.text, background: c.bg, overflow: "hidden", position: "relative" }, hoverStyle(c)),
         bar: { display: "flex", flexDirection: "column", gap: "4px", padding: "6px 8px", borderBottom: "1px solid " + c.borderSoft },
         barRow: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },
         buttonBase: { minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         title: { fontWeight: 600, fontSize: "12px", marginRight: "2px" },
         input: { flex: "1 1 120px", minWidth: "80px", height: "22px", padding: "0 7px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: "transparent", color: "inherit", fontSize: "12px" },
+        noteInput: { width: "100%", minHeight: "72px", resize: "vertical", boxSizing: "border-box", padding: "6px 8px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: c.bgSoft, color: "inherit", font: "inherit", fontSize: "12px", lineHeight: "17px" },
+        // Expandable search grammar help: examples are real buttons, not a prose tooltip (U7).
+        helpPanel: { flexBasis: "100%", display: "flex", flexDirection: "column", gap: "4px", padding: "6px", borderRadius: c.radius.sm, background: c.bgSoft, border: "1px solid " + c.borderSoft, color: c.textDim, fontSize: "11px", lineHeight: "15px" },
         button: { height: "22px", padding: "0 8px", borderRadius: c.radius.sm, border: "1px solid transparent", background: "transparent", color: c.textDim, fontSize: "12px", cursor: "pointer", minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         buttonOn: { height: "22px", padding: "0 8px", borderRadius: c.radius.sm, border: "1px solid transparent", background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "12px", cursor: "pointer", minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         // A flex row that never wraps: the "expand all" control sits at its right end, and a
@@ -246,13 +338,21 @@
         // The text is the only flexible cell, so a long summary ellipsises instead of pushing the
         // control off the row.
         summaryText: { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+        // N6: the all-sessions "not auto-refreshed" note gets its own wrapping line. The summary
+        // above must stay a single ellipsised line; appending prose there hid the note entirely in
+        // a narrow sidebar. Colours come from the theme palette (both density themes inherit this).
+        summaryNote: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.borderSoft },
         notice: { padding: "4px 8px", fontSize: "11px", color: c.warn, background: c.warnSoft, cursor: "pointer" },
-        list: { flex: 1, overflowY: "auto", padding: "2px 4px 12px" },
+        // N1: scroll containers opt into the theme-aware scrollbar. The inline custom
+        // properties come from scrollbarStyle(c); the pseudo-element rules that read them
+        // are installed once by installScrollbarStyles() (see above).
+        list: Object.assign({ flex: 1, overflowY: "auto", padding: "2px 4px 12px" }, scrollbarStyle(c)),
         card: { border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, marginBottom: "6px", overflow: "hidden", background: c.bg },
         cardHead: { display: "flex", alignItems: "center", gap: "6px", height: "26px", padding: "0 8px", cursor: "pointer", background: c.bgSoft },
         cardTitle: { fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         cardMeta: { color: c.textFaint, fontSize: "11px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
         sectionHead: { display: "flex", alignItems: "center", gap: "6px", height: "24px", padding: "0 8px", color: c.textDim, fontSize: "11px", fontWeight: 600, userSelect: "none" },
+        sectionHint: { padding: "0 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "13px" },
         sectionTitle: { cursor: "pointer", flex: 1, background: "transparent", border: "none", padding: 0, margin: 0, font: "inherit", color: "inherit", textAlign: "left", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         sortChip: { display: "inline-flex", alignItems: "center", gap: "3px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", cursor: "pointer", fontWeight: 400, whiteSpace: "nowrap", color: c.textDim, fontSize: "11px", font: "inherit", transition: "background 110ms ease, color 110ms ease", flex: "0 0 auto" },
         // A fixed row: height plus matching line-height is what keeps a dense list from
@@ -317,11 +417,13 @@
         modal: { position: "fixed", inset: 0, background: c.scrim, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: "24px" },
         modalBox: { background: c.bg, color: "inherit", borderRadius: c.radius.lg, width: "min(900px, 100%)", maxHeight: "82vh", display: "flex", flexDirection: "column", overflow: "visible", border: "1px solid " + c.border, boxShadow: c.shadowMenu },
         modalHead: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", minWidth: 0, flex: "0 0 auto", borderBottom: "1px solid " + c.borderSoft },
-        pre: { margin: 0, padding: "10px 12px", overflow: "auto", fontSize: "12px", lineHeight: 1.55, fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", whiteSpace: "pre-wrap", wordBreak: "break-word", flex: "1 1 auto", minHeight: 0 },
+        pre: Object.assign({ margin: 0, padding: "10px 12px", overflow: "auto", fontSize: "12px", lineHeight: 1.55, fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", whiteSpace: "pre-wrap", wordBreak: "break-word", flex: "1 1 auto", minHeight: 0 }, scrollbarStyle(c)),
         modalFoot: { padding: "5px 12px", borderTop: "1px solid " + c.borderSoft, fontSize: "11px", lineHeight: "16px", color: c.textFaint, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "0 0 auto" },
         modalMeta: { padding: "4px 12px", fontSize: "11px", lineHeight: "16px", color: c.textDim, borderBottom: "1px solid " + c.borderSoft, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "0 0 auto" },
         modalWarn: { padding: "4px 12px", fontSize: "11px", lineHeight: "16px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.warnBorder, flex: "0 0 auto" },
-        menu: { position: "absolute", zIndex: 80, padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu },
+        // N1: the row / sort menu becomes scrollable via an inline overflowY at long lists; give
+        // it the same theme-aware scrollbar as the other scroll containers.
+        menu: Object.assign({ position: "absolute", zIndex: 80, padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu }, scrollbarStyle(c)),
         menuItem: { display: "flex", alignItems: "center", gap: "8px", height: "26px", padding: "0 8px", borderRadius: c.radius.sm, cursor: "pointer", whiteSpace: "nowrap", fontSize: "12px" },
         menuLabel: { padding: "4px 8px 2px", color: c.textFaint, fontSize: "11px" },
         menuSep: { height: "1px", margin: "3px 2px", background: c.borderSoft },
@@ -331,7 +433,7 @@
         split: { position: "relative", display: "flex", alignItems: "stretch" },
         splitMain: { display: "flex", alignItems: "center", gap: "6px", height: "24px", padding: "0 9px", borderRadius: c.radius.sm + " 0 0 " + c.radius.sm, border: "1px solid " + c.border, background: "transparent", color: "inherit", fontSize: "12px", cursor: "pointer", whiteSpace: "nowrap" },
         splitArrow: { height: "24px", padding: "0 5px", borderRadius: "0 " + c.radius.sm + " " + c.radius.sm + " 0", border: "1px solid " + c.border, borderLeft: "none", background: "transparent", color: "inherit", fontSize: "10px", cursor: "pointer" },
-        dropdown: { position: "absolute", right: 0, top: "calc(100% + 4px)", width: "230px", maxHeight: "280px", overflowY: "auto", padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 85 },
+        dropdown: Object.assign({ position: "absolute", right: 0, top: "calc(100% + 4px)", width: "230px", maxHeight: "280px", overflowY: "auto", padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 85 }, scrollbarStyle(c)),
         toast: { position: "absolute", left: "10px", right: "10px", bottom: "10px", padding: "7px 10px", borderRadius: c.radius.md, color: c.onAccent, fontSize: "12px", zIndex: 70, wordBreak: "break-word", boxShadow: c.shadowToast },
         toastOk: { background: c.success, color: c.onAccent },
         toastError: { background: c.danger, color: c.onAccent },
@@ -344,21 +446,37 @@
         coverage: { padding: "3px 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "14px", borderBottom: "1px solid " + c.borderSoft },
         degraded: { padding: "5px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.warnBorder },
         skeleton: { padding: "4px 10px 8px", color: c.textFaint, fontSize: "10px", lineHeight: "16px" },
-        skeletonRow: { height: "12px", margin: "4px 0", borderRadius: c.radius.sm, background: c.hairline, opacity: 0.75 },
+        // U18: the placeholder rows now match the real row height / density (ROW_H), so a lazy
+        // card that fills in does not jump the content under the pointer.
+        skeletonRow: { height: ROW_H + "px", margin: "1px 0", borderRadius: c.radius.sm, background: c.hairline, opacity: 0.75, display: "flex", alignItems: "center", gap: "6px" },
+        skeletonGlyph: { width: "16px", height: "16px", borderRadius: "3px", background: c.hairline, flex: "0 0 auto" },
+        skeletonBar: { height: "8px", borderRadius: c.radius.sm, background: c.hairline },
         experimental: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", opacity: 0.8 },
         // The single active-conditions bar (#5): one removable chip per condition, scope as text.
         conditionBar: { display: "flex", alignItems: "center", gap: "4px", padding: "3px 8px 4px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap", rowGap: "3px" },
         conditionLabel: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap" },
         conditionNone: { color: c.textFaint, fontSize: "10px", fontStyle: "italic" },
         conditionChip: { display: "inline-flex", alignItems: "center", gap: "2px", maxWidth: "190px", height: "18px", padding: "0 2px 0 7px", borderRadius: "999px", background: c.accentSoft, color: c.accent, fontSize: "10px", fontWeight: 600, border: "1px solid " + c.accentBorder, whiteSpace: "nowrap" },
+        // Full-width explanation under the condition chips (date basis / "not in effect" fix).
+        conditionHint: { flexBasis: "100%", color: c.textFaint, fontSize: "10px", lineHeight: "14px" },
+        // U8: a small caption that visually separates remembered filter chips from the transient
+        // view toggles, so a reader can tell "筛选条件" from "视图状态" at a glance.
+        viewGroupLabel: { alignSelf: "center", padding: "0 3px", marginLeft: "2px", color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", borderLeft: "1px solid " + c.border, opacity: 0.85 },
         conditionRemove: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", font: "inherit", opacity: 0.75 },
         // The per-file operation timeline (item #10 phase 2): a right-hand drawer over the panel,
         // not a modal, so the row it came from stays visible while the reader scrolls the history.
-        usesBox: { position: "absolute", top: 0, right: 0, bottom: 0, width: "min(340px, 100%)", display: "flex", flexDirection: "column", background: c.bg, borderLeft: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 55 },
+        // N4: border-box makes the persisted width the exact rendered width (the 1px left border
+        // is included), so the lower/upper clamps hold even at the panel edge.
+        usesBox: { position: "absolute", top: 0, right: 0, bottom: 0, width: "min(340px, 100%)", boxSizing: "border-box", display: "flex", flexDirection: "column", background: c.bg, borderLeft: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 55 },
+        // N4: the left-edge resize grip. A wide invisible hit strip (cursor: col-resize) with a
+        // thin visible bar centred on it; both colours come from the theme palette. Kept absolute
+        // inside usesBox so it never participates in the drawer's flex column layout.
+        usesResizeGrip: { position: "absolute", left: 0, top: 0, bottom: 0, width: "10px", cursor: "col-resize", zIndex: 2, display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", touchAction: "none" },
+        usesResizeBar: { width: "3px", height: "32px", borderRadius: "2px", background: c.borderStrong, opacity: 0.8, flex: "0 0 auto" },
         usesHead: { display: "flex", alignItems: "center", gap: "6px", padding: "7px 10px", borderBottom: "1px solid " + c.borderSoft, flex: "0 0 auto", minWidth: 0 },
         usesTitle: { fontSize: "12px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: "1 1 auto" },
         usesMeta: { padding: "4px 10px", fontSize: "10px", lineHeight: "15px", color: c.textFaint, borderBottom: "1px solid " + c.borderSoft, flex: "0 0 auto" },
-        usesList: { margin: 0, padding: "4px 0 10px", listStyle: "none", overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+        usesList: Object.assign({ margin: 0, padding: "4px 0 10px", listStyle: "none", overflowY: "auto", flex: "1 1 auto", minHeight: 0 }, scrollbarStyle(c)),
         useRow: { display: "flex", alignItems: "baseline", gap: "6px", padding: "3px 10px", fontSize: "11px", lineHeight: "16px" },
         useTime: { color: c.textFaint, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flex: "0 0 auto" },
         useOp: { padding: "0 5px", borderRadius: "3px", fontSize: "10px", lineHeight: "15px", whiteSpace: "nowrap", flex: "0 0 auto" },
@@ -366,7 +484,9 @@
         useBadge: { display: "inline-flex", alignItems: "center", gap: "2px", border: "none", background: "transparent", color: "inherit", font: "inherit", padding: 0, cursor: "pointer" },
         useBadgeOn: { color: c.accent },
         focusRing: "color-mix(in oklab, " + TOKEN.accent + " 55%, transparent)",
-        hoverWash: "color-mix(in oklab, " + TOKEN.textDim + " 12%, transparent)",
+        // N3: the ghost-action hover wash (hoverOn in 90-widgets) was 12% and nearly invisible;
+        // raise to 22% while staying a neutral textDim tint, below the accent selected state.
+        hoverWash: "color-mix(in oklab, " + TOKEN.textDim + " 22%, transparent)",
         ghostLabel: TOKEN.textDim,
         menuHover: c.rowHover,
         checkMark: TOKEN.accent

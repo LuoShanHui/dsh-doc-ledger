@@ -7,11 +7,13 @@
       var sessionId = readSessionId(props);
       report("session", String(sessionId));
 
-      var scopeState = react.useState("current");
-      var scope = scopeState[0];
-      var setScope = scopeState[1];
 
-      var queryState = react.useState("");
+      // U8: the search text is a condition-bar term like any other. It is transient by default
+      // (a remembered drill-down would reopen the panel already narrowed), but when the reader
+      // opts in with "记住视图" it is restored alongside the view toggles (see the effect below).
+      var queryState = react.useState(function () {
+        return loadPref("rememberViews", false) === true ? loadPref("queryText", "") : "";
+      });
       var query = queryState[0];
       var setQuery = queryState[1];
       var searchRef = react.useRef(null);
@@ -21,6 +23,9 @@
       var searchToken = searchTokenState[0];
       var setSearchToken = searchTokenState[1];
       var exportRef = react.useRef({ sessions: [], scope: "current", query: "" });
+      // U14: the hidden file input for importing annotations JSON, plus the reader's current
+      // ledger paths so an import can warn about favourites/notes that no longer match a file.
+      var annotationFileRef = react.useRef(null);
 
       // Sort + layout preferences live in 117-prefs.js (O06 slice 3): one hook owns the defaults,
       // the persistence and the shapes, instead of five useState calls and five save effects here.
@@ -35,6 +40,10 @@
       var setSplitWrites = prefs.setSplitWrites;
       var separate = prefs.separate;
       var setSeparate = prefs.setSeparate;
+      // N6: scope now lives in the persisted preference hook (declared above). Every consumer
+      // below — including scopeRef, which is created later from ledgerData — reads these two.
+      var scope = prefs.scope;
+      var setScope = prefs.setScope;
 
       var autoState = react.useState(function () { return loadPref("autoRefresh", true) !== false; });
       var autoRefresh = autoState[0];
@@ -104,6 +113,13 @@
         savePref("typeFilter", familiesOf(next));
         savePref("extFilterPairs", extensionsOf(next));
       };
+      var rememberViews = filters.rememberViews;
+      var toggleRemember = filters.toggleRemember;
+      // U8: only mirror the search text to storage while the reader asked to remember the view.
+      // The SearchBox owns its visible draft; the restored value seeds it on the first render.
+      react.useEffect(function () {
+        if (rememberViews === true) savePref("queryText", query);
+      }, [query, rememberViews]);
 
       // Lazy row mounting and the chunked "expand all" job live in 113-mounting.js (O06 slice 8).
       // They need this render's sessions / card map, so the hook is called after those exist.
@@ -180,6 +196,16 @@
       var toastState = react.useState(null);
       var toast = toastState[0];
       var setToast = toastState[1];
+
+      // The search grammar was only ever described in the placeholder, which the sidebar truncates
+      // (U7). One expandable help panel with three clickable examples makes it learnable in place.
+      // The state lives in the overlays hook so FrameInner keeps its sliced state baseline.
+      var syntaxHelpState = useSyntaxHelp();
+      var syntaxHelp = syntaxHelpState.open;
+
+      // In-panel note editor (U12): state lives in the overlays hook; this ref only drives focus.
+      var noteEditor = useNoteEditor();
+      var noteInputRef = react.useRef(null);
 
       // Host facts and capability probes arrive from /api/config (see 30-network): the banner
       // below the header and the toolbar's experimental tag read them, and a late answer repaints.
@@ -285,6 +311,53 @@
       };
 
       /**
+       * U14: read a picked annotations JSON and merge it into the reader's favourites / notes.
+       * `knownPaths` is built from the sessions currently in scope: a path absent here may simply
+       * belong to an unloaded session, so the warning says "may not match", never "discarded".
+       */
+      var onImportAnnotations = function (event) {
+        var input = event.currentTarget;
+        var file = input.files && input.files.length > 0 ? input.files[0] : null;
+        var reset = function () { try { input.value = ""; } catch (error) { /* keep going */ } };
+        if (file === null || typeof FileReader === "undefined") {
+          reset();
+          notify(t("annotation.pickerUnavailable"), "error");
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          reset();
+          var knownPaths = function (path) {
+            var key = String(path).toLowerCase();
+            for (var i = 0; i < sessions.length; i += 1) {
+              var files = (sessions[i] && sessions[i].files) || [];
+              for (var j = 0; j < files.length; j += 1) {
+                if (String((files[j] && files[j].path) || "").toLowerCase() === key) return true;
+              }
+            }
+            return false;
+          };
+          var result = annotations.importAnnotations(String(reader.result || ""), knownPaths);
+          if (result === null) {
+            notify(t("annotation.invalid"), "error");
+            return;
+          }
+          var msg = t("annotation.imported", { fav: result.addedFavourites, note: result.addedNotes });
+          if (result.unmatched > 0) msg += t("annotation.unmatched", { n: result.unmatched });
+          if (result.invalidPaths > 0) msg += t("annotation.invalidPaths", { n: result.invalidPaths });
+          notify(msg, result.unmatched > 0 || result.invalidPaths > 0 ? "error" : "ok");
+        };
+        reader.onerror = function () {
+          reset();
+          notify(t("annotation.invalid"), "error");
+        };
+        try { reader.readAsText(file); } catch (error) {
+          reset();
+          notify(t("annotation.invalid"), "error");
+        }
+      };
+
+      /**
        * Theme picker: a dropdown, not a cycling button.
        *
        * Cycling was a dead end — the reader had to click up to four times to reach the look
@@ -333,7 +406,12 @@
             // #12: the same content as a file. Copy is the default because it works everywhere;
             // this is for "keep it", and it degrades to copy when the origin refuses a download.
             { label: t("export.downloadMd"), action: { kind: "download", format: "md" } },
-            { label: t("export.downloadCsv"), action: { kind: "download", format: "csv" } }
+            { label: t("export.downloadCsv"), action: { kind: "download", format: "csv" } },
+            { sep: true },
+            // U14: the reader's own stars and notes are not in the ledger, so they need their own
+            // portable JSON to survive a device change or a project rename.
+            { label: t("annotation.export"), title: t("annotation.exportTitle"), action: { kind: "exportAnnotations" } },
+            { label: t("annotation.import"), title: t("annotation.importTitle"), action: { kind: "importAnnotations" } }
           ]
         });
       };
@@ -346,6 +424,12 @@
        */
       var openDefault = function (file) {
         if (file !== null && file !== undefined && file.exists !== false && hostPreviewOpen(file, sessionId)) return;
+        // Same rule for a plain row click: a binary file with no host preview has no useful
+        // in-panel fallback, so explain that instead of rendering replacement characters.
+        if (isBinaryPreviewFile(file) && file.exists !== false) {
+          notify(t("toast.hostPreviewUnavailable"), "error");
+          return;
+        }
         previewModal.openPreview(file);
       };
 
@@ -368,6 +452,24 @@
         }
         if (action.kind === "download") {
           downloadText(buildExport(action.format), action.format);
+          return;
+        }
+        // U14: annotations are the reader's own data, portable as JSON. Export downloads a file;
+        // import opens the hidden picker. A mismatch never discards an entry — it is imported and
+        // counted so the reader is told which stars/notes may be from another device or an old name.
+        if (action.kind === "exportAnnotations") {
+          var json = annotations.exportJson();
+          if (json.indexOf('"favourites": []') >= 0 && json.indexOf('"notes": []') >= 0) {
+            notify(t("annotation.empty"), "error");
+            return;
+          }
+          downloadText(json, "json");
+          return;
+        }
+        if (action.kind === "importAnnotations") {
+          var picker = annotationFileRef.current;
+          if (picker !== null && picker !== undefined && typeof picker.click === "function") picker.click();
+          else notify(t("annotation.pickerUnavailable"), "error");
           return;
         }
         if (action.kind === "copyText") {
@@ -399,7 +501,17 @@
           return;
         }
         if (action.kind === "preview") { openDefault(file); return; }
-        if (action.kind === "quick") { previewModal.openPreview(file); return; }
+        if (action.kind === "quick") {
+          // Binary families cannot be read as text: hand them to the host instead of opening a
+          // dialog full of replacement characters (U10). A host without openResource is told so
+          // rather than silently shown the same gibberish.
+          if (isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false) {
+            if (hostPreviewOpen(file, sessionId) !== true) notify(t("toast.hostPreviewUnavailable"), "error");
+            return;
+          }
+          previewModal.openPreview(file);
+          return;
+        }
         if (action.kind === "copy") { copyText(file.path, t("toast.copiedPath")); return; }
         if (action.kind === "uses") { openUses(file); return; }
         if (action.kind === "favourite") {
@@ -428,6 +540,15 @@
       var sortTitleOf = function (target) {
         if (target === "modified") return t("sort.modified");
         return target === "created" ? t("sort.createdModified") : t("sort.used");
+      };
+      // U9: a visible direction control needs an explicit setter. The old route (click the
+      // current item in the picker) stays available; both paths go through this one flip.
+      var toggleSortDir = function (target) {
+        var current = sortValueOf(target);
+        var next = { key: current.key, dir: current.dir === "desc" ? "asc" : "desc" };
+        if (target === "modified") setModifiedSort(next);
+        else if (target === "created") setCreatedSort(next);
+        else setUsedSort(next);
       };
 
       var openSortMenu = function (event, target) {
@@ -610,42 +731,167 @@
        * mount. Cancelling leaves the note untouched; submitting an empty string deletes it, which
        * is how `withNote` distinguishes "cleared" from "never written".
        */
-      var editNote = function (file) {
-        var existing = noteOf(notes, file.path);
+      /**
+       * The host-iframe fallback: the original prompt path, kept verbatim in behaviour. If the
+       * in-panel editor cannot take focus (a host that blocks textarea focus), the reader still
+       * gets a usable input — or a readable error toast instead of a silently dead action (U12).
+       */
+      var legacyPromptNote = function (editor) {
         var next = null;
         try {
-          next = window.prompt(t("note.prompt") + "\n" + t("note.scope") + "\n" + file.path, existing);
+          next = window.prompt(t("note.prompt") + "\n" + t("note.scope") + "\n" + editor.file.path, editor.existing);
         } catch (error) {
           notify(t("note.unavailable"), "error");
           return;
         }
         if (next === null || next === undefined) return;
-        annotations.setNote(file.path, next);
+        annotations.setNote(editor.file.path, next);
         notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+        noteEditor.close();
       };
+
+      var commitNote = function (text) {
+        var editor = noteEditor.editor;
+        if (editor === null) return;
+        annotations.setNote(editor.file.path, text);
+        noteEditor.close();
+        if (editor.returnFocus !== null && typeof editor.returnFocus.focus === "function") {
+          try { editor.returnFocus.focus(); } catch (error) { /* the row may be gone after a refresh */ }
+        }
+        notify(String(text).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+      };
+
+      /** Opening the note action now builds an in-panel editor, not a native prompt (U12). */
+      var editNote = function (file) {
+        noteEditor.open(file, noteOf(notes, file.path), document.activeElement);
+      };
+
+      // Auto-focus, with the iframe guard. Focus is deferred one tick so the row menu's own
+      // focus-return effect cannot steal it on the same commit. A blocked focus falls back to
+      // the original prompt instead of leaving an unfocusable dialog on screen.
+      react.useEffect(function () {
+        if (noteEditor.editor === null) return undefined;
+        var editor = noteEditor.editor;
+        var timer = setTimeout(function () {
+          var node = noteInputRef.current;
+          if (node === null) return;
+          try {
+            node.focus();
+            if (document.activeElement !== node) throw new Error("focus blocked by host");
+          } catch (error) {
+            noteEditor.close();
+            legacyPromptNote(editor);
+          }
+        }, 0);
+        return function () { clearTimeout(timer); };
+      }, [noteEditor.editor !== null]);
 
       var openUses = usesDrawer.openUses;
       var renderUses = usesDrawer.renderUses;
+
+      /**
+       * The note dialog: same focus trap and Esc semantics as the other overlays, but a textarea
+       * instead of a browser prompt. Clearing an existing note asks once, with a cancel button —
+       * the old "清空即删除" had no undo at all (U12).
+       */
+      var renderNoteEditor = function () {
+        var editor = noteEditor.editor;
+        if (editor === null) return null;
+        var h = react.createElement;
+        var NOTE_LIMIT = 200;
+        var remaining = Math.max(0, NOTE_LIMIT - editor.value.length);
+        return h("div", { style: S.modal, onClick: function () { noteEditor.close(); } },
+          h("div", {
+            style: S.modalBox,
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-label": t("note.editorTitle"),
+            "data-note-editor": "1",
+            tabIndex: -1,
+            onClick: function (event) { event.stopPropagation(); },
+            onKeyDown: function (event) {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              noteEditor.close();
+            }
+          },
+            h("div", { style: S.modalHead }, h("span", { style: S.cardTitle }, t("note.editorTitle"))),
+            h("div", { style: S.modalMeta }, t("note.editorPath") + editor.file.path),
+            h("div", { style: S.modalMeta }, t("note.editorHint")),
+            h("textarea", {
+              ref: noteInputRef,
+              style: S.noteInput,
+              value: editor.value,
+              maxLength: NOTE_LIMIT,
+              "aria-label": t("note.editorTitle"),
+              "data-note-input": "1",
+              onChange: function (event) { noteEditor.change(event.target.value); },
+              onKeyDown: function (event) {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                noteEditor.close();
+              }
+            }),
+            h("div", { style: S.modalMeta },
+              t("note.remaining", { n: remaining }) + (editor.existing !== "" ? t("note.existing") : "")),
+            editor.confirmClear === true ? h("div", { style: S.modalWarn, "data-note-clear-confirm": "1" },
+              t("note.clearConfirm"),
+              h("button", { type: "button", style: S.button, onClick: function () { commitNote(""); } }, t("note.confirmClear")),
+              h("button", { type: "button", style: S.button, onClick: function () { noteEditor.cancelClear(); } }, t("note.cancel"))
+            ) : null,
+            h("div", { style: S.headActions },
+              h("button", {
+                type: "button",
+                style: S.button,
+                "data-note-save": "1",
+                onClick: function () {
+                  if (editor.value.trim() === "" && editor.existing !== "" && editor.confirmClear !== true) {
+                    noteEditor.askClear();
+                    return;
+                  }
+                  commitNote(editor.value);
+                }
+              }, t("note.save")),
+              h("button", { type: "button", style: S.button, onClick: function () { noteEditor.close(); } }, t("note.cancel")),
+              h("button", {
+                type: "button",
+                style: S.button,
+                title: t("note.fallbackTitle"),
+                onClick: function () { legacyPromptNote(editor); }
+              }, t("note.fallback"))
+            )
+          )
+        );
+      };
 
       var activeState = scope === "all" ? allData : data;
       // Every branch renders the same child list (header, summary, list, menu, modal, toast)
       // so React keeps nodes mounted; the modal must never be re-created by a reload.
       var ready = activeState.status === "ok";
-      var payload = ready ? (activeState.payload || {}) : {};
-      var sessions = ready ? (payload.sessions || []) : [];
-      var missingCurrent = false;
-      if (ready && scope === "current") {
-        if (payload.currentSessionId) {
-          var active = sessions.filter(function (session) { return session.sessionId === payload.currentSessionId; });
-          missingCurrent = active.length === 0;
-          sessions = active;
-        } else {
-          sessions = sessions.slice(0, 1);
+      var sourcePayload = activeState.payload || null;
+      var payload = ready ? (sourcePayload || {}) : {};
+      /**
+       * Keep the visible session list referentially STABLE. It used to be re-sliced on every
+       * render (a toast, a menu, a drawer, a drag), so a memo keyed on `sessions` could never hit.
+       * Scoping it here is what lets the derived-statistics memo below reuse its 2 908-row walk.
+       */
+      var view = react.useMemo(function () {
+        if (ready !== true || sourcePayload === null) return { sessions: [], missingCurrent: false };
+        var list = Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : [];
+        if (scope === "current") {
+          if (sourcePayload.currentSessionId) {
+            var active = list.filter(function (session) { return session.sessionId === sourcePayload.currentSessionId; });
+            return { sessions: active, missingCurrent: active.length === 0 };
+          }
+          return { sessions: list.slice(0, 1), missingCurrent: false };
         }
-      }
+        return { sessions: list, missingCurrent: false };
+      }, [ready, scope, sourcePayload]);
+      var sessions = view.sessions;
+      var missingCurrent = view.missingCurrent;
 
-      var summary = { sessions: sessions.length, used: 0, created: 0, reads: 0, writes: 0 };
-      var byCategory = {};
       /**
        * One immutable value describing every active filter.
        *
@@ -662,44 +908,72 @@
         return rowPasses(file, conditions);
       };
       var filterActive = filterIsActive(conditions);
-      var visible = { files: 0, sessions: 0, deleted: 0 };
-      sessions.forEach(function (session) {
-        var counts = session.counts || {};
-        summary.used += counts.used || 0;
-        summary.created += counts.created || 0;
-        summary.reads += counts.reads || 0;
-        summary.writes += counts.writes || 0;
-        var matched = 0;
-        (session.files || []).forEach(function (file) {
-          var key = String(file.category || "other");
-          byCategory[key] = (byCategory[key] || 0) + 1;
-          if (filterActive && passesFilters(file)) matched += 1;
+      /**
+       * All five full-table walks in ONE memo. They used to run on every render over
+       * sessions × files (2 908 rows on the measured ledger) — including renders caused by a
+       * toast, a menu or a drawer. Every value the block reads is in the dependency array, so a
+       * change recomputes the whole object together: the chip and the rows it opens can never be
+       * built from two different predicates (the old "chip says 1, click shows 0" defect class).
+       * `passesFilters` is deliberately NOT listed: it is a fresh closure over `conditions` on
+       * every render, and listing a fresh function identity would defeat the memo completely.
+       */
+      var stats = react.useMemo(function () {
+        var summary = { sessions: sessions.length, used: 0, created: 0, reads: 0, writes: 0 };
+        var byCategory = {};
+        var visible = { files: 0, sessions: 0, deleted: 0 };
+        sessions.forEach(function (session) {
+          var counts = session.counts || {};
+          summary.used += counts.used || 0;
+          summary.created += counts.created || 0;
+          summary.reads += counts.reads || 0;
+          summary.writes += counts.writes || 0;
+          var matched = 0;
+          (session.files || []).forEach(function (file) {
+            var key = String(file.category || "other");
+            byCategory[key] = (byCategory[key] || 0) + 1;
+            if (filterActive && passesFilters(file)) matched += 1;
+          });
+          visible.files += matched;
+          if (matched > 0) visible.sessions += 1;
         });
-        visible.files += matched;
-        if (matched > 0) visible.sessions += 1;
-      });
-      // Counted through the same condition set the rows use, so the chip and the list it opens
-      // can never disagree. It used to be incremented per `exists === false` row regardless of
-      // the other terms, which read "deleted 1" under a "code" filter that matched no rows.
-      visible.deleted = countDeleted(sessions, conditions);
-      var inferredCount = countInferred(sessions, conditions);
-      // How many starred rows the favourite toggle would leave. Counted through the SAME predicate
-      // as its rows, with only its own term left out (the chip/row disagreement class fixed for the
-      // deleted chip): "how many would this filter leave me", not "how many pass the filter I
-      // just applied".
-      // One line on purpose: the structural guard in client-core-check forbids a bare `query: query`
-      // line in this file, because that is the shape of the second channel that once broke highlighting.
-      var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
-      var favouriteCount = 0;
-      sessions.forEach(function (session) {
-        (session.files || []).forEach(function (file) {
-          if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+        // Counted through the same condition set the rows use, so the chip and the list it opens
+        // can never disagree. It used to be incremented per `exists === false` row regardless of
+        // the other terms, which read "deleted 1" under a "code" filter that matched no rows.
+        visible.deleted = countDeleted(sessions, conditions);
+        var inferredCount = countInferred(sessions, conditions);
+        // How many starred rows the favourite toggle would leave. Counted through the SAME predicate
+        // as its rows, with only its own term left out (the chip/row disagreement class fixed for the
+        // deleted chip): "how many would this filter leave me", not "how many pass the filter I
+        // just applied".
+        // One line on purpose: the structural guard in client-core-check forbids a bare `query: query`
+        // line in this file, because that is the shape of the second channel that once broke highlighting.
+        var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
+        var favouriteCount = 0;
+        sessions.forEach(function (session) {
+          (session.files || []).forEach(function (file) {
+            if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+          });
         });
-      });
-      if (!filterActive) {
-        visible.sessions = sessions.length;
-        visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
-      }
+        if (!filterActive) {
+          visible.sessions = sessions.length;
+          visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
+        }
+        return { summary: summary, byCategory: byCategory, visible: visible, inferredCount: inferredCount, favouriteCount: favouriteCount };
+      }, [sessions, filterSig, conditions, filterActive, favourites, query, typeSet, extSet, deletedOnly, inferredOnly]);
+      var summary = stats.summary;
+      var byCategory = stats.byCategory;
+      var visible = stats.visible;
+      var inferredCount = stats.inferredCount;
+      var favouriteCount = stats.favouriteCount;
+
+      // Date tokens need a second channel next to the row predicate: `matches()` intentionally
+      // treats an unparseable date as "no constraint", so without this the bar, the empty state and
+      // the export header would all describe a date filter that never ran (U1).
+      var dateTerms = dateTermsOf(query);
+      var invalidDates = dateTerms.filter(function (term) { return term.window === null; });
+      var invalidDateText = invalidDates.map(function (term) {
+        return (term.negated ? "-" : "") + term.field + ":" + term.value;
+      }).join(t("condition.sep"));
 
       // The single list of active conditions (#5): the bar below the filter rows, the empty state
       // and the export header all read these labels, so "what is narrowing the list" has one source.
@@ -715,6 +989,7 @@
         if (deletedOnly === true) parts.push(t("row.missingTag"));
         if (inferredOnly === true) parts.push(t("filter.inferred"));
         if (favouriteOnly === true) parts.push(t("condition.favourite"));
+        if (invalidDates.length > 0) parts.push(t("condition.dateInvalid", { term: invalidDateText }));
         return parts.join(t("condition.sep"));
       })();
       var conditionScope = t("condition.scope", { scope: scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent") });
@@ -767,7 +1042,23 @@
           h("button", { style: scope === "all" ? S.buttonOn : S.button, onClick: function () { setScope("all"); } }, t("export.scopeAll"))
         ),
         h("div", { style: S.barRow },
-          h(SearchBox, { inputRef: searchRef, onQuery: setQuery, resetToken: searchToken })
+          h(SearchBox, {
+            inputRef: searchRef,
+            onQuery: setQuery,
+            resetToken: searchToken,
+            initialValue: query,
+            // N5: example backfill has its own channel; resetToken is reserved for clearing.
+            seedToken: syntaxHelpState.seedToken,
+            seedValue: syntaxHelpState.seedValue
+          }),
+          h("button", {
+            type: "button",
+            style: syntaxHelp === true ? S.buttonOn : S.button,
+            title: t("search.helpTitle"),
+            "aria-label": t("search.helpTitle"),
+            "aria-expanded": syntaxHelp === true,
+            onClick: function () { syntaxHelpState.toggle(); }
+          }, t("search.help"))
         ),
         h("div", { style: S.barRow },
           h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
@@ -838,7 +1129,7 @@
       // Keep the last good export content while a new payload is loading.
       if (ready) exportRef.current = { rows: exportRows, scope: scope, query: query, conditions: conditions, generatedAt: payload.generatedAt };
       // Stable dispatchers: memoised cards must not see a new callback on every render.
-      var rowHandlers = useHandlers({ open: openDefault, quick: previewModal.openPreview, menu: openFileMenu, sortMenu: openSortMenu, sessionMenu: openSessionMenu });
+      var rowHandlers = useHandlers({ open: openDefault, quick: previewModal.openPreview, menu: openFileMenu, sortMenu: openSortMenu, toggleDir: toggleSortDir, sessionMenu: openSessionMenu });
       var toggleCard = react.useCallback(function (id) {
         // Clicking a card always mounts it, even when it is far below the fold.
         var list = listRef.current;
@@ -931,7 +1222,11 @@
       },
         h("span", { style: S.summaryText },
           t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
+          ((summary.used || 0) > 0 && (summary.created || 0) > 0 ? t("section.crossShort") : "") +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
+          // U17: the "not auto-refreshed" note used to be appended here, but summaryText is a
+          // nowrap/ellipsis span — in a narrow sidebar the note was always the part cut off.
+          // It now has its own always-mounted slot next to summaryLine (see pausedNote).
           (payload.truncated === true ? t("summary.onlyRecentLine", { shown: payload.maxSessions, total: payload.totalSessions }) : "")),
         payload.truncated === true && scope === "all" ? h("button", {
           type: "button",
@@ -941,6 +1236,16 @@
         h(Freshness, { generatedAt: payload.generatedAt }),
         expandAllButton
       ) : null;
+
+      // U17: always in the tree, only display-toggled. A conditional node here would shift every
+      // later child index and remount the list (see the stability note above the list body).
+      // A narrow sidebar can truncate a nowrap summary, but this note has its own wrapping line.
+      var pausedVisible = pauseReason === "all" && ready === true;
+      var pausedNote = h("div", {
+        style: pausedVisible === true ? S.summaryNote : Object.assign({}, S.summaryNote, { display: "none" }),
+        role: "status",
+        "data-dl-paused-note": pausedVisible === true ? "1" : "0"
+      }, pausedVisible === true ? t("summary.pausedAllNote") : "");
 
       // The honesty note is fixed, not a tooltip: the whole point of #1 is that a reader cannot
       // mistake an inferred list for a complete record.
@@ -968,12 +1273,15 @@
       }
       if (hostPreviewReady() === false) degradedReasons.push(t("degraded.openResource"));
       if (canJumpToSession() === false) degradedReasons.push(t("degraded.uiWorkspace"));
+      // Each reason gets its own line: one long "缺什么 / 意味着什么 / 怎么办" paragraph per
+      // capability is readable in a 380px sidebar, while a single joined blob was not (U4).
       var degradedNotice = degradedReasons.length === 0 ? null : h("div", {
         style: S.degraded,
         role: "status",
-        "data-degraded": "1",
-        title: degradedReasons.join(" ")
-      }, degradedReasons.join(" "));
+        "data-degraded": "1"
+      }, degradedReasons.map(function (reason, index) {
+        return h("div", { key: "d" + index }, reason);
+      }));
 
       var sectionsOf = function (id) {
         return {
@@ -1015,6 +1323,7 @@
           onToggleSection: toggleSection,
           onToggleSplit: toggleSplit,
           onSortMenu: rowHandlers.sortMenu,
+          onToggleDir: rowHandlers.toggleDir,
           onOpen: rowHandlers.open,
           onQuick: rowHandlers.quick,
           onMenu: rowHandlers.menu,
@@ -1060,11 +1369,26 @@
         : (view.emptyStateNeedsConditions
           ? t("empty.noMatchConditions", { conditions: conditionText === "" ? t("condition.none") : conditionText })
           : t("empty.noDocs"));
+      // U19: "全部会话" is a page, not a complete set. When a search finds nothing the reader
+      // must be told the earlier sessions were never loaded, or "没找到" reads as "不存在".
+      if (scope === "all" && query !== "" && payload.truncated === true) emptyText += t("empty.earlierNotLoaded");
+      // A cold load after an engine change replays every log (~4.5 s on an 82-session profile).
+      // The old generic "加载中…" gave no reason to wait, so readers refreshed or gave up (U3).
+      // A warm refresh keeps the terse label: it never blanks the list in the first place.
+      var coldLoad = activeState.payload === null || activeState.payload === undefined;
       var placeholder = activeState.status === "error"
         ? t("empty.readFailed") + activeState.message
-        : t("preview.loading");
+        : (coldLoad ? t("empty.loadingReplay") : t("preview.loading"));
       var body = !ready
-        ? h("div", { style: S.empty }, placeholder)
+        ? h("div", {
+          style: S.empty,
+          role: "status",
+          "aria-busy": "true",
+          "data-loading": coldLoad ? "replay" : "refresh"
+        },
+          h("div", null, placeholder),
+          coldLoad && activeState.status !== "error" ? h("div", { style: S.coverage }, t("empty.loadingReplayHint")) : null
+        )
         : (cards.length > 0 ? cards : h("div", { style: S.empty }, emptyText));
 
       // One slot that is always present in the tree: offline and "served from cache" notes
@@ -1131,6 +1455,7 @@
           key: "tf:" + family.key,
           type: "button",
           style: on ? S.typeChipOn : S.typeChip,
+          "data-dl-hover-chip": on ? "on" : "off",
           "aria-pressed": on,
           title: categoryLabel(family.key) + " \u00b7 " + family.count,
           onFocus: ringOn,
@@ -1141,6 +1466,29 @@
           h("span", { style: on ? S.chipCountOn : S.chipCount }, String(family.count))
         ));
       });
+      // U8: a caption marks where the remembered "筛选条件" end and the transient "视图状态"
+      // begin, so a reopened panel is no longer ambiguous about which chips survive a reload.
+      familyRow.push(h("span", {
+        key: "tf:viewLabel",
+        style: S.viewGroupLabel,
+        "data-view-group": "1",
+        title: t("filter.viewGroupTitle")
+      }, t("filter.viewGroupLabel")));
+      // U8: the explicit "记住视图" switch. Off (default) keeps the 0.6.0 transient behaviour;
+      // on persists the three toggles below and the search text across panel opens.
+      familyRow.push(h("button", {
+        key: "tf:remember",
+        type: "button",
+        style: rememberViews === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": rememberViews === true ? "on" : "off",
+        "aria-pressed": rememberViews === true,
+        "data-remember-views": "1",
+        title: t("filter.rememberTitle"),
+        onFocus: ringOn,
+        onBlur: ringOff,
+        onClick: function (event) { event.stopPropagation(); toggleRemember(); }
+      }, t("filter.remember")));
+
       // "Deleted only" rides at the end of the family row: it is a view over the whole list rather
       // than a type, but it belongs to the same "what am I looking at" question, and giving it a
       // row of its own made the filter bar four rows tall for a single toggle.
@@ -1155,6 +1503,7 @@
         key: "tf:deleted",
         type: "button",
         style: deletedArmed === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": deletedArmed === true ? "on" : "off",
         "aria-pressed": deletedArmed,
         // Only the armed-and-empty combination gets the longer wording; an armed toggle that
         // does have matches keeps its normal label, or the tooltip would claim an empty result
@@ -1184,6 +1533,7 @@
         key: "tf:inferred",
         type: "button",
         style: inferredArmed === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": inferredArmed === true ? "on" : "off",
         "aria-pressed": inferredArmed,
         "aria-label": inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
         title: inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
@@ -1204,6 +1554,7 @@
         key: "tf:favourite",
         type: "button",
         style: favouriteArmed === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": favouriteArmed === true ? "on" : "off",
         "aria-pressed": favouriteArmed,
         "data-favourite-toggle": "1",
         "aria-label": favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
@@ -1226,6 +1577,7 @@
         key: "tf:mode",
         type: "button",
         style: filterModeAdvanced ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": filterModeAdvanced ? "on" : "off",
         "aria-pressed": filterModeAdvanced,
         "data-filter-mode": filterMode,
         title: t("filter.modeTitle"),
@@ -1423,6 +1775,16 @@
             onClick: function (event) { event.stopPropagation(); setFavouriteOnly(false); }
           }, "\u00d7")));
       }
+      // An unrecognised date never narrows the list, but it must not look as if it did (U1).
+      // The chip sits AFTER the query chip so the first × in the bar still clears the whole query.
+      if (invalidDates.length > 0) {
+        conditionChips.push(h("span", {
+          key: "badDate",
+          style: S.conditionChip,
+          "data-invalid-date": "1",
+          title: t("condition.dateInvalidExample")
+        }, t("condition.dateInvalid", { term: invalidDateText })));
+      }
       if (filterActive) {
         conditionChips.push(h("button", {
           key: "clearAll",
@@ -1445,25 +1807,96 @@
           }
         }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear")));
       }
+      // Date basis and the copyable fix sit on their own full-width line. It is present whenever a
+      // date token exists — a correct filter also needs the "最近活动, not 创建时间" explanation,
+      // and a broken one needs a visible example rather than a tooltip nobody opens (U1).
+      var dateHint = dateTerms.length === 0 ? null : h("div", {
+        style: S.conditionHint,
+        "data-date-hint": invalidDates.length > 0 ? "invalid" : "active"
+      },
+        (invalidDates.length > 0 ? t("condition.dateInvalidExample") + t("ui.sep") : "") + t("condition.dateBasis")
+      );
+      // Version / platform / compatibility are printed in the panel, not only in a tooltip: a
+      // reader on an unsupported host must be able to name the exact build in a bug report (U4).
+      var runtimeLine = h("div", { style: S.conditionHint, "data-runtime-info": "1" },
+        t("toolbar.runtimeInfo", {
+          version: "v" + ((runtimeConfig && runtimeConfig.plugin && runtimeConfig.plugin.version) || "?"),
+          platform: (runtimeConfig && runtimeConfig.runtime && runtimeConfig.runtime.platform) || "?",
+          compat: (runtimeConfig && runtimeConfig.compatibility && runtimeConfig.compatibility.dsh) || "?"
+        })
+      );
+      // U7: three real examples teach field prefixes, negation and dates in one click. Keeping the
+      // panel inside the condition bar means the top-level child order (and its remount-sensitive
+      // list slot) never changes when the help opens.
+      var applyExample = function (text) {
+        // N5: setQuery narrows the list; the hook's seed channel puts the SAME text into the
+        // visible input. This must NOT touch searchToken — that token means "clear the draft"
+        // and used to wipe the backfill immediately (the U7 × U8 regression).
+        setQuery(text);
+        syntaxHelpState.applyExample(text);
+        if (searchRef.current !== null && typeof searchRef.current.focus === "function") searchRef.current.focus();
+      };
+      var syntaxPanel = syntaxHelp !== true ? null : (function () {
+        var examples = [
+          { key: "field", q: t("search.helpExampleField"), title: t("search.helpExampleFieldTitle") },
+          { key: "neg", q: t("search.helpExampleNeg"), title: t("search.helpExampleNegTitle") },
+          { key: "date", q: t("search.helpExampleDate"), title: t("search.helpExampleDateTitle") }
+        ];
+        return h("div", { style: S.helpPanel, "data-search-help": "1", role: "group", "aria-label": t("search.helpTitle") },
+          h("div", { style: S.conditionLabel }, t("search.helpIntro")),
+          examples.map(function (example) {
+            return h("button", {
+              key: example.key,
+              type: "button",
+              style: S.filterAction,
+              title: example.title,
+              onClick: function () { applyExample(example.q); }
+            }, example.q);
+          }),
+          h("div", { style: S.conditionHint }, t("search.helpRules")),
+          h("div", { style: S.conditionHint }, t("search.keyboardHint"))
+        );
+      })();
       var conditionBar = h("div", { style: S.conditionBar, "data-active-conditions": conditionChips.length > 0 ? "1" : "0" },
         h("span", { style: S.conditionLabel }, t("condition.title")),
         h("span", { style: S.conditionLabel }, conditionScope),
         conditionChips.length === 0 ? h("span", { key: "none", style: S.conditionNone }, t("condition.none")) : null,
-        conditionChips
+        conditionChips,
+        dateHint,
+        // U8: state which terms survive a reopen, so a changed filter is never mistaken for
+        // changed data. Plain text, not a button — the condition bar's button count is a UI
+        // contract (no clear action when nothing is active).
+        h("div", { style: S.conditionHint, "data-state-scope": "1" },
+          rememberViews === true ? t("filter.scopeRemembered") : t("filter.scopeTransient")),
+        syntaxPanel,
+        runtimeLine
       );
 
       return h("div", { "data-doc-ledger-root": "1", style: S.root, onClick: function () { if (menu !== null) setMenu(null); } },
         header,
         degradedNotice,
         summaryLine,
+        pausedNote,
         coverageLine,
         notice,
         filterBar,
         conditionBar,
-        h("div", { ref: listRef, style: S.list, onScroll: onListScroll }, body),
+        h("div", { ref: listRef, style: S.list, onScroll: onListScroll, "data-dl-scroll": "1" }, body),
         h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),
         renderModal(),
+        renderNoteEditor(),
         renderUses(),
+        // U14: hidden picker for annotations JSON. Kept AFTER the search input in the DOM so the
+        // first `input` in the panel remains the search box (a headless UI contract).
+        h("input", {
+          ref: annotationFileRef,
+          type: "file",
+          accept: ".json,application/json",
+          style: { display: "none" },
+          "data-annotation-import": "1",
+          "aria-label": t("annotation.import"),
+          onChange: onImportAnnotations
+        }),
         toast === null ? null : h("div", {
           style: Object.assign({}, S.toast, toast.kind === "error" ? S.toastError : S.toastOk),
           role: "status",

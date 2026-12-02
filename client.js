@@ -191,12 +191,25 @@ window.__ModuleLoader__.load({
       "encoding.gb18030Mixed": "GB18030 混合解码",
 
       // search box
-      "search.placeholder": "搜索… 空格分词 AND；前缀 ext: type: session: before: after:；- 排除  (Ctrl+K)",
+      "search.placeholder": "搜索… 点右侧「语法」看全部写法  (Ctrl+K)",
       "search.aria": "搜索文档路径、类型或会话",
+      "search.help": "语法",
+      "search.helpTitle": "搜索语法：字段前缀、AND、排除与日期",
+      "search.helpIntro": "点下面的例子直接套用；空格分词取 AND，同字段多个值取「或」。",
+      "search.helpExampleField": "ext:md 订单",
+      "search.helpExampleFieldTitle": "字段前缀 + 关键词：只看 md 扩展名且含「订单」的文件",
+      "search.helpExampleNeg": "-ext:md 说明",
+      "search.helpExampleNegTitle": "前缀 - 表示排除：排除 md 文件后找「说明」",
+      "search.helpExampleDate": "after:2026-11-01 before:2026-11-30",
+      "search.helpExampleDateTitle": "日期区间：按最近活动筛选（最后使用 / 更新 / 创建取最晚），不是创建时间",
+      "search.helpRules": "规则：ext: / type: / session: 可叠加，跨字段 AND；before: / after: 支持 YYYY-MM-DD、MM-DD（今年）、YYYY-MM、YYYY，可写 -after: 取反向区间；认不出的前缀当成普通词。",
+      "search.keyboardHint": "Ctrl+K 聚焦搜索 · Shift+回车看原文 · Shift+F10 打开行菜单",
 
       // row (file)
       "row.missingSuffix": "（文件已不存在）",
       "row.ariaSuffix": "，回车打开预览，Shift+回车快速查看，Shift+F10 打开菜单",
+      "row.hoverHint": "　·　悬停看完整路径；右键菜单可复制完整路径",
+      "row.keyboardHint": "点击 = 宿主渲染 · Shift+回车 = 插件原文 · Shift+F10 = 行菜单",
       "row.missingTag": "已删除",
       "row.read": "读",
       "row.writeSlash": "/写",
@@ -223,6 +236,8 @@ window.__ModuleLoader__.load({
       "section.created": "创建",
       "section.modifiedOnly": "修改（仅改动）",
       "section.createdModified": "创建 / 修改",
+      "section.crossHint": "既读过又写过的文件会在「使用过」与「创建 / 修改」两边都出现，计数含交叉，不是去重后的清单",
+      "section.crossShort": " · 含交叉",
       "section.titleWithCount": "{title}（{count}）",
 
       // sort menu
@@ -237,6 +252,9 @@ window.__ModuleLoader__.load({
       "sort.updatedAt": "更新时间",
       "sort.writes": "写入次数",
       "sort.directionHint": " · 点当前项切方向",
+      "sort.toggleDirTitle": "切换升序 / 降序；也可在菜单里再点当前项",
+      "sort.asc": "升序",
+      "sort.desc": "降序",
       "sort.modified": "修改排序",
       "sort.createdModified": "创建 / 修改排序",
       "sort.used": "使用过排序",
@@ -268,6 +286,7 @@ window.__ModuleLoader__.load({
       "toast.clickRetry": "　点击重试",
       "toast.backgroundFailed": "后台刷新失败，显示的是上次成功的数据",
       "toast.copiedContent": "已复制内容",
+      "toast.hostPreviewUnavailable": "当前宿主没有文档预览能力，无法查看这类文件",
 
       // export
       "export.titlePrefix": "文档台账 · ",
@@ -314,8 +333,11 @@ window.__ModuleLoader__.load({
       // file menu
       "menu.previewInSidebar": "在侧边栏预览",
       "menu.quick": "快速查看",
+      "menu.hostPreview": "交给宿主预览",
+      "menu.hostPreviewBinaryDetail": "图片 / PDF / Office / 压缩包是二进制格式，插件弹窗只会显示乱码，因此交给宿主渲染",
       "menu.preview": "预览",
       "menu.openWith": "打开方式",
+      "menu.openWithGroupTitle": "这是分组标题，不是按钮；下面的程序会直接打开文件",
       "menu.noApps": "没有找到为这个类型注册的程序",
       "menu.default": "（默认）",
       "menu.chooseOther": "选择其他程序…",
@@ -326,6 +348,8 @@ window.__ModuleLoader__.load({
       "menu.usesTitle": "按时间列出这次会话对这个文件的每一次读、写、交付",
       "uses.title": "操作记录",
       "uses.close": "关闭操作记录",
+      "uses.resizeGrip": "拖动调整操作记录抽屉宽度，或用左右方向键",
+      "uses.resizeGripTitle": "拖动左边缘调整宽度；左右方向键每次 20 像素",
       "uses.loading": "正在读取操作记录…",
       "uses.error": "读取操作记录失败：",
       "uses.empty": "这个文件还没有任何记录",
@@ -333,15 +357,16 @@ window.__ModuleLoader__.load({
       "uses.count": " {n} 次",
       "uses.count_one": " {n} 次",
       "uses.count_other": " {n} 次",
-      "uses.more": "还有 {n} 次未列出（只显示最近 60 次）",
-      "uses.more_one": "还有 {n} 次未列出（只显示最近 60 次）",
-      "uses.more_other": "还有 {n} 次未列出（只显示最近 60 次）",
       "uses.seq": "seq {seq}",
       "uses.turn": "第 {turn} 轮",
       "uses.sessionScope": "本会话",
       "uses.pathScope": "跨会话（{n} 个会话）",
       "uses.pathScope_one": "跨会话（{n} 个会话）",
       "uses.pathScope_other": "跨会话（{n} 个会话）",
+      "uses.viewPath": "看跨会话",
+      "uses.viewSession": "看本会话",
+      "uses.viewPathTitle": "切换为跨会话视图：看看还有哪些会话动过这个文件",
+      "uses.viewSessionTitle": "切回本会话视图：只看当前会话对这个文件的操作",
       "uses.truncated": "只列出最近的 {n} 个会话",
       "uses.truncated_one": "只列出最近的 {n} 个会话",
       "uses.truncated_other": "只列出最近的 {n} 个会话",
@@ -363,6 +388,19 @@ window.__ModuleLoader__.load({
       "menu.noteTitle": "给这个文件写一句备注，清空即删除（只存在本机，不进台账）",
       "note.prompt": "备注（清空即删除）",
       "note.unavailable": "这个环境不允许输入备注",
+      "note.editorTitle": "编辑备注",
+      "note.editorHint": "写一句你自己的说明，只存在本机；清空后保存即删除。Esc 关闭面板输入层。",
+      "note.editorPath": "文件：",
+      "note.remaining": "剩余 {n} 字",
+      "note.remaining_one": "剩余 {n} 字",
+      "note.remaining_other": "剩余 {n} 字",
+      "note.existing": "（已有备注，修改后保存）",
+      "note.clearConfirm": "确定清空这条备注？清空后无法恢复。",
+      "note.confirmClear": "确认清空",
+      "note.cancel": "取消",
+      "note.save": "保存",
+      "note.fallback": "改用系统输入框",
+      "note.fallbackTitle": "宿主 iframe 屏蔽面板输入时，可退回系统输入框",
       "filter.favourite": "收藏",
       "filter.favouriteTitle": "只看我收藏的文件",
       "filter.favouriteEmpty": "收藏夹里没有符合当前筛选的文件",
@@ -410,6 +448,7 @@ window.__ModuleLoader__.load({
       "preview.loading": "加载中…",
       "preview.copyPathHint": "（点击复制完整路径）",
       "preview.esc": "　·　Esc 关闭",
+      "preview.keyboardHint": "点文件行 = 宿主渲染 · Shift+回车 = 原文弹窗 · Shift+F10 = 行菜单",
 
       // summary line
       "summary.line": "会话 {sessions} · 使用 {used} · 创建 {created} · 读 {reads} 次 · 写 {writes} 次",
@@ -429,8 +468,11 @@ window.__ModuleLoader__.load({
       "empty.mergeAll": "全部合并（按路径去重）",
       "empty.noCurrent": "本会话还没有文档记录",
       "empty.noDocs": "没有文档记录",
+      "empty.earlierNotLoaded": "；更早的会话尚未加载，可点摘要行的「加载更早的会话」",
       "empty.noMatchConditions": "没有匹配当前生效条件的文档：{conditions}",
       "empty.readFailed": "读取失败：",
+      "empty.loadingReplay": "正在重建本机台账索引，约几秒，仅首次打开或升级后发生",
+      "empty.loadingReplayHint": "这是预期的一次性耗时，不是卡死；请稍候，不要重复刷新面板",
       "filter.typePick": "类型",
       "filter.noTypes": "没有可选类型",
       "filter.noExt": "无扩展名",
@@ -451,6 +493,36 @@ window.__ModuleLoader__.load({
       "condition.queryChip": "搜索「{q}」",
       "condition.sep": " · ",
       "condition.remove": "移除这个条件",
+      "condition.dateInvalid": "日期条件未生效：{term}",
+      "condition.dateInvalidExample": "写法无法识别或超出范围，已忽略（不会按时间筛选）。可复制写法：before:2026-11-20、after:2026-11、after:2026、11-20（今年）",
+      "condition.dateBasis": "日期按「最近活动」筛选：取最后使用 / 更新 / 创建中最晚的一个，不是创建时间",
+      // U8: view state vs filter conditions, and the explicit "remember views" switch.
+      "filter.viewGroupLabel": "视图",
+      "filter.viewGroupTitle": "下面是视图开关（已删除 / 仅推断 / 仅收藏），它们与类型筛选分开显示",
+      "filter.remember": "记住视图",
+      "filter.rememberTitle": "开启后，重开面板会恢复这三个视图开关与搜索词；关闭时它们是临时的，每次重开重置",
+      "filter.scopeRemembered": "筛选口径：类型筛选会记住；视图开关与搜索词因「记住视图」已开启也会保留，重开面板后恢复",
+      "filter.scopeTransient": "筛选口径：类型筛选会记住；视图开关与搜索词是临时的，重开面板后重置（点「记住视图」可保留）",
+      // U15: paginated operation history.
+      "uses.showEarlier": "显示更早的 {n} 条",
+      "uses.showEarlier_one": "显示更早的 {n} 条",
+      "uses.showEarlier_other": "显示更早的 {n} 条",
+      "uses.showEarlierTitle": "点击加载更早的操作记录（每次 60 条）",
+      // U14: portable annotations JSON (favourites + notes).
+      "annotation.export": "导出标注 JSON（收藏 / 备注）",
+      "annotation.exportTitle": "把收藏与备注连同文件路径导出成一个可再导入的 JSON 文件",
+      "annotation.import": "导入标注 JSON",
+      "annotation.importTitle": "从标注 JSON 恢复收藏与备注；匹配不到的路径会提示，但不会丢弃",
+      "annotation.empty": "还没有可导出的收藏或备注",
+      "annotation.pickerUnavailable": "当前环境无法选择文件，导入未开始",
+      "annotation.invalid": "标注 JSON 无法读取或格式不对，未导入任何内容",
+      "annotation.imported": "已导入 {fav} 条收藏、{note} 条备注",
+      "annotation.unmatched": "；其中 {n} 条路径不在当前台账（可能换了设备或文件被改名），已保留但不会显示为已收藏 / 带备注",
+      "annotation.unmatched_one": "；其中 {n} 条路径不在当前台账（可能换了设备或文件被改名），已保留但不会显示为已收藏 / 带备注",
+      "annotation.unmatched_other": "；其中 {n} 条路径不在当前台账（可能换了设备或文件被改名），已保留但不会显示为已收藏 / 带备注",
+      "annotation.invalidPaths": "；跳过 {n} 条无法识别的条目",
+      "annotation.invalidPaths_one": "；跳过 {n} 条无法识别的条目",
+      "annotation.invalidPaths_other": "；跳过 {n} 条无法识别的条目",
       "expand.collapseTitle": "收起所有会话卡片",
       "expand.expandTitle": "展开所有会话卡片",
       "expand.collapse": "全部折叠",
@@ -487,15 +559,17 @@ window.__ModuleLoader__.load({
       "summary.updatedHours_other": "更新于 {n} 小时前",
       "toolbar.pausedManual": "已暂停：手动关闭自动刷新",
       "toolbar.pausedAll": "已暂停：切到「全部会话」时不轮询",
+      "summary.pausedAllNote": "此视图不自动刷新，点「刷新」更新",
       "toolbar.pausedPreview": "已暂停：快速查看打开中",
       "toolbar.pausedHidden": "已暂停：面板不可见",
       "toolbar.pausedResume": "，点击恢复",
       "toolbar.experimental": "实验性",
       "toolbar.experimentalTitle": "实验性插件 · 仅 Windows · 仅 DSH 0.2.x rc 区间。插件 {version} · 平台 {platform} · Node {node} · 兼容声明 {compat}",
-      "degraded.platform": "当前平台是 {platform}：打开方式 / 程序图标 / 资源管理器定位仅 Windows 可用。",
-      "degraded.sessionQuery": "宿主没有 sessionQuery：台账为空，只能看到静态提示。",
-      "degraded.openResource": "宿主没有 openResource：点击行改为在弹窗中查看原文。",
-      "degraded.uiWorkspace": "宿主没有 uiWorkspace：会话卡片右键菜单里没有跳转项。",
+      "toolbar.runtimeInfo": "插件 {version} · 平台 {platform} · 兼容 DSH {compat} · 实验性",
+      "degraded.platform": "缺什么：当前平台是 {platform}，不是 Windows。对你意味着什么：打开方式 / 程序图标 / 资源管理器定位不可用。你可以怎么办：换到 Windows，或用「导出」生成静态报告离线查看。",
+      "degraded.sessionQuery": "缺什么：宿主没有 sessionQuery。对你意味着什么：无法列出或重放会话，台账为空。你可以怎么办：确认 DSH 在兼容区间内，或改用静态报告查看已有数据。",
+      "degraded.openResource": "缺什么：宿主没有 openResource。对你意味着什么：点击文件只能打开插件自带的原文弹窗，看不到宿主的渲染视图。你可以怎么办：升级到兼容区间的 DSH，或在弹窗里用「用默认程序打开」。",
+      "degraded.uiWorkspace": "缺什么：宿主没有 uiWorkspace。对你意味着什么：会话卡片右键菜单里没有「跳转到会话」。你可以怎么办：升级到兼容区间的 DSH，或在宿主自己的会话列表里手动切换。",
       "section.loadingRows": "… {n} 行（滚动到附近时构建）",
       "section.loadingRows_one": "… {n} 行（滚动到附近时构建）",
       "section.loadingRows_other": "… {n} 行（滚动到附近时构建）",
@@ -506,6 +580,8 @@ window.__ModuleLoader__.load({
       "export.metaFilters": "# 筛选：{filters}",
       "export.metaCoverage": "# 覆盖说明：台账基于工具调用推断；shell 重定向 / 解压 / 无路径参数的写入可能未收录。",
       "export.metaQuery": "搜索「{q}」",
+      "export.metaDateInvalid": "日期条件未生效（写法无法识别，未参与筛选）：{terms}；示例 before:2026-11-20",
+      "export.metaDateBasis": "日期口径：最近活动（最后使用 / 更新 / 创建取最晚），非创建时间",
       "export.metaNone": "无（全部）",
       "export.metaInferred": "仅推断行",
       "export.metaFavourite": "仅收藏",
@@ -515,6 +591,12 @@ window.__ModuleLoader__.load({
       "toast.copiedText": "下载被拒绝，已改为复制到剪贴板",
       "export.metaDeleted": "仅已删除",
       "export.metaTypes": "类型 {types}",
+      "preview.binaryTitle": "这类文件（{family}）是二进制格式，插件的原文视图无法显示内容。",
+      "preview.binaryHint": "二进制文件 · 原文视图不可用 · 请用「交给宿主预览」",
+      "preview.binaryBody": "这里不输出文件内容：二进制文件按纯文本读取只会得到乱码。请点上方「交给宿主预览」，或关闭弹窗后用默认程序打开。",
+      "preview.hostOnly": "交给宿主预览",
+      "preview.hostOnlyTitle": "用 DSH 自带的文档预览渲染这个文件（图片 / PDF / Office / 压缩包等）",
+      "preview.hostUnavailable": "当前宿主没有 openResource 能力，无法在这里预览二进制文件；请升级到兼容区间的 DSH，或用本机程序打开。",
       "preview.modeHint": "原文视图 · 非宿主渲染 · 最多 200 KB",
       "preview.modeHintTitle": "本弹窗由插件自己的解码器渲染纯文本；渲染视图请点文件行或用「侧边栏」。",
       "menu.previewInSidebarDetail": "在宿主文档预览里渲染（Markdown / 图片 / PDF / Office）",
@@ -541,11 +623,24 @@ window.__ModuleLoader__.load({
 
       "encoding.gb18030Mixed": "GB18030 mixed decoding",
 
-      "search.placeholder": "Search… AND terms; prefixes ext: type: session: before: after:; - excludes  (Ctrl+K)",
+      "search.placeholder": "Search… click Syntax for the full grammar  (Ctrl+K)",
       "search.aria": "Search document paths, types or sessions",
+      "search.help": "Syntax",
+      "search.helpTitle": "Search syntax: field prefixes, AND, exclusion and dates",
+      "search.helpIntro": "Click an example to apply it; space-separated terms are ANDed, multiple values in one field are ORed.",
+      "search.helpExampleField": "ext:md order",
+      "search.helpExampleFieldTitle": "Field prefix + word: only md files whose name/path contains 'order'",
+      "search.helpExampleNeg": "-ext:md notes",
+      "search.helpExampleNegTitle": "A leading - excludes: find 'notes' after excluding md files",
+      "search.helpExampleDate": "after:2026-11-01 before:2026-11-30",
+      "search.helpExampleDateTitle": "Date range: filters on last activity (latest of used / updated / created), not creation time",
+      "search.helpRules": "Rules: ext: / type: / session: combine with AND across fields; before: / after: accept YYYY-MM-DD, MM-DD (this year), YYYY-MM, YYYY, and -after: reverses a window; unknown prefixes stay literal words.",
+      "search.keyboardHint": "Ctrl+K focuses search · Shift+Enter opens raw text · Shift+F10 opens the row menu",
 
       "row.missingSuffix": " (file no longer exists)",
       "row.ariaSuffix": ", Enter to preview, Shift+Enter for quick look, Shift+F10 for menu",
+      "row.hoverHint": "  ·  Hover for the full path; use the row menu to copy it",
+      "row.keyboardHint": "Click = host preview · Shift+Enter = plugin raw text · Shift+F10 = row menu",
       "row.missingTag": "Deleted",
       "row.read": "R",
       "row.writeSlash": "/W",
@@ -571,6 +666,8 @@ window.__ModuleLoader__.load({
       "section.created": "Created",
       "section.modifiedOnly": "Modified (only)",
       "section.createdModified": "Created / Modified",
+      "section.crossHint": "A file that was both read and written appears in both Used and Created / Modified; counts include the overlap and are not deduplicated",
+      "section.crossShort": " · overlap",
       "section.titleWithCount": "{title} ({count})",
 
       "sort.menu": "Actions",
@@ -584,6 +681,9 @@ window.__ModuleLoader__.load({
       "sort.updatedAt": "Updated time",
       "sort.writes": "Write count",
       "sort.directionHint": " · click again to reverse",
+      "sort.toggleDirTitle": "Toggle ascending / descending; you can also click the current item in the menu",
+      "sort.asc": "Ascending",
+      "sort.desc": "Descending",
       "sort.modified": "Modified sort",
       "sort.createdModified": "Created / Modified sort",
       "sort.used": "Used sort",
@@ -613,6 +713,7 @@ window.__ModuleLoader__.load({
       "toast.clickRetry": "  click to retry",
       "toast.backgroundFailed": "Background refresh failed; showing last successful data",
       "toast.copiedContent": "Content copied",
+      "toast.hostPreviewUnavailable": "This host has no document preview, so this file cannot be viewed here",
 
       "export.titlePrefix": "Doc ledger · ",
       "export.scopeAll": "All sessions",
@@ -655,8 +756,11 @@ window.__ModuleLoader__.load({
 
       "menu.previewInSidebar": "Preview in sidebar",
       "menu.quick": "Quick look",
+      "menu.hostPreview": "Open in host preview",
+      "menu.hostPreviewBinaryDetail": "Images / PDF / Office documents / archives are binary; the plugin dialog would only show gibberish, so the host renders them instead",
       "menu.preview": "Preview",
       "menu.openWith": "Open with",
+      "menu.openWithGroupTitle": "This is a group heading, not a button; the programs below open the file directly",
       "menu.noApps": "No program registered for this file type",
       "menu.default": " (default)",
       "menu.chooseOther": "Choose another program…",
@@ -666,6 +770,8 @@ window.__ModuleLoader__.load({
       "menu.usesTitle": "Every read, write and hand-off this session made to this file, in order",
       "uses.title": "Operation history",
       "uses.close": "Close operation history",
+      "uses.resizeGrip": "Drag to resize the operation-history drawer, or use the Left/Right arrow keys",
+      "uses.resizeGripTitle": "Drag the left edge to resize; Left/Right arrow keys adjust by 20 px",
       "uses.loading": "Loading the operation history…",
       "uses.error": "Could not load the operation history: ",
       "uses.empty": "No operations recorded for this file yet",
@@ -673,15 +779,16 @@ window.__ModuleLoader__.load({
       "uses.count": " {n} ops",
       "uses.count_one": " {n} op",
       "uses.count_other": " {n} ops",
-      "uses.more": "{n} more not listed (latest 60 shown)",
-      "uses.more_one": "{n} more not listed (latest 60 shown)",
-      "uses.more_other": "{n} more not listed (latest 60 shown)",
       "uses.seq": "seq {seq}",
       "uses.turn": "turn {turn}",
       "uses.sessionScope": "This session",
       "uses.pathScope": "Across sessions ({n})",
       "uses.pathScope_one": "Across sessions ({n})",
       "uses.pathScope_other": "Across sessions ({n})",
+      "uses.viewPath": "Across sessions",
+      "uses.viewSession": "This session",
+      "uses.viewPathTitle": "Switch to across-sessions view: see which other sessions touched this file",
+      "uses.viewSessionTitle": "Switch back to this session: only operations recorded in this session",
       "uses.truncated": "Showing the latest {n} sessions",
       "uses.truncated_one": "Showing the latest {n} session",
       "uses.truncated_other": "Showing the latest {n} sessions",
@@ -702,6 +809,19 @@ window.__ModuleLoader__.load({
       "menu.noteTitle": "Write a one-line note for this file; empty deletes it (local only, never in the ledger)",
       "note.prompt": "Note (empty deletes it)",
       "note.unavailable": "This environment does not allow typing a note",
+      "note.editorTitle": "Edit note",
+      "note.editorHint": "Write your own note; it stays on this machine. Save with empty text to delete. Esc closes the in-panel editor.",
+      "note.editorPath": "File: ",
+      "note.remaining": "{n} characters left",
+      "note.remaining_one": "{n} character left",
+      "note.remaining_other": "{n} characters left",
+      "note.existing": " (existing note - save to update)",
+      "note.clearConfirm": "Clear this note? It cannot be restored.",
+      "note.confirmClear": "Confirm clear",
+      "note.cancel": "Cancel",
+      "note.save": "Save",
+      "note.fallback": "Use system input",
+      "note.fallbackTitle": "Fall back to the system input if the host iframe blocks the in-panel editor",
       "filter.favourite": "Favourites",
       "filter.favouriteTitle": "Show only the files I starred",
       "filter.favouriteEmpty": "No favourites match the current filters",
@@ -746,6 +866,7 @@ window.__ModuleLoader__.load({
       "preview.loading": "Loading…",
       "preview.copyPathHint": " (click to copy the full path)",
       "preview.esc": "  ·  Esc to close",
+      "preview.keyboardHint": "Click a row = host preview · Shift+Enter = raw-text dialog · Shift+F10 = row menu",
 
       "summary.line": "Sessions {sessions} · used {used} · created {created} · R {reads} · W {writes}",
       "summary.filteredLine": "  ·  filtered{files} /{sessions}",
@@ -763,8 +884,11 @@ window.__ModuleLoader__.load({
       "empty.mergeAll": "Merge all (dedupe by path)",
       "empty.noCurrent": "No document records for this session yet",
       "empty.noDocs": "No document records",
+      "empty.earlierNotLoaded": "; earlier sessions are not loaded yet — use Load earlier sessions in the summary",
       "empty.noMatchConditions": "No documents match the active conditions: {conditions}",
       "empty.readFailed": "Read failed: ",
+      "empty.loadingReplay": "Rebuilding the local ledger index — a few seconds, only on first open or after an upgrade",
+      "empty.loadingReplayHint": "This one-off delay is expected, not a freeze; please wait rather than refreshing the panel",
       "filter.typePick": "Type",
       "filter.noTypes": "No types to pick",
       "filter.noExt": "(none)",
@@ -785,6 +909,36 @@ window.__ModuleLoader__.load({
       "condition.queryChip": "search \"{q}\"",
       "condition.sep": " · ",
       "condition.remove": "Remove this condition",
+      "condition.dateInvalid": "Date condition not applied: {term}",
+      "condition.dateInvalidExample": "Unrecognised or out of range, ignored (no time filtering). Copyable forms: before:2026-11-20, after:2026-11, after:2026, 11-20 (this year)",
+      "condition.dateBasis": "Dates filter on last activity: the latest of last used / updated / created, not the creation time",
+      // U8: view state vs filter conditions, and the explicit "remember views" switch.
+      "filter.viewGroupLabel": "Views",
+      "filter.viewGroupTitle": "These are view toggles (deleted / inferred / favourites), shown apart from the type filters",
+      "filter.remember": "Remember views",
+      "filter.rememberTitle": "When on, reopening the panel restores these three view toggles and the query; when off they are temporary and reset on every open",
+      "filter.scopeRemembered": "Scope: type filters are remembered; with Remember views on, the view toggles and query are kept and restored on reopen",
+      "filter.scopeTransient": "Scope: type filters are remembered; view toggles and query are temporary and reset on reopen (turn on Remember views to keep them)",
+      // U15: paginated operation history.
+      "uses.showEarlier": "Show {n} earlier",
+      "uses.showEarlier_one": "Show {n} earlier entry",
+      "uses.showEarlier_other": "Show {n} earlier entries",
+      "uses.showEarlierTitle": "Click to load earlier operations (60 at a time)",
+      // U14: portable annotations JSON (favourites + notes).
+      "annotation.export": "Export annotations JSON (favourites / notes)",
+      "annotation.exportTitle": "Download favourites and notes together with their file paths as a re-importable JSON file",
+      "annotation.import": "Import annotations JSON",
+      "annotation.importTitle": "Restore favourites and notes from annotations JSON; paths that do not match are reported, never discarded",
+      "annotation.empty": "No favourites or notes to export yet",
+      "annotation.pickerUnavailable": "This environment cannot open a file picker; import did not start",
+      "annotation.invalid": "Annotations JSON could not be read or is malformed; nothing was imported",
+      "annotation.imported": "Imported {fav} favourites and {note} notes",
+      "annotation.unmatched": "; {n} paths are absent from the current ledger (possible device change or rename) — kept, but not shown as starred / annotated",
+      "annotation.unmatched_one": "; {n} path is absent from the current ledger (possible device change or rename) — kept, but not shown as starred / annotated",
+      "annotation.unmatched_other": "; {n} paths are absent from the current ledger (possible device change or rename) — kept, but not shown as starred / annotated",
+      "annotation.invalidPaths": "; skipped {n} unrecognised entries",
+      "annotation.invalidPaths_one": "; skipped {n} unrecognised entry",
+      "annotation.invalidPaths_other": "; skipped {n} unrecognised entries",
       "expand.collapseTitle": "Collapse all session cards",
       "expand.expandTitle": "Expand all session cards",
       "expand.collapse": "Collapse all",
@@ -820,15 +974,17 @@ window.__ModuleLoader__.load({
       "summary.updatedHours_other": "updated {n}h ago",
       "toolbar.pausedManual": "Paused: auto-refresh turned off",
       "toolbar.pausedAll": "Paused: no polling in the all-sessions view",
+      "summary.pausedAllNote": "This view does not auto-refresh; click Refresh to update",
       "toolbar.pausedPreview": "Paused: quick look is open",
       "toolbar.pausedHidden": "Paused: the panel is not visible",
       "toolbar.pausedResume": ", click to resume",
       "toolbar.experimental": "experimental",
       "toolbar.experimentalTitle": "Experimental plugin · Windows only · DSH 0.2.x rc range only. Plugin {version} · platform {platform} · Node {node} · compatibility {compat}",
-      "degraded.platform": "Platform is {platform}: open-with / program icons / reveal in Explorer are Windows-only.",
-      "degraded.sessionQuery": "The host has no sessionQuery: the ledger is empty and only static text remains.",
-      "degraded.openResource": "The host has no openResource: clicking a row opens the raw-text dialog instead.",
-      "degraded.uiWorkspace": "The host has no uiWorkspace: session menus have no jump entries.",
+      "toolbar.runtimeInfo": "Plugin {version} · platform {platform} · compatible with DSH {compat} · experimental",
+      "degraded.platform": "Missing: this platform is {platform}, not Windows. What it means: open-with, program icons and Explorer reveal are unavailable. What you can do: switch to Windows, or export a static report to read the data offline.",
+      "degraded.sessionQuery": "Missing: the host has no sessionQuery. What it means: sessions cannot be listed or replayed, so the ledger is empty. What you can do: check that DSH is inside the compatible range, or use a static report for existing data.",
+      "degraded.openResource": "Missing: the host has no openResource. What it means: clicking a file only opens the plugin's raw-text dialog, with no rendered view. What you can do: upgrade to a DSH build inside the compatible range, or use Open with default program in the dialog.",
+      "degraded.uiWorkspace": "Missing: the host has no uiWorkspace. What it means: the session card menu has no Jump to session entry. What you can do: upgrade to a DSH build inside the compatible range, or switch sessions manually in the host's own list.",
       "section.loadingRows": "… {n} rows (built when scrolled nearby)",
       "section.loadingRows_one": "… {n} row (built when scrolled nearby)",
       "section.loadingRows_other": "… {n} rows (built when scrolled nearby)",
@@ -839,6 +995,8 @@ window.__ModuleLoader__.load({
       "export.metaFilters": "# Filters: {filters}",
       "export.metaCoverage": "# Coverage: this ledger is inferred from tool calls; shell redirection, archives and writes without a path argument may be missing.",
       "export.metaQuery": "search \"{q}\"",
+      "export.metaDateInvalid": "Date condition not applied (unrecognised, excluded from filtering): {terms}; example before:2026-11-20",
+      "export.metaDateBasis": "Date basis: last activity (latest of last used / updated / created), not creation time",
       "export.metaNone": "none (everything)",
       "export.metaInferred": "inferred rows only",
       "export.metaFavourite": "favourites only",
@@ -848,6 +1006,12 @@ window.__ModuleLoader__.load({
       "toast.copiedText": "The download was refused; copied to the clipboard instead",
       "export.metaDeleted": "deleted only",
       "export.metaTypes": "types {types}",
+      "preview.binaryTitle": "This file ({family}) is binary; the plugin's raw-text view cannot display it.",
+      "preview.binaryHint": "Binary file · no raw-text view · use Open in host preview",
+      "preview.binaryBody": "No file content is printed here: reading binary bytes as text only produces gibberish. Use Open in host preview above, or close this dialog and open the file with its default program.",
+      "preview.hostOnly": "Open in host preview",
+      "preview.hostOnlyTitle": "Render this file with DSH's built-in document preview (images / PDF / Office / archives)",
+      "preview.hostUnavailable": "This host has no openResource capability, so binary files cannot be previewed here; upgrade to a DSH build in the compatible range or open the file with a local program.",
       "preview.modeHint": "Raw text view · not host-rendered · first 200 KB only",
       "preview.modeHintTitle": "This dialog renders plain text with the plugin's own decoder; for the rendered view click the row or use Sidebar.",
       "menu.previewInSidebarDetail": "Render in the host document preview (Markdown / images / PDF / Office)",
@@ -1457,6 +1621,93 @@ window.__ModuleLoader__.load({
     var ROW_H = 22;
 
     /**
+     * N1: a scrollbar is a pseudo-element, which React inline styles cannot express. One static
+     * <style> tag carries the ::-webkit-* rules; the colours are inherited from CSS custom
+     * properties set inline on each scroll container, so a theme / light-dark switch repaints the
+     * scrollbar with the rest of the panel — there is no second CSS to regenerate. The standard
+     * `scrollbar-color` / `scrollbar-width` are the fallback for engines without the pseudo-
+     * elements. No colour is hardcoded here: every value is a var() resolved from the container.
+     */
+    var SCROLLBAR_CSS = [
+      "[data-dl-scroll] { scrollbar-color: var(--dl-scroll-thumb) var(--dl-scroll-track); scrollbar-width: thin; }",
+      "[data-dl-scroll]::-webkit-scrollbar { width: 8px; height: 8px; }",
+      "[data-dl-scroll]::-webkit-scrollbar-track { background: var(--dl-scroll-track); }",
+      "[data-dl-scroll]::-webkit-scrollbar-thumb { background: var(--dl-scroll-thumb); border-radius: 4px; }",
+      "[data-dl-scroll]::-webkit-scrollbar-thumb:hover { background: var(--dl-scroll-thumb-hover); }",
+      "[data-dl-scroll]::-webkit-scrollbar-corner { background: transparent; }"
+    ].join("\n");
+
+    /**
+     * N3: hover feedback for the three dense interactive surfaces (file row, card head, type
+     * chip). React writes their backgrounds inline, and an inline declaration beats a plain
+     * stylesheet rule — so these `:hover` rules carry `!important` (React never emits important
+     * declarations, hence the wash reliably shows). Colours are read from custom properties set
+     * by hoverStyle(c) on the panel root: they inherit down and are rebuilt on every theme /
+     * light-dark switch, the same mechanism N1 uses for scrollbars.
+     *   - row / card / unselected chip: a neutral textDim wash, never accent, so a hovered chip
+     *     can't be mistaken for the accent-coloured selected state;
+     *   - selected chip: a brighter accent wash, staying in the accent family.
+     */
+    var HOVER_CSS = [
+      "[data-dl-hover-row]:hover { background: var(--dl-hover-row) !important; }",
+      "[data-dl-hover-card]:hover { background: var(--dl-hover-card) !important; }",
+      "[data-dl-hover-chip=\"off\"]:hover { background: var(--dl-hover-chip) !important; color: var(--dl-hover-chip-text) !important; }",
+      "[data-dl-hover-chip=\"on\"]:hover { background: var(--dl-hover-chip-on) !important; }"
+    ].join("\n");
+
+    /**
+     * Install the one injected <style> tag (N1 scrollbars + N3 hover), idempotently. Best effort
+     * on odd hosts. The name is kept from N1 — it already owns the tag and its theme-check guard.
+     */
+    function installScrollbarStyles() {
+      if (typeof document === "undefined") return;
+      var head = document.head || (typeof document.getElementsByTagName === "function" ? document.getElementsByTagName("head")[0] : null);
+      if (head === null || head === undefined) return;
+      var tag = typeof document.getElementById === "function" ? document.getElementById("doc-ledger-scrollbars") : null;
+      if (tag === null || tag === undefined) {
+        if (typeof document.createElement !== "function") return;
+        tag = document.createElement("style");
+        tag.id = "doc-ledger-scrollbars";
+        tag.setAttribute("data-doc-ledger", "1");
+        head.appendChild(tag);
+      }
+      var css = SCROLLBAR_CSS + "\n" + HOVER_CSS;
+      if ((tag.textContent || "").indexOf(css) < 0) tag.textContent = css;
+    }
+
+    /**
+     * Inline custom properties + standard fallback for a scroll container, all derived from the
+     * theme palette `c`: thumb uses textDim (legible on both schemes), track uses bgSoft, hover
+     * uses text. Kept as one helper so every scroll container stays in sync across themes.
+     */
+    function scrollbarStyle(c) {
+      return {
+        scrollbarColor: c.textDim + " " + c.bgSoft,
+        scrollbarWidth: "thin",
+        "--dl-scroll-thumb": c.textDim,
+        "--dl-scroll-track": c.bgSoft,
+        "--dl-scroll-thumb-hover": c.text
+      };
+    }
+
+    /**
+     * Inline custom properties for the N3 hover washes, set on the panel root so they inherit to
+     * every row / card head / chip and are rebuilt with the palette on a theme or scheme switch.
+     * All colours are derived from `c`: neutral textDim for row / card / unselected chip (so a
+     * hover is never confused with the accent-coloured selected state), a brighter accent for the
+     * selected chip's hover. Kept beside scrollbarStyle so both injection helpers stay together.
+     */
+    function hoverStyle(c) {
+      return {
+        "--dl-hover-row": "color-mix(in oklab, " + c.textDim + " 28%, transparent)",
+        "--dl-hover-card": "color-mix(in oklab, " + c.textDim + " 24%, " + c.bg + ")",
+        "--dl-hover-chip": "color-mix(in oklab, " + c.textDim + " 28%, transparent)",
+        "--dl-hover-chip-text": c.text,
+        "--dl-hover-chip-on": "color-mix(in oklab, " + c.accent + " 32%, transparent)"
+      };
+    }
+
+    /**
      * "compact": the densest of the four. Modelled on VS Code's explorer — fixed 22px rows,
      * hairline separators, no radius except where a control needs one, and the label doing all
      * the work through weight instead of colour.
@@ -1464,12 +1715,17 @@ window.__ModuleLoader__.load({
     function compactStyles() {
       var c = palette();
       return {
-        root: { display: "flex", flexDirection: "column", height: "100%", minHeight: "320px", fontSize: "12px", color: c.text, background: c.bg, overflow: "hidden", position: "relative" },
+        // N3: hover washes are CSS custom properties on the root, inherited by every row / card
+        // head / chip; a theme or scheme switch rebuilds them with the new palette.
+        root: Object.assign({ display: "flex", flexDirection: "column", height: "100%", minHeight: "320px", fontSize: "12px", color: c.text, background: c.bg, overflow: "hidden", position: "relative" }, hoverStyle(c)),
         bar: { display: "flex", flexDirection: "column", gap: "4px", padding: "6px 8px", borderBottom: "1px solid " + c.borderSoft },
         barRow: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },
         buttonBase: { minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         title: { fontWeight: 600, fontSize: "12px", marginRight: "2px" },
         input: { flex: "1 1 120px", minWidth: "80px", height: "22px", padding: "0 7px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: "transparent", color: "inherit", fontSize: "12px" },
+        noteInput: { width: "100%", minHeight: "72px", resize: "vertical", boxSizing: "border-box", padding: "6px 8px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: c.bgSoft, color: "inherit", font: "inherit", fontSize: "12px", lineHeight: "17px" },
+        // Expandable search grammar help: examples are real buttons, not a prose tooltip (U7).
+        helpPanel: { flexBasis: "100%", display: "flex", flexDirection: "column", gap: "4px", padding: "6px", borderRadius: c.radius.sm, background: c.bgSoft, border: "1px solid " + c.borderSoft, color: c.textDim, fontSize: "11px", lineHeight: "15px" },
         button: { height: "22px", padding: "0 8px", borderRadius: c.radius.sm, border: "1px solid transparent", background: "transparent", color: c.textDim, fontSize: "12px", cursor: "pointer", minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         buttonOn: { height: "22px", padding: "0 8px", borderRadius: c.radius.sm, border: "1px solid transparent", background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "12px", cursor: "pointer", minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         // A flex row that never wraps: the "expand all" control sits at its right end, and a
@@ -1478,13 +1734,21 @@ window.__ModuleLoader__.load({
         // The text is the only flexible cell, so a long summary ellipsises instead of pushing the
         // control off the row.
         summaryText: { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+        // N6: the all-sessions "not auto-refreshed" note gets its own wrapping line. The summary
+        // above must stay a single ellipsised line; appending prose there hid the note entirely in
+        // a narrow sidebar. Colours come from the theme palette (both density themes inherit this).
+        summaryNote: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.borderSoft },
         notice: { padding: "4px 8px", fontSize: "11px", color: c.warn, background: c.warnSoft, cursor: "pointer" },
-        list: { flex: 1, overflowY: "auto", padding: "2px 4px 12px" },
+        // N1: scroll containers opt into the theme-aware scrollbar. The inline custom
+        // properties come from scrollbarStyle(c); the pseudo-element rules that read them
+        // are installed once by installScrollbarStyles() (see above).
+        list: Object.assign({ flex: 1, overflowY: "auto", padding: "2px 4px 12px" }, scrollbarStyle(c)),
         card: { border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, marginBottom: "6px", overflow: "hidden", background: c.bg },
         cardHead: { display: "flex", alignItems: "center", gap: "6px", height: "26px", padding: "0 8px", cursor: "pointer", background: c.bgSoft },
         cardTitle: { fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         cardMeta: { color: c.textFaint, fontSize: "11px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
         sectionHead: { display: "flex", alignItems: "center", gap: "6px", height: "24px", padding: "0 8px", color: c.textDim, fontSize: "11px", fontWeight: 600, userSelect: "none" },
+        sectionHint: { padding: "0 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "13px" },
         sectionTitle: { cursor: "pointer", flex: 1, background: "transparent", border: "none", padding: 0, margin: 0, font: "inherit", color: "inherit", textAlign: "left", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         sortChip: { display: "inline-flex", alignItems: "center", gap: "3px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", cursor: "pointer", fontWeight: 400, whiteSpace: "nowrap", color: c.textDim, fontSize: "11px", font: "inherit", transition: "background 110ms ease, color 110ms ease", flex: "0 0 auto" },
         // A fixed row: height plus matching line-height is what keeps a dense list from
@@ -1549,11 +1813,13 @@ window.__ModuleLoader__.load({
         modal: { position: "fixed", inset: 0, background: c.scrim, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: "24px" },
         modalBox: { background: c.bg, color: "inherit", borderRadius: c.radius.lg, width: "min(900px, 100%)", maxHeight: "82vh", display: "flex", flexDirection: "column", overflow: "visible", border: "1px solid " + c.border, boxShadow: c.shadowMenu },
         modalHead: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", minWidth: 0, flex: "0 0 auto", borderBottom: "1px solid " + c.borderSoft },
-        pre: { margin: 0, padding: "10px 12px", overflow: "auto", fontSize: "12px", lineHeight: 1.55, fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", whiteSpace: "pre-wrap", wordBreak: "break-word", flex: "1 1 auto", minHeight: 0 },
+        pre: Object.assign({ margin: 0, padding: "10px 12px", overflow: "auto", fontSize: "12px", lineHeight: 1.55, fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", whiteSpace: "pre-wrap", wordBreak: "break-word", flex: "1 1 auto", minHeight: 0 }, scrollbarStyle(c)),
         modalFoot: { padding: "5px 12px", borderTop: "1px solid " + c.borderSoft, fontSize: "11px", lineHeight: "16px", color: c.textFaint, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "0 0 auto" },
         modalMeta: { padding: "4px 12px", fontSize: "11px", lineHeight: "16px", color: c.textDim, borderBottom: "1px solid " + c.borderSoft, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "0 0 auto" },
         modalWarn: { padding: "4px 12px", fontSize: "11px", lineHeight: "16px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.warnBorder, flex: "0 0 auto" },
-        menu: { position: "absolute", zIndex: 80, padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu },
+        // N1: the row / sort menu becomes scrollable via an inline overflowY at long lists; give
+        // it the same theme-aware scrollbar as the other scroll containers.
+        menu: Object.assign({ position: "absolute", zIndex: 80, padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu }, scrollbarStyle(c)),
         menuItem: { display: "flex", alignItems: "center", gap: "8px", height: "26px", padding: "0 8px", borderRadius: c.radius.sm, cursor: "pointer", whiteSpace: "nowrap", fontSize: "12px" },
         menuLabel: { padding: "4px 8px 2px", color: c.textFaint, fontSize: "11px" },
         menuSep: { height: "1px", margin: "3px 2px", background: c.borderSoft },
@@ -1563,7 +1829,7 @@ window.__ModuleLoader__.load({
         split: { position: "relative", display: "flex", alignItems: "stretch" },
         splitMain: { display: "flex", alignItems: "center", gap: "6px", height: "24px", padding: "0 9px", borderRadius: c.radius.sm + " 0 0 " + c.radius.sm, border: "1px solid " + c.border, background: "transparent", color: "inherit", fontSize: "12px", cursor: "pointer", whiteSpace: "nowrap" },
         splitArrow: { height: "24px", padding: "0 5px", borderRadius: "0 " + c.radius.sm + " " + c.radius.sm + " 0", border: "1px solid " + c.border, borderLeft: "none", background: "transparent", color: "inherit", fontSize: "10px", cursor: "pointer" },
-        dropdown: { position: "absolute", right: 0, top: "calc(100% + 4px)", width: "230px", maxHeight: "280px", overflowY: "auto", padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 85 },
+        dropdown: Object.assign({ position: "absolute", right: 0, top: "calc(100% + 4px)", width: "230px", maxHeight: "280px", overflowY: "auto", padding: "3px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 85 }, scrollbarStyle(c)),
         toast: { position: "absolute", left: "10px", right: "10px", bottom: "10px", padding: "7px 10px", borderRadius: c.radius.md, color: c.onAccent, fontSize: "12px", zIndex: 70, wordBreak: "break-word", boxShadow: c.shadowToast },
         toastOk: { background: c.success, color: c.onAccent },
         toastError: { background: c.danger, color: c.onAccent },
@@ -1576,21 +1842,37 @@ window.__ModuleLoader__.load({
         coverage: { padding: "3px 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "14px", borderBottom: "1px solid " + c.borderSoft },
         degraded: { padding: "5px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.warnBorder },
         skeleton: { padding: "4px 10px 8px", color: c.textFaint, fontSize: "10px", lineHeight: "16px" },
-        skeletonRow: { height: "12px", margin: "4px 0", borderRadius: c.radius.sm, background: c.hairline, opacity: 0.75 },
+        // U18: the placeholder rows now match the real row height / density (ROW_H), so a lazy
+        // card that fills in does not jump the content under the pointer.
+        skeletonRow: { height: ROW_H + "px", margin: "1px 0", borderRadius: c.radius.sm, background: c.hairline, opacity: 0.75, display: "flex", alignItems: "center", gap: "6px" },
+        skeletonGlyph: { width: "16px", height: "16px", borderRadius: "3px", background: c.hairline, flex: "0 0 auto" },
+        skeletonBar: { height: "8px", borderRadius: c.radius.sm, background: c.hairline },
         experimental: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", opacity: 0.8 },
         // The single active-conditions bar (#5): one removable chip per condition, scope as text.
         conditionBar: { display: "flex", alignItems: "center", gap: "4px", padding: "3px 8px 4px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap", rowGap: "3px" },
         conditionLabel: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap" },
         conditionNone: { color: c.textFaint, fontSize: "10px", fontStyle: "italic" },
         conditionChip: { display: "inline-flex", alignItems: "center", gap: "2px", maxWidth: "190px", height: "18px", padding: "0 2px 0 7px", borderRadius: "999px", background: c.accentSoft, color: c.accent, fontSize: "10px", fontWeight: 600, border: "1px solid " + c.accentBorder, whiteSpace: "nowrap" },
+        // Full-width explanation under the condition chips (date basis / "not in effect" fix).
+        conditionHint: { flexBasis: "100%", color: c.textFaint, fontSize: "10px", lineHeight: "14px" },
+        // U8: a small caption that visually separates remembered filter chips from the transient
+        // view toggles, so a reader can tell "筛选条件" from "视图状态" at a glance.
+        viewGroupLabel: { alignSelf: "center", padding: "0 3px", marginLeft: "2px", color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", borderLeft: "1px solid " + c.border, opacity: 0.85 },
         conditionRemove: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", font: "inherit", opacity: 0.75 },
         // The per-file operation timeline (item #10 phase 2): a right-hand drawer over the panel,
         // not a modal, so the row it came from stays visible while the reader scrolls the history.
-        usesBox: { position: "absolute", top: 0, right: 0, bottom: 0, width: "min(340px, 100%)", display: "flex", flexDirection: "column", background: c.bg, borderLeft: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 55 },
+        // N4: border-box makes the persisted width the exact rendered width (the 1px left border
+        // is included), so the lower/upper clamps hold even at the panel edge.
+        usesBox: { position: "absolute", top: 0, right: 0, bottom: 0, width: "min(340px, 100%)", boxSizing: "border-box", display: "flex", flexDirection: "column", background: c.bg, borderLeft: "1px solid " + c.border, boxShadow: c.shadowMenu, zIndex: 55 },
+        // N4: the left-edge resize grip. A wide invisible hit strip (cursor: col-resize) with a
+        // thin visible bar centred on it; both colours come from the theme palette. Kept absolute
+        // inside usesBox so it never participates in the drawer's flex column layout.
+        usesResizeGrip: { position: "absolute", left: 0, top: 0, bottom: 0, width: "10px", cursor: "col-resize", zIndex: 2, display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", touchAction: "none" },
+        usesResizeBar: { width: "3px", height: "32px", borderRadius: "2px", background: c.borderStrong, opacity: 0.8, flex: "0 0 auto" },
         usesHead: { display: "flex", alignItems: "center", gap: "6px", padding: "7px 10px", borderBottom: "1px solid " + c.borderSoft, flex: "0 0 auto", minWidth: 0 },
         usesTitle: { fontSize: "12px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: "1 1 auto" },
         usesMeta: { padding: "4px 10px", fontSize: "10px", lineHeight: "15px", color: c.textFaint, borderBottom: "1px solid " + c.borderSoft, flex: "0 0 auto" },
-        usesList: { margin: 0, padding: "4px 0 10px", listStyle: "none", overflowY: "auto", flex: "1 1 auto", minHeight: 0 },
+        usesList: Object.assign({ margin: 0, padding: "4px 0 10px", listStyle: "none", overflowY: "auto", flex: "1 1 auto", minHeight: 0 }, scrollbarStyle(c)),
         useRow: { display: "flex", alignItems: "baseline", gap: "6px", padding: "3px 10px", fontSize: "11px", lineHeight: "16px" },
         useTime: { color: c.textFaint, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flex: "0 0 auto" },
         useOp: { padding: "0 5px", borderRadius: "3px", fontSize: "10px", lineHeight: "15px", whiteSpace: "nowrap", flex: "0 0 auto" },
@@ -1598,7 +1880,9 @@ window.__ModuleLoader__.load({
         useBadge: { display: "inline-flex", alignItems: "center", gap: "2px", border: "none", background: "transparent", color: "inherit", font: "inherit", padding: 0, cursor: "pointer" },
         useBadgeOn: { color: c.accent },
         focusRing: "color-mix(in oklab, " + TOKEN.accent + " 55%, transparent)",
-        hoverWash: "color-mix(in oklab, " + TOKEN.textDim + " 12%, transparent)",
+        // N3: the ghost-action hover wash (hoverOn in 90-widgets) was 12% and nearly invisible;
+        // raise to 22% while staying a neutral textDim tint, below the accent selected state.
+        hoverWash: "color-mix(in oklab, " + TOKEN.textDim + " 22%, transparent)",
         ghostLabel: TOKEN.textDim,
         menuHover: c.rowHover,
         checkMark: TOKEN.accent
@@ -2433,6 +2717,34 @@ window.__ModuleLoader__.load({
       return stamp >= window.from;
     }
 
+    /**
+     * Every `before:` / `after:` token in one query, valid or not.
+     *
+     * `matches()` deliberately keeps an unparseable date as "no constraint" (a typo must not look
+     * like an empty ledger). That is honest to the rows but silent to the reader: the condition
+     * bar and the export header used to claim "筛选已生效" for a token that never filtered
+     * anything. This helper is the shared source for the "未生效" warning — it reports the raw
+     * token AND whether the parser understood it, so every surface says the same thing.
+     *
+     * @returns {Array<{field: string, value: string, negated: boolean, window: ?object}>}
+     */
+    function dateTermsOf(query) {
+      var text = String(query === null || query === undefined ? "" : query).trim();
+      var plan = queryPlan(text);
+      var terms = [];
+      DATE_FIELDS.forEach(function (field) {
+        plan.fields[field].forEach(function (value) {
+          terms.push({ field: field, value: value, negated: false, window: parseDateToken(value) });
+        });
+      });
+      plan.negated.forEach(function (term) {
+        if (term.field === "before" || term.field === "after") {
+          terms.push({ field: term.field, value: term.value, negated: true, window: parseDateToken(term.value) });
+        }
+      });
+      return terms;
+    }
+
     /** Whether one field-scoped value matches; fields are the grammar's three scopes. */
     function fieldValueMatches(file, field, value) {
       if (field === "ext") return extOf(file.name || file.path || "") === value;
@@ -2670,6 +2982,34 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Extensions whose bytes are not text, even when the ledger files them under doc/sheet/slide.
+     *
+     * The category table groups `.md` and `.docx` together as "docs" because that is a useful
+     * intent filter, but the quick-look dialog reads `/api/file` as text. Feeding it a PDF or an
+     * `.xlsx` produced a wall of replacement characters (U10), so preview routing needs a finer
+     * test than the category alone. `image` / `media` / `archive` / `binary` are binary wholesale.
+     */
+    var BINARY_PREVIEW_EXTS = {
+      pdf: true, doc: true, docx: true, odt: true, rtf: true, epub: true,
+      xls: true, xlsx: true, xlsm: true, xlsb: true, ods: true, numbers: true,
+      ppt: true, pptx: true, odp: true, key: true, pps: true, ppsx: true,
+      db: true, sqlite: true, sqlite3: true, parquet: true, arrow: true,
+      avro: true, orc: true, dump: true, bak: true,
+      exe: true, dll: true, so: true, dylib: true, bin: true, o: true, obj: true,
+      lib: true, a: true, pdb: true, msi: true, deb: true, rpm: true,
+      class: true, pyc: true, wasm: true, gz: true, tgz: true
+    };
+
+    /** Whether the plugin's raw-text quick look would show gibberish for this file. */
+    function isBinaryPreviewFile(file) {
+      if (file === null || file === undefined) return false;
+      var category = String(file.category || "").toLowerCase();
+      if (category === "image" || category === "media" || category === "archive" || category === "binary") return true;
+      var ext = extOf(file.path || file.name || "");
+      return BINARY_PREVIEW_EXTS[ext] === true;
+    }
+
+    /**
      * The program's own icon with a colour-coded initial as the fallback: an
      * executable whose icon cannot be extracted still gets a distinguishable mark.
      */
@@ -2714,6 +3054,7 @@ window.__ModuleLoader__.load({
           quick: function (file) { ref.current.quick(file); },
           menu: function (event, file) { ref.current.menu(event, file); },
           sortMenu: function (event, target) { ref.current.sortMenu(event, target); },
+          toggleDir: function (target) { ref.current.toggleDir(target); },
           sessionMenu: function (event, session) { ref.current.sessionMenu(event, session); }
         };
       }, []);
@@ -2725,16 +3066,33 @@ window.__ModuleLoader__.load({
      */
     function SearchBox(props) {
       var h = react.createElement;
-      var draftState = react.useState("");
+      // U8: a remembered view seeds the draft from the restored query. Normally this is "".
+      var draftState = react.useState(function () { return typeof props.initialValue === "string" ? props.initialValue : ""; });
       var draft = draftState[0];
       var setDraft = draftState[1];
       var timer = react.useRef(null);
+      var firstReset = react.useRef(true);
+      var firstSeed = react.useRef(true);
       react.useEffect(function () {
         return function () { if (timer.current !== null) clearTimeout(timer.current); };
       }, []);
       // Clear the visible draft when the query is cleared elsewhere (the active-conditions bar).
-      // Without this the input would keep a term that no longer narrows the list.
-      react.useEffect(function () { setDraft(""); }, [props.resetToken]);
+      // Without this the input would keep a term that no longer narrows the list. The very first
+      // run must NOT clear it, or a restored query (U8) would vanish on mount.
+      react.useEffect(function () {
+        if (firstReset.current === true) { firstReset.current = false; return; }
+        setDraft("");
+      }, [props.resetToken]);
+      // N5: a separate channel for "put this example into the box". It must NOT ride on resetToken
+      // — that token clears the draft, which is why clicking a syntax example filtered the list
+      // but left the input blank (U7 × U8 regression). firstSeed keeps the very first run from
+      // overwriting a query restored by U8. Any pending debounce is cancelled so keystrokes typed
+      // just before the click cannot land after the seed and replace it.
+      react.useEffect(function () {
+        if (firstSeed.current === true) { firstSeed.current = false; return; }
+        if (timer.current !== null) { clearTimeout(timer.current); timer.current = null; }
+        setDraft(typeof props.seedValue === "string" ? props.seedValue : "");
+      }, [props.seedToken]);
       return h("input", {
         ref: props.inputRef,
         style: S.input,
@@ -2903,6 +3261,9 @@ window.__ModuleLoader__.load({
         // Rows of a collapsed section are not part of the roving order (index -1): without the
         // attribute they cannot be mistaken for a DOM position by focusRow().
         "data-row-index": props.index >= 0 ? props.index : undefined,
+        // N3: the row's own hover wash is a CSS :hover rule (via injected stylesheet) — rows have
+        // no inline hover handler, and the rule derives its colour from the root's theme vars.
+        "data-dl-hover-row": "1",
         role: "button",
         "aria-label": file.name + (missing ? t("row.missingSuffix") : "") + t("row.ariaSuffix"),
         onFocus: function () {
@@ -2932,10 +3293,13 @@ window.__ModuleLoader__.load({
           event.stopPropagation();
           props.onMenu(event, file);
         },
-        title: file.path + (missing ? t("row.missingSuffix") : "")
+        // U6 / U11: the row is dense by necessity in a 380px sidebar. The full path, the copy
+        // action and both preview entry points go in the hover text so they are discoverable
+        // without spending another pixel of row width.
+        title: file.path + (missing ? t("row.missingSuffix") : "") + t("row.hoverHint") + t("row.keyboardHint")
       },
         react.createElement(FileGlyph, { ext: extOf(file.name || file.path), path: file.path, name: file.name, category: file.category, size: 16 }),
-        react.createElement("span", { style: S.name }, highlight(file.name, props.query)),
+        react.createElement("span", { style: S.name, title: file.name }, highlight(file.name, props.query)),
         // "created" has three states and the reader can only trust the list if the guessed ones
         // say so. Confirmed = written in this session AND presented as a deliverable; inferred =
         // first contact was a whole-file write with no prior read (see README's data model).
@@ -2971,7 +3335,7 @@ window.__ModuleLoader__.load({
           title: t("row.noteTitle") + props.note
         }, t("row.noteTag")) : null,
         file.sessionTitle ? react.createElement("span", { style: S.tag, title: file.sessionId }, file.sessionTitle) : null,
-        react.createElement("span", { style: S.dir }, highlight(shortPath(file.rel, 34), props.query)),
+        react.createElement("span", { style: S.dir, title: file.rel || file.path }, highlight(shortPath(file.rel, 34), props.query)),
         // Size rides in the same cell as the counters instead of taking a column of its own:
         // at 380px the row is already at its width budget, and "R2/W1 \u00b7 4.2 KB" is one fact
         // about the file's footprint rather than two unrelated ones.
@@ -3112,8 +3476,22 @@ window.__ModuleLoader__.load({
               event.stopPropagation();
               props.onSort(event);
             }
-          }, props.sortLabel + (props.dir === "asc" ? " ↑" : " ↓"))
+          }, props.sortLabel + (props.dir === "asc" ? " ↑" : " ↓")),
+          // U9: direction is a real control, not a hidden side effect of clicking the current
+          // item again. It names the CURRENT direction so the next click's effect is predictable.
+          typeof props.onToggleDir === "function" ? h("button", {
+            type: "button",
+            style: S.sortChip,
+            title: t("sort.toggleDirTitle"),
+            "aria-label": t("sort.toggleDirTitle"),
+            onFocus: ringOn,
+            onBlur: ringOff,
+            onClick: function (event) { event.stopPropagation(); props.onToggleDir(); }
+          }, (props.dir === "asc" ? t("sort.asc") : t("sort.desc")) + (props.dir === "asc" ? " ↑" : " ↓")) : null
         ),
+        // U5: the two section predicates overlap by design. A note under the head says so where
+        // the duplicate row is seen — the predicates and the two-section layout stay untouched.
+        props.hint ? h("div", { style: S.sectionHint, "data-section-hint": "1" }, props.hint) : null,
         props.open ? props.rows : null
       );
     }
@@ -3303,6 +3681,8 @@ window.__ModuleLoader__.load({
           // The head is a control: clicking it collapses or expands the card.
           var head = {
             style: S.cardHead,
+            // N3: card head hover feedback via injected CSS :hover rule (theme-derived wash).
+            "data-dl-hover-card": "1",
             onContextMenu: function (event) {
               // Right-click on the header is the session menu; the rows keep their own.
               event.preventDefault();
@@ -3326,46 +3706,71 @@ window.__ModuleLoader__.load({
           react.createElement("span", { style: S.cardTitle, title: session.title },
             (props.open ? "▾ " : "▸ ") + (session.title || session.sessionId)),
           react.createElement("span", { style: S.cardMeta },
-            split
+            (split
               ? t("section.usedShort") + used.length + t("section.createdShort") + createdSplit.length + t("section.modifiedShort") + modifiedSplit.length
-              : t("section.usedShort") + used.length + t("section.createdShort") + created.length
+              : t("section.usedShort") + used.length + t("section.createdShort") + created.length) +
+            // Both predicates are inclusive; the counts are not a partition (U5).
+            (used.length > 0 && (split ? createdSplit.length + modifiedSplit.length : created.length) > 0 ? t("section.crossShort") : "")
           )
         ),
         showBody ? react.createElement("div", null,
           used.length > 0 ? react.createElement(Section, {
             title: t("section.used"), count: used.length, open: props.usedOpen, rows: usedRows,
+            hint: t("section.crossHint"),
             sortLabel: props.usedLabel, dir: props.usedSort.dir,
             onToggle: function () { props.onToggleSection(props.sessionId + ":used"); },
-            onSort: function (event) { props.onSortMenu(event, "used"); }
+            onSort: function (event) { props.onSortMenu(event, "used"); },
+            onToggleDir: function () { props.onToggleDir("used"); }
           }) : null,
           split
             ? [
               createdSplit.length > 0 ? react.createElement(Section, {
                 key: "created", title: t("section.created"), count: createdSplit.length, open: props.createdOpen, rows: createdSplitRows,
+                hint: t("section.crossHint"),
                 sortLabel: props.createdLabel, dir: props.createdSort.dir,
                 onToggle: function () { props.onToggleSection(props.sessionId + ":created"); },
                 onSort: function (event) { props.onSortMenu(event, "created"); },
+                onToggleDir: function () { props.onToggleDir("created"); },
                 extra: splitChip
               }) : null,
               modifiedSplit.length > 0 ? react.createElement(Section, {
                 key: "modified", title: t("section.modifiedOnly"), count: modifiedSplit.length, open: props.modifiedOpen, rows: modifiedSplitRows,
+                hint: t("section.crossHint"),
                 sortLabel: props.modifiedLabel, dir: props.modifiedSort.dir,
                 onToggle: function () { props.onToggleSection(props.sessionId + ":modified"); },
-                onSort: function (event) { props.onSortMenu(event, "modified"); }
+                onSort: function (event) { props.onSortMenu(event, "modified"); },
+                onToggleDir: function () { props.onToggleDir("modified"); }
               }) : null
             ]
             : (created.length > 0 ? react.createElement(Section, {
               title: t("section.createdModified"), count: created.length, open: props.createdOpen, rows: createdRows,
+              hint: t("section.crossHint"),
               sortLabel: props.createdLabel, dir: props.createdSort.dir,
               onToggle: function () { props.onToggleSection(props.sessionId + ":created"); },
               onSort: function (event) { props.onSortMenu(event, "created"); },
+              onToggleDir: function () { props.onToggleDir("created"); },
               extra: splitChip
             }) : null)
         ) : (props.open === true ? react.createElement("div", { style: S.skeleton, "data-skeleton": "1", "aria-hidden": "true" },
-          react.createElement("div", { style: S.skeletonRow }),
-          react.createElement("div", { style: S.skeletonRow }),
-          react.createElement("div", { style: S.skeletonRow }),
-          react.createElement("span", null, t("section.loadingRows", { n: used.length + created.length }))
+          // U18: each placeholder row is now ROW_H tall with a glyph + two text bars, matching a
+          // real row's height and density so filling in does not shift the content under the
+          // pointer. A read-only "… N 行" hint still tells the reader what is coming.
+          react.createElement("div", { style: S.skeletonRow },
+            react.createElement("span", { style: S.skeletonGlyph }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "42%" }) }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "22%", marginLeft: "auto" }) })
+          ),
+          react.createElement("div", { style: S.skeletonRow },
+            react.createElement("span", { style: S.skeletonGlyph }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "55%" }) }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "18%", marginLeft: "auto" }) })
+          ),
+          react.createElement("div", { style: S.skeletonRow },
+            react.createElement("span", { style: S.skeletonGlyph }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "36%" }) }),
+            react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "24%", marginLeft: "auto" }) })
+          ),
+          react.createElement("span", { style: Object.assign({}, S.skeletonBar, { width: "40%", marginTop: "3px" }) }, t("section.loadingRows", { n: used.length + created.length }))
         ) : null)
       );
     }, function (prev, next) {
@@ -3455,6 +3860,7 @@ window.__ModuleLoader__.load({
         style: Object.assign({}, S.menu, { left: Math.min(menu.x, Math.max(4, bounds.w - width - 4)) + "px", top: top + "px", maxHeight: maxHeight + "px", overflowY: "auto", width: width + "px" }),
         role: "menu",
         tabIndex: -1,
+        "data-dl-scroll": "1",
         "aria-label": menu.title || t("sort.menu"),
         onClick: function (event) { event.stopPropagation(); },
         onKeyDown: function (event) {
@@ -3721,6 +4127,20 @@ window.__ModuleLoader__.load({
             batch.forEach(function (id) { next[id] = true; });
             return next;
           });
+          // U18: an explicit "expand all" is a known target — pre-mount those cards so their rows
+          // are built with the expansion, instead of flashing skeleton until a later scroll pass.
+          var list = listRef.current;
+          if (list !== null && list !== undefined) {
+            var grew = false;
+            for (var index = 0; index < list.children.length; index += 1) {
+              var cardId = list.children[index].getAttribute("data-card");
+              if (cardId !== null && batch.indexOf(cardId) >= 0 && mountedRef.current.has(index) === false) {
+                mountedRef.current.add(index);
+                grew = true;
+              }
+            }
+            if (grew === true) setMountTick(function (tick) { return tick + 1; });
+          }
           if (job.ids.length > 0) job.timer = setTimeout(step, 0);
           else {
             expandJobRef.current = null;
@@ -3904,6 +4324,41 @@ window.__ModuleLoader__.load({
       var setNotes = notesState[1];
       react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
       react.useEffect(function () { savePref("notes", notes); }, [notes]);
+      /**
+       * U14: import annotations from a portable JSON text. Paths that do not match any file in
+       * the current ledger are still imported (never silently dropped) but counted as `unmatched`
+       * so the caller can tell the reader "these stars may be from another device / an old name".
+       *
+       * @param text       the annotations JSON (see annotationsFromJson)
+       * @param knownPaths function(path) -> boolean, whether the path is in the current ledger
+       * @returns null on bad input, else { addedFavourites, addedNotes, unmatched, invalidPaths }
+       */
+      var importAnnotations = function (text, knownPaths) {
+        var data = annotationsFromJson(text);
+        if (data === null) return null;
+        var known = typeof knownPaths === "function" ? knownPaths : function () { return true; };
+        var unmatched = 0;
+        var nextFavourites = favourites.slice();
+        data.favourites.forEach(function (path) {
+          if (known(path) === false) unmatched += 1;
+          nextFavourites = withFavourite(nextFavourites, path, true);
+        });
+        var nextNotes = {};
+        Object.keys(notes).forEach(function (path) { if (notes[path] !== "") nextNotes[path] = notes[path]; });
+        Object.keys(data.notes).forEach(function (path) {
+          if (known(path) === false) unmatched += 1;
+          nextNotes = withNote(nextNotes, path, data.notes[path]);
+        });
+        setFavourites(nextFavourites);
+        setNotes(nextNotes);
+        return {
+          addedFavourites: data.favourites.length,
+          addedNotes: Object.keys(data.notes).length,
+          unmatched: unmatched,
+          invalidPaths: data.invalidPaths
+        };
+      };
+
       return {
         favourites: favourites,
         notes: notes,
@@ -3915,12 +4370,83 @@ window.__ModuleLoader__.load({
         },
         setNote: function (path, text) { setNotes(withNote(notes, path, text)); },
         isFavourite: function (path) { return isFavourite(favourites, path); },
-        noteOf: function (path) { return noteOf(notes, path); }
+        noteOf: function (path) { return noteOf(notes, path); },
+        /** U14: portable export / import of the reader's own annotations. */
+        exportJson: function () { return annotationsToJson(favourites, notes); },
+        importAnnotations: importAnnotations
+      };
+    }
+
+    /**
+     * Transient search-grammar help (U7). It sits with the other overlays: the panel's own
+     * `useState` count is capped by a structural check, and a popup that opens over the list is
+     * exactly the state this slice owns.
+     */
+    function useSyntaxHelp() {
+      var state = react.useState(false);
+      // N5: the example backfill is a second, independent signal from the "clear draft" token.
+      // It lives here (not in FrameInner, which is at its 14-useState ceiling) and carries both
+      // the value and a monotonically increasing token: SearchBox only reacts when the token
+      // changes, so a re-render with the same value never fights the reader's typing.
+      var seedState = react.useState({ token: 0, value: "" });
+      return {
+        open: state[0],
+        toggle: function () { state[1](state[0] !== true); },
+        close: function () { state[1](false); },
+        seedToken: seedState[0].token,
+        seedValue: seedState[0].value,
+        /** Close the popup and publish one example as the next draft seed. */
+        applyExample: function (text) {
+          state[1](false);
+          seedState[1](function (previous) { return { token: previous.token + 1, value: text }; });
+        }
+      };
+    }
+
+    /**
+     * The in-panel note editor (U12). One transient object: the file, the draft, whether the
+     * reader asked to clear an existing note, and the node focus must return to. Kept here rather
+     * than in FrameInner because the panel's free `useState` count is capped at 14 by the
+     * structural regression.
+     */
+    function useNoteEditor() {
+      var state = react.useState(null);
+      var editor = state[0];
+      var setEditor = state[1];
+      var patch = function (changes) {
+        setEditor(function (previous) {
+          return previous === null ? null : Object.assign({}, previous, changes);
+        });
+      };
+      return {
+        editor: editor,
+        open: function (file, existing, returnFocus) {
+          var text = String(existing || "");
+          setEditor({ file: file, existing: text, value: text, confirmClear: false, returnFocus: returnFocus });
+        },
+        change: function (value) { patch({ value: value, confirmClear: false }); },
+        askClear: function () { patch({ confirmClear: true }); },
+        cancelClear: function () { patch({ confirmClear: false }); },
+        close: function () { setEditor(null); }
       };
     }
 
     /** At most this many timeline rows are drawn; the engine can hold hundreds for one file. */
     var USES_DRAW_LIMIT = 60;
+
+    /**
+     * N4: resizable operation-history drawer. The width is a persisted preference (like the sort
+     * keys) but is kept in a ref rather than state: a drag writes the width imperatively at frame
+     * rate, and re-rendering the whole panel on every mousemove would stall it. React renders the
+     * same `min(Npx, 100%)` string from the ref, so a poll / theme re-render never fights the drag.
+     * The hard lower bound keeps the row text readable; the upper bound is the measured panel
+     * width (CSS `100%` is the visual backstop for a stale value).
+     */
+    var USES_WIDTH_PREF = "usesWidth";
+    var USES_WIDTH_DEFAULT = 340;
+    var USES_WIDTH_MIN = 280;
+    var USES_WIDTH_STEP = 20;
+    var USES_WIDTH_MAX = 1020; // generous ceiling; the live cap is the measured panel width
 
     /**
      * The operation drawer (#10 phase 2): every read / write / hand-off one ledger made to a file.
@@ -3938,15 +4464,127 @@ window.__ModuleLoader__.load({
       var uses = usesState[0];
       var setUses = usesState[1];
 
+      // U15: at most this many timeline rows are drawn per page. The static "还有 N 次" used to be
+      // a dead end for a file with hundreds of operations; it is now a real "显示更早" action that
+      // grows this limit. Kept in the hook (not FrameInner, whose free-state count is capped).
+      var drawLimitState = react.useState(USES_DRAW_LIMIT);
+      var drawLimit = drawLimitState[0];
+      var setDrawLimit = drawLimitState[1];
+
+      // N4: the drawer width lives in a ref, not state — see the constants above. Initialised from
+      // the persisted preference once; a bad / stale value falls back to the 340px default.
+      var widthRef = react.useRef(null);
+      if (widthRef.current === null) {
+        var savedWidth = Number(loadPref(USES_WIDTH_PREF, USES_WIDTH_DEFAULT));
+        widthRef.current = isFinite(savedWidth) && savedWidth >= USES_WIDTH_MIN
+          ? Math.min(Math.round(savedWidth), USES_WIDTH_MAX)
+          : USES_WIDTH_DEFAULT;
+      }
+      var boxRef = react.useRef(null);
+      var gripRef = react.useRef(null);
+      var rafRef = react.useRef(0);
+
+      /** Clamp to [min, panel width]; the panel element is the drawer's parent (root). */
+      var clampUsesWidth = function (value) {
+        var max = USES_WIDTH_MAX;
+        var box = boxRef.current;
+        var parent = box !== null && box !== undefined ? box.parentElement : null;
+        if (parent !== null && parent !== undefined && typeof parent.clientWidth === "number" && parent.clientWidth > 0) {
+          max = Math.max(USES_WIDTH_MIN, Math.min(parent.clientWidth, USES_WIDTH_MAX));
+        }
+        var n = Number(value);
+        if (!isFinite(n)) return USES_WIDTH_DEFAULT;
+        return Math.max(USES_WIDTH_MIN, Math.min(Math.round(n), max));
+      };
+
+      /**
+       * Apply a width to both the ref and the live DOM. Writing `element.style.width` directly is
+       * what keeps the drag smooth (no React render per mousemove); React's rendered style is the
+       * same `min(Npx, 100%)` string read from the ref, so a later React render is a no-op here.
+       */
+      var applyUsesWidth = function (value) {
+        var next = clampUsesWidth(value);
+        widthRef.current = next;
+        var box = boxRef.current;
+        if (box !== null && box !== undefined) box.style.width = "min(" + next + "px, 100%)";
+        var grip = gripRef.current;
+        if (grip !== null && grip !== undefined) grip.setAttribute("aria-valuenow", String(next));
+        // Keep the observable attribute in sync too: a drag writes no React render, so without
+        // this the data hook would stay at the pre-drag width until the next unrelated render.
+        if (box !== null && box !== undefined) box.setAttribute("data-uses-width", String(next));
+        return next;
+      };
+
+      /** Persist the committed width using the same store as the other UI preferences. */
+      var commitUsesWidth = function () { savePref(USES_WIDTH_PREF, widthRef.current); };
+
+      /**
+       * Begin a resize from the left-edge grip. The drawer is right-docked, so dragging LEFT
+       * (clientX decreasing) widens it: next = start + (startX - clientX). Mousemove is coalesced
+       * into one rAF per frame; mouseup commits the preference and detaches the listeners.
+       */
+      var beginResize = function (event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        var startX = event.clientX;
+        var startWidth = widthRef.current;
+        var pendingX = startX;
+        var applyFrame = function () {
+          rafRef.current = 0;
+          applyUsesWidth(startWidth + (startX - pendingX));
+        };
+        var onMove = function (moveEvent) {
+          pendingX = moveEvent.clientX;
+          if (rafRef.current === 0 && typeof requestAnimationFrame === "function") {
+            rafRef.current = requestAnimationFrame(applyFrame);
+          }
+        };
+        var onUp = function () {
+          if (rafRef.current !== 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafRef.current);
+          rafRef.current = 0;
+          if (typeof document !== "undefined") {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+            document.body.style.cursor = "";
+            document.body.style.userSelect = "";
+          }
+          applyUsesWidth(startWidth + (startX - pendingX));
+          commitUsesWidth();
+        };
+        if (typeof document !== "undefined") {
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+          document.body.style.cursor = "col-resize";
+          document.body.style.userSelect = "none";
+        }
+      };
+
+      /** Keyboard resize: Left widens, Right narrows (same direction as the drag), ±20px. */
+      var onResizeKey = function (event) {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        event.stopPropagation();
+        var step = event.key === "ArrowLeft" ? USES_WIDTH_STEP : -USES_WIDTH_STEP;
+        applyUsesWidth(widthRef.current + step);
+        commitUsesWidth();
+      };
+
       /** Fetch one shape of the timeline and store it; `scope` is "session" or "path". */
       var load = function (file, scope) {
         var query = "?path=" + encodeURIComponent(file.path) + (scope === "session" ? "&session=" + encodeURIComponent(file.sessionId) : "");
+        setDrawLimit(USES_DRAW_LIMIT);
         setUses({ file: file, scope: scope, status: "loading", groups: [], error: "" });
         getJson("/api/file-uses" + query).then(function (payload) {
           setUses({ file: file, scope: scope, status: "ok", groups: payload.groups || [], truncated: payload.truncated === true, error: "" });
         }).catch(function (error) {
           setUses({ file: file, scope: scope, status: "error", groups: [], error: String((error && error.message) || error) });
         });
+      };
+
+      /** U15: reveal one more page of operations without refetching. */
+      var showEarlier = function () {
+        setDrawLimit(function (previous) { return previous + USES_DRAW_LIMIT; });
       };
 
       var opLabel = function (op) {
@@ -4008,6 +4646,9 @@ window.__ModuleLoader__.load({
 
         var metaBits = [t("uses.meta", { reads: totalReads, writes: totalWrites })];
         metaBits.push(uses.scope === "session" ? t("uses.sessionScope") : t("uses.pathScope", { n: groups.length }));
+        // The data-channel label used to live on the scope button, where it read like the button's
+        // purpose (U13). It belongs with the other file facts in this meta line.
+        if (groups.length === 1) metaBits.push(viaLabel(groups[0].via || "dispatch"));
         if (totalUses > 0) metaBits.push(t("uses.count", { n: totalUses }));
 
         var rows = [];
@@ -4018,24 +4659,41 @@ window.__ModuleLoader__.load({
             // so each group is introduced by the session that produced it.
             var known = sessionById(group.sessionId);
             rows.push(h("li", { key: "g:" + group.sessionId, style: Object.assign({}, S.usesMeta, { borderTop: "none", paddingTop: "6px" }), "data-uses-group": group.sessionId },
-              (known !== null ? (known.title || known.sessionId) : group.sessionId) + " · " + t("uses.meta", { reads: group.reads || 0, writes: group.writes || 0 })
+              (known !== null ? (known.title || known.sessionId) : group.sessionId) + " · " +
+              t("uses.meta", { reads: group.reads || 0, writes: group.writes || 0 }) +
+              " · " + viaLabel(group.via || "dispatch")
             ));
           }
           (group.uses || []).forEach(function (use, index) {
-            if (drawn >= USES_DRAW_LIMIT) return;
+            if (drawn >= drawLimit) return;
             drawn += 1;
-            var bits = [t("uses.turn", { turn: use.turn === null || use.turn === undefined ? "?" : use.turn })];
+            // N2: only show facts that actually exist. A record without a turn used to render the
+            // literal "第?轮" ("turn ?"), so the turn segment is now pushed only when present; if
+            // neither turn nor seq exists the whole third span is omitted — time and op are still
+            // in the first two columns, so no information is lost.
+            var bits = [];
+            if (use.turn !== null && use.turn !== undefined) bits.push(t("uses.turn", { turn: use.turn }));
             if (use.seq !== null && use.seq !== undefined) bits.push(t("uses.seq", { seq: use.seq }));
             rows.push(h("li", { key: "u:" + group.sessionId + ":" + index, style: S.useRow, "data-use": use.op || "other" },
               h("span", { style: S.useTime, title: use.time ? new Date(use.time).toLocaleString() : "" }, fmtTime(use.time)),
               h("span", { style: Object.assign({}, S.useOp, use.op === "read" ? { background: S.tag.background, color: S.tag.color } : { background: S.conditionChip.background, color: S.conditionChip.color }) }, opLabel(use.op)),
-              h("span", { style: S.useTurn }, bits.join(t("ui.sep")))
+              bits.length > 0 ? h("span", { style: S.useTurn }, bits.join(t("ui.sep"))) : null
             ));
           });
         });
 
+        // U15: the remainder is a real button now, not static text. Each click reveals another
+        // page; the label counts what is still hidden after this page.
         var more = totalUses > drawn
-          ? h("li", { style: Object.assign({}, S.usesMeta, { borderTop: "none" }) }, t("uses.more", { n: totalUses - drawn }))
+          ? h("li", { style: Object.assign({}, S.usesMeta, { borderTop: "none" }) },
+            h("button", {
+              type: "button",
+              style: S.filterAction,
+              "data-uses-more": "1",
+              title: t("uses.showEarlierTitle"),
+              onClick: function (event) { event.stopPropagation(); showEarlier(); }
+            }, t("uses.showEarlier", { n: totalUses - drawn }))
+          )
           : null;
 
         var body = null;
@@ -4046,27 +4704,51 @@ window.__ModuleLoader__.load({
         } else if (rows.length === 0) {
           body = h("div", { style: S.usesMeta }, t("uses.empty"));
         } else {
-          body = h("ul", { style: S.usesList }, rows, more);
+          body = h("ul", { style: S.usesList, "data-dl-scroll": "1" }, rows, more);
         }
 
         return h("div", {
-          style: S.usesBox,
+          ref: boxRef,
+          // N4: width comes from the ref so a poll / theme re-render reproduces the exact string
+          // the drag wrote imperatively; `min(..., 100%)` is the CSS upper bound.
+          style: Object.assign({}, S.usesBox, { width: "min(" + widthRef.current + "px, 100%)" }),
           role: "dialog",
           "aria-modal": "false",
           "aria-label": t("uses.title") + t("ui.sep") + title,
           "data-uses-scope": uses.scope,
           "data-uses-status": uses.status,
+          "data-uses-width": widthRef.current,
           onClick: function (event) { event.stopPropagation(); }
         },
+          // N4: left-edge resize handle. A focusable vertical separator: pointer drag or
+          // Left/Right arrow keys (±20px). The bar colours come from the theme style table.
+          h("div", {
+            ref: gripRef,
+            style: S.usesResizeGrip,
+            role: "separator",
+            "aria-orientation": "vertical",
+            "aria-label": t("uses.resizeGrip"),
+            title: t("uses.resizeGripTitle"),
+            "aria-valuemin": USES_WIDTH_MIN,
+            "aria-valuemax": USES_WIDTH_MAX,
+            "aria-valuenow": widthRef.current,
+            "data-uses-resize": "1",
+            tabIndex: 0,
+            onMouseDown: beginResize,
+            onKeyDown: onResizeKey
+          }, h("span", { style: S.usesResizeBar })),
           h("div", { style: S.usesHead },
             h("span", { style: S.usesTitle, title: file.path || "" }, title),
             uses.status === "ok" ? h("button", {
               type: "button",
               style: S.useBadge,
-              title: t("uses.title"),
+              // The label names the state the button switches TO, not the data-channel badge it
+              // used to print. The `data-uses-scope-toggle` hook stays for the UI regression (U13).
+              title: uses.scope === "session" ? t("uses.viewPathTitle") : t("uses.viewSessionTitle"),
+              "aria-label": uses.scope === "session" ? t("uses.viewPathTitle") : t("uses.viewSessionTitle"),
               "data-uses-scope-toggle": uses.scope === "session" ? "path" : "session",
               onClick: function () { toggleUsesScope(); }
-            }, viaLabel(groups.length === 1 ? (groups[0].via || "dispatch") : "dispatch")) : null,
+            }, uses.scope === "session" ? t("uses.viewPath") : t("uses.viewSession")) : null,
             h("button", {
               type: "button",
               style: S.useBadge,
@@ -4086,6 +4768,7 @@ window.__ModuleLoader__.load({
         usesRef: { current: uses },
         openUses: openUses,
         toggleUsesScope: toggleUsesScope,
+        showEarlier: showEarlier,
         renderUses: renderUses,
         closeUses: function () { setUses(null); }
       };
@@ -4133,12 +4816,31 @@ window.__ModuleLoader__.load({
       var extExpanded = extExpandedState[0];
       var setExtExpanded = extExpandedState[1];
 
-      // The three "view" terms are transient like the deleted/inferred toggles they sit beside:
-      // a remembered drill-down would reopen the panel already narrowed, which is the invisibility
-      // the 0.6.0 filter rework removed.
-      var deletedState = react.useState(false);
-      var inferredState = react.useState(false);
-      var favouriteOnlyState = react.useState(false);
+      // U8: the three view toggles are transient by default — a remembered drill-down would reopen
+      // the panel already narrowed, which is the invisibility the 0.6.0 filter rework removed. But
+      // "transient" used to be invisible, so a reader could not tell a changed filter from changed
+      // data on the next open. Now they may opt in to remembering these views ("记住视图"): when on,
+      // the last state is restored instead of silently resetting. Type/extension filters and the
+      // remember flag itself stay persistent as before.
+      var rememberState = react.useState(function () { return loadPref("rememberViews", false) === true; });
+      var rememberViews = rememberState[0];
+      var deletedState = react.useState(function () {
+        return rememberViews === true && loadPref("viewDeleted", false) === true;
+      });
+      var inferredState = react.useState(function () {
+        return rememberViews === true && loadPref("viewInferred", false) === true;
+      });
+      var favouriteOnlyState = react.useState(function () {
+        return rememberViews === true && loadPref("viewFavourite", false) === true;
+      });
+      // Persist the three view toggles only while the reader has asked to remember them. The
+      // effect keeps the existing stable setters untouched (the chips call them functionally).
+      react.useEffect(function () {
+        if (rememberViews !== true) return;
+        savePref("viewDeleted", deletedState[0] === true);
+        savePref("viewInferred", inferredState[0] === true);
+        savePref("viewFavourite", favouriteOnlyState[0] === true);
+      }, [deletedState[0], inferredState[0], favouriteOnlyState[0], rememberViews]);
 
       var families = familiesOf(typeFilter);
       var familyKey = families.join(",");
@@ -4185,6 +4887,13 @@ window.__ModuleLoader__.load({
         setInferredOnly: inferredState[1],
         favouriteOnly: favouriteOnlyState[0],
         setFavouriteOnly: favouriteOnlyState[1],
+        /** U8: whether the three view toggles are remembered across panel opens. */
+        rememberViews: rememberViews,
+        toggleRemember: function () {
+          var next = rememberViews !== true;
+          rememberState[1](next);
+          savePref("rememberViews", next);
+        },
         /** Tick a family on the first row. Its own extensions are dropped by withFamilyToggled. */
         pickFamily: function (key) { apply(withFamilyToggled(typeFilter, key)); },
         /** Tick an extension on the second row; other families keep their ticks. */
@@ -4225,25 +4934,32 @@ window.__ModuleLoader__.load({
       var modifiedSortState = react.useState(function () { return loadPref("modifiedSort", SORT_DEFAULTS.modified); });
       var splitWritesState = react.useState(function () { return loadPref("splitWrites", false) === true; });
       var separateState = react.useState(function () { return loadPref("separate", true) !== false; });
+      // N6: the session scope is a deliberate reader choice, not derived view state. Remember it
+      // unconditionally (the reader asked for "always remember"), validating the stored value so a
+      // stale / hand-edited localStorage entry cannot put the panel into an unknown scope.
+      var scopeState = react.useState(function () { return loadPref("scope", "current") === "all" ? "all" : "current"; });
 
       var usedSort = usedSortState[0];
       var createdSort = createdSortState[0];
       var modifiedSort = modifiedSortState[0];
       var splitWrites = splitWritesState[0];
       var separate = separateState[0];
+      var scope = scopeState[0];
 
       react.useEffect(function () { savePref("usedSort", usedSort); }, [usedSort.key, usedSort.dir]);
       react.useEffect(function () { savePref("createdSort", createdSort); }, [createdSort.key, createdSort.dir]);
       react.useEffect(function () { savePref("modifiedSort", modifiedSort); }, [modifiedSort.key, modifiedSort.dir]);
       react.useEffect(function () { savePref("splitWrites", splitWrites); }, [splitWrites]);
       react.useEffect(function () { savePref("separate", separate); }, [separate]);
+      react.useEffect(function () { savePref("scope", scope); }, [scope]);
 
       return {
         usedSort: usedSort, setUsedSort: usedSortState[1],
         createdSort: createdSort, setCreatedSort: createdSortState[1],
         modifiedSort: modifiedSort, setModifiedSort: modifiedSortState[1],
         splitWrites: splitWrites, setSplitWrites: splitWritesState[1],
-        separate: separate, setSeparate: separateState[1]
+        separate: separate, setSeparate: separateState[1],
+        scope: scope, setScope: scopeState[1]
       };
     }
     /**
@@ -4288,6 +5004,18 @@ window.__ModuleLoader__.load({
       if (cond.deletedOnly === true) parts.push(t("export.metaDeleted"));
       if (cond.inferredOnly === true) parts.push(t("export.metaInferred"));
       if (cond.favouriteOnly === true) parts.push(t("export.metaFavourite"));
+      // A date token that the parser rejected never narrowed the rows. The export must not present
+      // it as an effective filter: someone pasting this header into an audit would otherwise trust
+      // a list that was never filtered (U1).
+      var dateTerms = dateTermsOf(cond.query);
+      var invalidDates = dateTerms.filter(function (term) { return term.window === null; });
+      if (invalidDates.length > 0) {
+        var raw = invalidDates.map(function (term) {
+          return (term.negated ? "-" : "") + term.field + ":" + term.value;
+        }).join(" ");
+        parts.push(t("export.metaDateInvalid", { terms: raw }));
+      }
+      if (dateTerms.length > 0) parts.push(t("export.metaDateBasis"));
       return parts.length === 0 ? t("export.metaNone") : parts.join(" · ");
     }
 
@@ -4378,8 +5106,67 @@ window.__ModuleLoader__.load({
     /** The file name a download gets: scope + minute stamp, so two exports cannot overwrite. */
     function exportFileName(scope, format, now) {
       var stamp = fmtTime(now || Date.now()).replace(/[^0-9]/g, "");
-      var ext = format === "csv" ? "csv" : format === "md" ? "md" : "txt";
+      var ext = format === "csv" ? "csv" : format === "md" ? "md" : format === "json" ? "json" : "txt";
       return "doc-ledger-" + (scope === "all" ? "all" : "current") + "-" + (stamp || "export") + "." + ext;
+    }
+
+    /**
+     * U14: serialize the reader's own annotations (favourites + notes, keyed by absolute path)
+     * into a portable JSON text. A device change or a rename used to make every star vanish
+     * silently; this is the way out — the JSON carries the paths and the note text so they can be
+     * brought back on another machine or after a move.
+     *
+     * @param favourites  array of lower-case paths (favouriteList shape)
+     * @param notes       object path -> text (withNote shape)
+     */
+    function annotationsToJson(favourites, notes) {
+      var favs = favouriteList(favourites);
+      var pairs = [];
+      var source = notes && typeof notes === "object" ? notes : {};
+      Object.keys(source).forEach(function (path) {
+        if (typeof source[path] !== "string" || source[path] === "") return;
+        pairs.push({ path: path, text: source[path] });
+      });
+      favs.sort();
+      pairs.sort(function (a, b) { return a.path < b.path ? -1 : a.path > b.path ? 1 : 0; });
+      return JSON.stringify({ version: 1, favourites: favs, notes: pairs }, null, 2) + "\n";
+    }
+
+    /**
+     * U14: parse an annotations JSON back into the hook's shapes. Tolerant of the two shapes a
+     * reader might paste: `{notes:[{path,text}]}` (our export) or `{notes:{path:text}}` (someone's
+     * own file). Bad JSON / wrong shape returns null so the caller can say "无法导入" rather than
+     * silently dropping everything.
+     *
+     * @returns null | { favourites: string[], notes: object, invalidPaths: number }
+     */
+    function annotationsFromJson(text) {
+      var parsed = null;
+      try {
+        parsed = JSON.parse(String(text === null || text === undefined ? "" : text));
+      } catch (error) {
+        return null;
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+      var favs = favouriteList(parsed.favourites);
+      var notes = {};
+      var invalid = 0;
+      var rawNotes = parsed.notes;
+      var addNote = function (path, value) {
+        if (typeof path !== "string" || path === "" || typeof value !== "string" || value.trim() === "") return;
+        notes[path.toLowerCase()] = value;
+      };
+      if (Array.isArray(rawNotes)) {
+        rawNotes.forEach(function (pair) {
+          if (pair === null || typeof pair !== "object") { invalid += 1; return; }
+          addNote(pair.path, pair.text);
+        });
+      } else if (rawNotes !== null && typeof rawNotes === "object") {
+        Object.keys(rawNotes).forEach(function (path) { addNote(path, rawNotes[path]); });
+      } else if (rawNotes !== undefined && rawNotes !== null) {
+        invalid += 1;
+      }
+      return { favourites: favs, notes: notes, invalidPaths: invalid };
     }
     /**
      * The quick-look modal (O06 slice 4: the largest remaining cluster in FrameInner).
@@ -4515,6 +5302,11 @@ window.__ModuleLoader__.load({
           if (previewApps[appIndex].isDefault) { defaultApp = previewApps[appIndex]; break; }
         }
         var defaultLabel = defaultApp !== null ? defaultApp.label : t("preview.defaultApp");
+        // The host's `binary` flag is authoritative once the body has loaded; the path-based
+        // classifier covers the loading state and the row menu, before that response arrives.
+        var binary = preview.binary === true || isBinaryPreviewFile(preview.file || {});
+        var binaryFamily = preview.file && preview.file.category
+          ? categoryLabel(preview.file.category) : t("category.binary");
 
         // One line of context above the body. File facts come first: in a narrow window
         // the row ellipsizes, and "how big / how decoded" matters more than the counters.
@@ -4536,10 +5328,16 @@ window.__ModuleLoader__.load({
         // Truncation and undecodable bytes are shown as a notice row instead of being appended to
         // the body, where they were easy to miss and got copied along.
         var notices = [];
-        if (preview.truncated === true) {
-          notices.push(t("preview.truncated", { shown: fmtBytes(preview.shown), total: fmtBytes(preview.bytes) }));
+        if (binary === true) {
+          // Truncation / decode counts are meaningless for a file that was never text.
+          notices.push(t("preview.binaryTitle", { family: binaryFamily }));
+          if (hostPreviewReady() === false) notices.push(t("preview.hostUnavailable"));
+        } else {
+          if (preview.truncated === true) {
+            notices.push(t("preview.truncated", { shown: fmtBytes(preview.shown), total: fmtBytes(preview.bytes) }));
+          }
+          if (preview.replacements > 0) notices.push(t("preview.undecodable", { n: preview.replacements }));
         }
-        if (preview.replacements > 0) notices.push(t("preview.undecodable", { n: preview.replacements }));
         var previewNotice = notices.length === 0 ? null : h("div", { style: S.modalWarn }, notices.join(t("ui.sep")));
 
         return h("div", { style: S.modal, onClick: function () { setPreview(null); } },
@@ -4586,7 +5384,7 @@ window.__ModuleLoader__.load({
                     title: t("preview.chooseOther"),
                     onClick: function (event) { event.stopPropagation(); setPreviewMenu(!previewMenu); }
                   }, "\u25be"),
-                  previewMenu === true ? h("div", { style: S.dropdown },
+                  previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
                     previewApps.length === 0 ? h("div", { style: S.menuLabel }, t("menu.noApps")) : null,
                     previewApps.map(function (app) {
                       return h("div", {
@@ -4628,18 +5426,20 @@ window.__ModuleLoader__.load({
                 // Escape hatch from the modal into the host's full preview (images, PDFs, Office,
                 // rendered markdown) — never offered for a deleted file.
                 hostPreviewReady() && preview.file !== null && preview.file !== undefined && preview.file.exists !== false ? h("button", {
-                  style: S.button,
-                  title: t("preview.sidebarTitle"),
+                  style: binary === true ? Object.assign({}, S.buttonOn || S.button, { fontWeight: 700 }) : S.button,
+                  title: binary === true ? t("preview.hostOnlyTitle") : t("preview.sidebarTitle"),
                   onClick: function () {
                     if (hostPreviewOpen(preview.file, sessionId)) setPreview(null);
                   }
-                }, t("preview.sidebar")) : null,
+                }, binary === true ? t("preview.hostOnly") : t("preview.sidebar")) : null,
                 h("button", {
                   style: S.button,
                   title: t("preview.reloadTitle"),
                   onClick: refreshPreview
                 }, t("toolbar.refresh")),
-                h("button", {
+                // No content-copy button for binary files: the only thing it could copy is the
+                // undecodable character stream the reader complained about (U10).
+                binary === true ? null : h("button", {
                   style: S.button,
                   title: preview.truncated === true ? t("preview.copyTruncated") : t("preview.copyContent"),
                   onClick: function () { copyText(preview.text || "", t("toast.copiedContent")); }
@@ -4647,11 +5447,19 @@ window.__ModuleLoader__.load({
                 h("button", { style: S.button, onClick: function () { setPreview(null); } }, t("preview.close"))
               )
             ),
-            h("div", { style: S.modalMeta, title: t("preview.modeHintTitle") }, t("preview.modeHint")),
+            h("div", {
+              style: S.modalMeta,
+              title: binary === true ? t("preview.hostOnlyTitle") : t("preview.modeHintTitle")
+            }, binary === true ? t("preview.binaryHint") : t("preview.modeHint")),
             previewMeta,
             previewNotice,
-            h("pre", { ref: preRef, style: S.pre, tabIndex: 0 },
-              preview.status === "loading" ? t("preview.loading") : (preview.text || "")),
+            binary === true
+              ? h("div", { style: S.modalWarn, "data-binary-body": "1" },
+                preview.status === "loading" ? t("preview.loading") : t("preview.binaryBody"))
+              : h("pre", { ref: preRef, style: S.pre, tabIndex: 0, "data-dl-scroll": "1" },
+                preview.status === "loading" ? t("preview.loading") : (preview.text || "")),
+            // U11: the two preview entry points are only discoverable in the README otherwise.
+            h("div", { style: S.modalMeta }, t("preview.keyboardHint")),
             h("div", {
               style: Object.assign({}, S.modalFoot, { cursor: "pointer" }),
               title: preview.path + t("preview.copyPathHint"),
@@ -4702,11 +5510,37 @@ window.__ModuleLoader__.load({
       // A deleted file has no bytes for the host preview to read, so it keeps the modal (which
       // explains why) and the menu does not offer a dead action.
       var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false;
+      // A deleted file has no bytes for the host to render; it keeps the modal route even when
+      // its extension is binary, so the menu never offers a dead action.
+      var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
       var items = [];
-      if (canHost) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
-      items.push({ label: canHost ? t("menu.quick") : t("menu.preview"), title: t("menu.quickDetail"), action: { kind: "quick", file: file } });
+      if (canHost && binary === false) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
+      // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
+      // routes it) but name what it now does and why — the old label promised a text view and
+      // delivered gibberish, and even offered to copy it (U10).
+      items.push({
+        label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
+        title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
+        "data-binary-preview": binary === true ? "1" : "0",
+        action: { kind: "quick", file: file }
+      });
+      // U16: the three actions introduced in 0.8.0 used to sit below a long, scrolling program
+      // list. Put them immediately after the two read actions — the first two slots stay exactly
+      // as the UI contract requires, and every action kind / label is preserved.
       items.push({ sep: true });
-      items.push({ label: t("menu.openWith"), labelOnly: true });
+      items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
+      items.push({
+        label: (opts.isFavourite(file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
+        title: t("menu.favouriteTitle"),
+        action: { kind: "favourite", file: file }
+      });
+      items.push({
+        label: t("menu.note") + (opts.noteOf(file.path) !== "" ? t("menu.noteHas") : ""),
+        title: t("menu.noteTitle"),
+        action: { kind: "note", file: file }
+      });
+      items.push({ sep: true });
+      items.push({ label: t("menu.openWith"), title: t("menu.openWithGroupTitle"), labelOnly: true });
       if (list.length === 0) {
         items.push({ label: t("menu.noApps"), labelOnly: true });
       }
@@ -4726,21 +5560,6 @@ window.__ModuleLoader__.load({
       items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
       items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
       items.push({ label: t("menu.copyFullPath"), action: { kind: "copy", file: file } });
-      // The engine's per-call timeline (#10 phase 2). It is a read-only view of data the ledger
-      // already had, so it sits with the other read actions rather than under "open with".
-      items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
-      // The label states the action, not the state, and the star glyph carries the state: an entry
-      // that says "Favourite" while the row is already starred reads as a no-op.
-      items.push({
-        label: (opts.isFavourite(file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
-        title: t("menu.favouriteTitle"),
-        action: { kind: "favourite", file: file }
-      });
-      items.push({
-        label: t("menu.note") + (opts.noteOf(file.path) !== "" ? t("menu.noteHas") : ""),
-        title: t("menu.noteTitle"),
-        action: { kind: "note", file: file }
-      });
       return items;
     }
 
@@ -4752,6 +5571,9 @@ window.__ModuleLoader__.load({
           // "sort.lastUsed" in the menu once. The pure-function tests could not see that (the table
           // was right; the render site forgot to translate) — the headless UI regression caught it.
           label: t(key.label),
+          // U9: say what the row does before the reader has to discover it by trial. The title
+          // does not add a menu item, so the six-key sort contract stays intact.
+          title: t(key.label) + t("sort.directionHint"),
           current: current.key === key.key,
           action: { kind: "sort", key: key.key }
         };
@@ -4797,11 +5619,13 @@ window.__ModuleLoader__.load({
       var sessionId = readSessionId(props);
       report("session", String(sessionId));
 
-      var scopeState = react.useState("current");
-      var scope = scopeState[0];
-      var setScope = scopeState[1];
 
-      var queryState = react.useState("");
+      // U8: the search text is a condition-bar term like any other. It is transient by default
+      // (a remembered drill-down would reopen the panel already narrowed), but when the reader
+      // opts in with "记住视图" it is restored alongside the view toggles (see the effect below).
+      var queryState = react.useState(function () {
+        return loadPref("rememberViews", false) === true ? loadPref("queryText", "") : "";
+      });
       var query = queryState[0];
       var setQuery = queryState[1];
       var searchRef = react.useRef(null);
@@ -4811,6 +5635,9 @@ window.__ModuleLoader__.load({
       var searchToken = searchTokenState[0];
       var setSearchToken = searchTokenState[1];
       var exportRef = react.useRef({ sessions: [], scope: "current", query: "" });
+      // U14: the hidden file input for importing annotations JSON, plus the reader's current
+      // ledger paths so an import can warn about favourites/notes that no longer match a file.
+      var annotationFileRef = react.useRef(null);
 
       // Sort + layout preferences live in 117-prefs.js (O06 slice 3): one hook owns the defaults,
       // the persistence and the shapes, instead of five useState calls and five save effects here.
@@ -4825,6 +5652,10 @@ window.__ModuleLoader__.load({
       var setSplitWrites = prefs.setSplitWrites;
       var separate = prefs.separate;
       var setSeparate = prefs.setSeparate;
+      // N6: scope now lives in the persisted preference hook (declared above). Every consumer
+      // below — including scopeRef, which is created later from ledgerData — reads these two.
+      var scope = prefs.scope;
+      var setScope = prefs.setScope;
 
       var autoState = react.useState(function () { return loadPref("autoRefresh", true) !== false; });
       var autoRefresh = autoState[0];
@@ -4864,7 +5695,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-25 18:34";
+      var BUILD_TAG = "2026-11-30 19:40";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -4894,6 +5725,13 @@ window.__ModuleLoader__.load({
         savePref("typeFilter", familiesOf(next));
         savePref("extFilterPairs", extensionsOf(next));
       };
+      var rememberViews = filters.rememberViews;
+      var toggleRemember = filters.toggleRemember;
+      // U8: only mirror the search text to storage while the reader asked to remember the view.
+      // The SearchBox owns its visible draft; the restored value seeds it on the first render.
+      react.useEffect(function () {
+        if (rememberViews === true) savePref("queryText", query);
+      }, [query, rememberViews]);
 
       // Lazy row mounting and the chunked "expand all" job live in 113-mounting.js (O06 slice 8).
       // They need this render's sessions / card map, so the hook is called after those exist.
@@ -4970,6 +5808,16 @@ window.__ModuleLoader__.load({
       var toastState = react.useState(null);
       var toast = toastState[0];
       var setToast = toastState[1];
+
+      // The search grammar was only ever described in the placeholder, which the sidebar truncates
+      // (U7). One expandable help panel with three clickable examples makes it learnable in place.
+      // The state lives in the overlays hook so FrameInner keeps its sliced state baseline.
+      var syntaxHelpState = useSyntaxHelp();
+      var syntaxHelp = syntaxHelpState.open;
+
+      // In-panel note editor (U12): state lives in the overlays hook; this ref only drives focus.
+      var noteEditor = useNoteEditor();
+      var noteInputRef = react.useRef(null);
 
       // Host facts and capability probes arrive from /api/config (see 30-network): the banner
       // below the header and the toolbar's experimental tag read them, and a late answer repaints.
@@ -5075,6 +5923,53 @@ window.__ModuleLoader__.load({
       };
 
       /**
+       * U14: read a picked annotations JSON and merge it into the reader's favourites / notes.
+       * `knownPaths` is built from the sessions currently in scope: a path absent here may simply
+       * belong to an unloaded session, so the warning says "may not match", never "discarded".
+       */
+      var onImportAnnotations = function (event) {
+        var input = event.currentTarget;
+        var file = input.files && input.files.length > 0 ? input.files[0] : null;
+        var reset = function () { try { input.value = ""; } catch (error) { /* keep going */ } };
+        if (file === null || typeof FileReader === "undefined") {
+          reset();
+          notify(t("annotation.pickerUnavailable"), "error");
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          reset();
+          var knownPaths = function (path) {
+            var key = String(path).toLowerCase();
+            for (var i = 0; i < sessions.length; i += 1) {
+              var files = (sessions[i] && sessions[i].files) || [];
+              for (var j = 0; j < files.length; j += 1) {
+                if (String((files[j] && files[j].path) || "").toLowerCase() === key) return true;
+              }
+            }
+            return false;
+          };
+          var result = annotations.importAnnotations(String(reader.result || ""), knownPaths);
+          if (result === null) {
+            notify(t("annotation.invalid"), "error");
+            return;
+          }
+          var msg = t("annotation.imported", { fav: result.addedFavourites, note: result.addedNotes });
+          if (result.unmatched > 0) msg += t("annotation.unmatched", { n: result.unmatched });
+          if (result.invalidPaths > 0) msg += t("annotation.invalidPaths", { n: result.invalidPaths });
+          notify(msg, result.unmatched > 0 || result.invalidPaths > 0 ? "error" : "ok");
+        };
+        reader.onerror = function () {
+          reset();
+          notify(t("annotation.invalid"), "error");
+        };
+        try { reader.readAsText(file); } catch (error) {
+          reset();
+          notify(t("annotation.invalid"), "error");
+        }
+      };
+
+      /**
        * Theme picker: a dropdown, not a cycling button.
        *
        * Cycling was a dead end — the reader had to click up to four times to reach the look
@@ -5123,7 +6018,12 @@ window.__ModuleLoader__.load({
             // #12: the same content as a file. Copy is the default because it works everywhere;
             // this is for "keep it", and it degrades to copy when the origin refuses a download.
             { label: t("export.downloadMd"), action: { kind: "download", format: "md" } },
-            { label: t("export.downloadCsv"), action: { kind: "download", format: "csv" } }
+            { label: t("export.downloadCsv"), action: { kind: "download", format: "csv" } },
+            { sep: true },
+            // U14: the reader's own stars and notes are not in the ledger, so they need their own
+            // portable JSON to survive a device change or a project rename.
+            { label: t("annotation.export"), title: t("annotation.exportTitle"), action: { kind: "exportAnnotations" } },
+            { label: t("annotation.import"), title: t("annotation.importTitle"), action: { kind: "importAnnotations" } }
           ]
         });
       };
@@ -5136,6 +6036,12 @@ window.__ModuleLoader__.load({
        */
       var openDefault = function (file) {
         if (file !== null && file !== undefined && file.exists !== false && hostPreviewOpen(file, sessionId)) return;
+        // Same rule for a plain row click: a binary file with no host preview has no useful
+        // in-panel fallback, so explain that instead of rendering replacement characters.
+        if (isBinaryPreviewFile(file) && file.exists !== false) {
+          notify(t("toast.hostPreviewUnavailable"), "error");
+          return;
+        }
         previewModal.openPreview(file);
       };
 
@@ -5158,6 +6064,24 @@ window.__ModuleLoader__.load({
         }
         if (action.kind === "download") {
           downloadText(buildExport(action.format), action.format);
+          return;
+        }
+        // U14: annotations are the reader's own data, portable as JSON. Export downloads a file;
+        // import opens the hidden picker. A mismatch never discards an entry — it is imported and
+        // counted so the reader is told which stars/notes may be from another device or an old name.
+        if (action.kind === "exportAnnotations") {
+          var json = annotations.exportJson();
+          if (json.indexOf('"favourites": []') >= 0 && json.indexOf('"notes": []') >= 0) {
+            notify(t("annotation.empty"), "error");
+            return;
+          }
+          downloadText(json, "json");
+          return;
+        }
+        if (action.kind === "importAnnotations") {
+          var picker = annotationFileRef.current;
+          if (picker !== null && picker !== undefined && typeof picker.click === "function") picker.click();
+          else notify(t("annotation.pickerUnavailable"), "error");
           return;
         }
         if (action.kind === "copyText") {
@@ -5189,7 +6113,17 @@ window.__ModuleLoader__.load({
           return;
         }
         if (action.kind === "preview") { openDefault(file); return; }
-        if (action.kind === "quick") { previewModal.openPreview(file); return; }
+        if (action.kind === "quick") {
+          // Binary families cannot be read as text: hand them to the host instead of opening a
+          // dialog full of replacement characters (U10). A host without openResource is told so
+          // rather than silently shown the same gibberish.
+          if (isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false) {
+            if (hostPreviewOpen(file, sessionId) !== true) notify(t("toast.hostPreviewUnavailable"), "error");
+            return;
+          }
+          previewModal.openPreview(file);
+          return;
+        }
         if (action.kind === "copy") { copyText(file.path, t("toast.copiedPath")); return; }
         if (action.kind === "uses") { openUses(file); return; }
         if (action.kind === "favourite") {
@@ -5218,6 +6152,15 @@ window.__ModuleLoader__.load({
       var sortTitleOf = function (target) {
         if (target === "modified") return t("sort.modified");
         return target === "created" ? t("sort.createdModified") : t("sort.used");
+      };
+      // U9: a visible direction control needs an explicit setter. The old route (click the
+      // current item in the picker) stays available; both paths go through this one flip.
+      var toggleSortDir = function (target) {
+        var current = sortValueOf(target);
+        var next = { key: current.key, dir: current.dir === "desc" ? "asc" : "desc" };
+        if (target === "modified") setModifiedSort(next);
+        else if (target === "created") setCreatedSort(next);
+        else setUsedSort(next);
       };
 
       var openSortMenu = function (event, target) {
@@ -5400,42 +6343,167 @@ window.__ModuleLoader__.load({
        * mount. Cancelling leaves the note untouched; submitting an empty string deletes it, which
        * is how `withNote` distinguishes "cleared" from "never written".
        */
-      var editNote = function (file) {
-        var existing = noteOf(notes, file.path);
+      /**
+       * The host-iframe fallback: the original prompt path, kept verbatim in behaviour. If the
+       * in-panel editor cannot take focus (a host that blocks textarea focus), the reader still
+       * gets a usable input — or a readable error toast instead of a silently dead action (U12).
+       */
+      var legacyPromptNote = function (editor) {
         var next = null;
         try {
-          next = window.prompt(t("note.prompt") + "\n" + t("note.scope") + "\n" + file.path, existing);
+          next = window.prompt(t("note.prompt") + "\n" + t("note.scope") + "\n" + editor.file.path, editor.existing);
         } catch (error) {
           notify(t("note.unavailable"), "error");
           return;
         }
         if (next === null || next === undefined) return;
-        annotations.setNote(file.path, next);
+        annotations.setNote(editor.file.path, next);
         notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+        noteEditor.close();
       };
+
+      var commitNote = function (text) {
+        var editor = noteEditor.editor;
+        if (editor === null) return;
+        annotations.setNote(editor.file.path, text);
+        noteEditor.close();
+        if (editor.returnFocus !== null && typeof editor.returnFocus.focus === "function") {
+          try { editor.returnFocus.focus(); } catch (error) { /* the row may be gone after a refresh */ }
+        }
+        notify(String(text).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+      };
+
+      /** Opening the note action now builds an in-panel editor, not a native prompt (U12). */
+      var editNote = function (file) {
+        noteEditor.open(file, noteOf(notes, file.path), document.activeElement);
+      };
+
+      // Auto-focus, with the iframe guard. Focus is deferred one tick so the row menu's own
+      // focus-return effect cannot steal it on the same commit. A blocked focus falls back to
+      // the original prompt instead of leaving an unfocusable dialog on screen.
+      react.useEffect(function () {
+        if (noteEditor.editor === null) return undefined;
+        var editor = noteEditor.editor;
+        var timer = setTimeout(function () {
+          var node = noteInputRef.current;
+          if (node === null) return;
+          try {
+            node.focus();
+            if (document.activeElement !== node) throw new Error("focus blocked by host");
+          } catch (error) {
+            noteEditor.close();
+            legacyPromptNote(editor);
+          }
+        }, 0);
+        return function () { clearTimeout(timer); };
+      }, [noteEditor.editor !== null]);
 
       var openUses = usesDrawer.openUses;
       var renderUses = usesDrawer.renderUses;
+
+      /**
+       * The note dialog: same focus trap and Esc semantics as the other overlays, but a textarea
+       * instead of a browser prompt. Clearing an existing note asks once, with a cancel button —
+       * the old "清空即删除" had no undo at all (U12).
+       */
+      var renderNoteEditor = function () {
+        var editor = noteEditor.editor;
+        if (editor === null) return null;
+        var h = react.createElement;
+        var NOTE_LIMIT = 200;
+        var remaining = Math.max(0, NOTE_LIMIT - editor.value.length);
+        return h("div", { style: S.modal, onClick: function () { noteEditor.close(); } },
+          h("div", {
+            style: S.modalBox,
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-label": t("note.editorTitle"),
+            "data-note-editor": "1",
+            tabIndex: -1,
+            onClick: function (event) { event.stopPropagation(); },
+            onKeyDown: function (event) {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              noteEditor.close();
+            }
+          },
+            h("div", { style: S.modalHead }, h("span", { style: S.cardTitle }, t("note.editorTitle"))),
+            h("div", { style: S.modalMeta }, t("note.editorPath") + editor.file.path),
+            h("div", { style: S.modalMeta }, t("note.editorHint")),
+            h("textarea", {
+              ref: noteInputRef,
+              style: S.noteInput,
+              value: editor.value,
+              maxLength: NOTE_LIMIT,
+              "aria-label": t("note.editorTitle"),
+              "data-note-input": "1",
+              onChange: function (event) { noteEditor.change(event.target.value); },
+              onKeyDown: function (event) {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                noteEditor.close();
+              }
+            }),
+            h("div", { style: S.modalMeta },
+              t("note.remaining", { n: remaining }) + (editor.existing !== "" ? t("note.existing") : "")),
+            editor.confirmClear === true ? h("div", { style: S.modalWarn, "data-note-clear-confirm": "1" },
+              t("note.clearConfirm"),
+              h("button", { type: "button", style: S.button, onClick: function () { commitNote(""); } }, t("note.confirmClear")),
+              h("button", { type: "button", style: S.button, onClick: function () { noteEditor.cancelClear(); } }, t("note.cancel"))
+            ) : null,
+            h("div", { style: S.headActions },
+              h("button", {
+                type: "button",
+                style: S.button,
+                "data-note-save": "1",
+                onClick: function () {
+                  if (editor.value.trim() === "" && editor.existing !== "" && editor.confirmClear !== true) {
+                    noteEditor.askClear();
+                    return;
+                  }
+                  commitNote(editor.value);
+                }
+              }, t("note.save")),
+              h("button", { type: "button", style: S.button, onClick: function () { noteEditor.close(); } }, t("note.cancel")),
+              h("button", {
+                type: "button",
+                style: S.button,
+                title: t("note.fallbackTitle"),
+                onClick: function () { legacyPromptNote(editor); }
+              }, t("note.fallback"))
+            )
+          )
+        );
+      };
 
       var activeState = scope === "all" ? allData : data;
       // Every branch renders the same child list (header, summary, list, menu, modal, toast)
       // so React keeps nodes mounted; the modal must never be re-created by a reload.
       var ready = activeState.status === "ok";
-      var payload = ready ? (activeState.payload || {}) : {};
-      var sessions = ready ? (payload.sessions || []) : [];
-      var missingCurrent = false;
-      if (ready && scope === "current") {
-        if (payload.currentSessionId) {
-          var active = sessions.filter(function (session) { return session.sessionId === payload.currentSessionId; });
-          missingCurrent = active.length === 0;
-          sessions = active;
-        } else {
-          sessions = sessions.slice(0, 1);
+      var sourcePayload = activeState.payload || null;
+      var payload = ready ? (sourcePayload || {}) : {};
+      /**
+       * Keep the visible session list referentially STABLE. It used to be re-sliced on every
+       * render (a toast, a menu, a drawer, a drag), so a memo keyed on `sessions` could never hit.
+       * Scoping it here is what lets the derived-statistics memo below reuse its 2 908-row walk.
+       */
+      var view = react.useMemo(function () {
+        if (ready !== true || sourcePayload === null) return { sessions: [], missingCurrent: false };
+        var list = Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : [];
+        if (scope === "current") {
+          if (sourcePayload.currentSessionId) {
+            var active = list.filter(function (session) { return session.sessionId === sourcePayload.currentSessionId; });
+            return { sessions: active, missingCurrent: active.length === 0 };
+          }
+          return { sessions: list.slice(0, 1), missingCurrent: false };
         }
-      }
+        return { sessions: list, missingCurrent: false };
+      }, [ready, scope, sourcePayload]);
+      var sessions = view.sessions;
+      var missingCurrent = view.missingCurrent;
 
-      var summary = { sessions: sessions.length, used: 0, created: 0, reads: 0, writes: 0 };
-      var byCategory = {};
       /**
        * One immutable value describing every active filter.
        *
@@ -5452,44 +6520,72 @@ window.__ModuleLoader__.load({
         return rowPasses(file, conditions);
       };
       var filterActive = filterIsActive(conditions);
-      var visible = { files: 0, sessions: 0, deleted: 0 };
-      sessions.forEach(function (session) {
-        var counts = session.counts || {};
-        summary.used += counts.used || 0;
-        summary.created += counts.created || 0;
-        summary.reads += counts.reads || 0;
-        summary.writes += counts.writes || 0;
-        var matched = 0;
-        (session.files || []).forEach(function (file) {
-          var key = String(file.category || "other");
-          byCategory[key] = (byCategory[key] || 0) + 1;
-          if (filterActive && passesFilters(file)) matched += 1;
+      /**
+       * All five full-table walks in ONE memo. They used to run on every render over
+       * sessions × files (2 908 rows on the measured ledger) — including renders caused by a
+       * toast, a menu or a drawer. Every value the block reads is in the dependency array, so a
+       * change recomputes the whole object together: the chip and the rows it opens can never be
+       * built from two different predicates (the old "chip says 1, click shows 0" defect class).
+       * `passesFilters` is deliberately NOT listed: it is a fresh closure over `conditions` on
+       * every render, and listing a fresh function identity would defeat the memo completely.
+       */
+      var stats = react.useMemo(function () {
+        var summary = { sessions: sessions.length, used: 0, created: 0, reads: 0, writes: 0 };
+        var byCategory = {};
+        var visible = { files: 0, sessions: 0, deleted: 0 };
+        sessions.forEach(function (session) {
+          var counts = session.counts || {};
+          summary.used += counts.used || 0;
+          summary.created += counts.created || 0;
+          summary.reads += counts.reads || 0;
+          summary.writes += counts.writes || 0;
+          var matched = 0;
+          (session.files || []).forEach(function (file) {
+            var key = String(file.category || "other");
+            byCategory[key] = (byCategory[key] || 0) + 1;
+            if (filterActive && passesFilters(file)) matched += 1;
+          });
+          visible.files += matched;
+          if (matched > 0) visible.sessions += 1;
         });
-        visible.files += matched;
-        if (matched > 0) visible.sessions += 1;
-      });
-      // Counted through the same condition set the rows use, so the chip and the list it opens
-      // can never disagree. It used to be incremented per `exists === false` row regardless of
-      // the other terms, which read "deleted 1" under a "code" filter that matched no rows.
-      visible.deleted = countDeleted(sessions, conditions);
-      var inferredCount = countInferred(sessions, conditions);
-      // How many starred rows the favourite toggle would leave. Counted through the SAME predicate
-      // as its rows, with only its own term left out (the chip/row disagreement class fixed for the
-      // deleted chip): "how many would this filter leave me", not "how many pass the filter I
-      // just applied".
-      // One line on purpose: the structural guard in client-core-check forbids a bare `query: query`
-      // line in this file, because that is the shape of the second channel that once broke highlighting.
-      var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
-      var favouriteCount = 0;
-      sessions.forEach(function (session) {
-        (session.files || []).forEach(function (file) {
-          if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+        // Counted through the same condition set the rows use, so the chip and the list it opens
+        // can never disagree. It used to be incremented per `exists === false` row regardless of
+        // the other terms, which read "deleted 1" under a "code" filter that matched no rows.
+        visible.deleted = countDeleted(sessions, conditions);
+        var inferredCount = countInferred(sessions, conditions);
+        // How many starred rows the favourite toggle would leave. Counted through the SAME predicate
+        // as its rows, with only its own term left out (the chip/row disagreement class fixed for the
+        // deleted chip): "how many would this filter leave me", not "how many pass the filter I
+        // just applied".
+        // One line on purpose: the structural guard in client-core-check forbids a bare `query: query`
+        // line in this file, because that is the shape of the second channel that once broke highlighting.
+        var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
+        var favouriteCount = 0;
+        sessions.forEach(function (session) {
+          (session.files || []).forEach(function (file) {
+            if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+          });
         });
-      });
-      if (!filterActive) {
-        visible.sessions = sessions.length;
-        visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
-      }
+        if (!filterActive) {
+          visible.sessions = sessions.length;
+          visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
+        }
+        return { summary: summary, byCategory: byCategory, visible: visible, inferredCount: inferredCount, favouriteCount: favouriteCount };
+      }, [sessions, filterSig, conditions, filterActive, favourites, query, typeSet, extSet, deletedOnly, inferredOnly]);
+      var summary = stats.summary;
+      var byCategory = stats.byCategory;
+      var visible = stats.visible;
+      var inferredCount = stats.inferredCount;
+      var favouriteCount = stats.favouriteCount;
+
+      // Date tokens need a second channel next to the row predicate: `matches()` intentionally
+      // treats an unparseable date as "no constraint", so without this the bar, the empty state and
+      // the export header would all describe a date filter that never ran (U1).
+      var dateTerms = dateTermsOf(query);
+      var invalidDates = dateTerms.filter(function (term) { return term.window === null; });
+      var invalidDateText = invalidDates.map(function (term) {
+        return (term.negated ? "-" : "") + term.field + ":" + term.value;
+      }).join(t("condition.sep"));
 
       // The single list of active conditions (#5): the bar below the filter rows, the empty state
       // and the export header all read these labels, so "what is narrowing the list" has one source.
@@ -5505,6 +6601,7 @@ window.__ModuleLoader__.load({
         if (deletedOnly === true) parts.push(t("row.missingTag"));
         if (inferredOnly === true) parts.push(t("filter.inferred"));
         if (favouriteOnly === true) parts.push(t("condition.favourite"));
+        if (invalidDates.length > 0) parts.push(t("condition.dateInvalid", { term: invalidDateText }));
         return parts.join(t("condition.sep"));
       })();
       var conditionScope = t("condition.scope", { scope: scope === "all" ? t("export.scopeAll") : t("export.scopeCurrent") });
@@ -5557,7 +6654,23 @@ window.__ModuleLoader__.load({
           h("button", { style: scope === "all" ? S.buttonOn : S.button, onClick: function () { setScope("all"); } }, t("export.scopeAll"))
         ),
         h("div", { style: S.barRow },
-          h(SearchBox, { inputRef: searchRef, onQuery: setQuery, resetToken: searchToken })
+          h(SearchBox, {
+            inputRef: searchRef,
+            onQuery: setQuery,
+            resetToken: searchToken,
+            initialValue: query,
+            // N5: example backfill has its own channel; resetToken is reserved for clearing.
+            seedToken: syntaxHelpState.seedToken,
+            seedValue: syntaxHelpState.seedValue
+          }),
+          h("button", {
+            type: "button",
+            style: syntaxHelp === true ? S.buttonOn : S.button,
+            title: t("search.helpTitle"),
+            "aria-label": t("search.helpTitle"),
+            "aria-expanded": syntaxHelp === true,
+            onClick: function () { syntaxHelpState.toggle(); }
+          }, t("search.help"))
         ),
         h("div", { style: S.barRow },
           h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
@@ -5628,7 +6741,7 @@ window.__ModuleLoader__.load({
       // Keep the last good export content while a new payload is loading.
       if (ready) exportRef.current = { rows: exportRows, scope: scope, query: query, conditions: conditions, generatedAt: payload.generatedAt };
       // Stable dispatchers: memoised cards must not see a new callback on every render.
-      var rowHandlers = useHandlers({ open: openDefault, quick: previewModal.openPreview, menu: openFileMenu, sortMenu: openSortMenu, sessionMenu: openSessionMenu });
+      var rowHandlers = useHandlers({ open: openDefault, quick: previewModal.openPreview, menu: openFileMenu, sortMenu: openSortMenu, toggleDir: toggleSortDir, sessionMenu: openSessionMenu });
       var toggleCard = react.useCallback(function (id) {
         // Clicking a card always mounts it, even when it is far below the fold.
         var list = listRef.current;
@@ -5721,7 +6834,11 @@ window.__ModuleLoader__.load({
       },
         h("span", { style: S.summaryText },
           t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
+          ((summary.used || 0) > 0 && (summary.created || 0) > 0 ? t("section.crossShort") : "") +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
+          // U17: the "not auto-refreshed" note used to be appended here, but summaryText is a
+          // nowrap/ellipsis span — in a narrow sidebar the note was always the part cut off.
+          // It now has its own always-mounted slot next to summaryLine (see pausedNote).
           (payload.truncated === true ? t("summary.onlyRecentLine", { shown: payload.maxSessions, total: payload.totalSessions }) : "")),
         payload.truncated === true && scope === "all" ? h("button", {
           type: "button",
@@ -5731,6 +6848,16 @@ window.__ModuleLoader__.load({
         h(Freshness, { generatedAt: payload.generatedAt }),
         expandAllButton
       ) : null;
+
+      // U17: always in the tree, only display-toggled. A conditional node here would shift every
+      // later child index and remount the list (see the stability note above the list body).
+      // A narrow sidebar can truncate a nowrap summary, but this note has its own wrapping line.
+      var pausedVisible = pauseReason === "all" && ready === true;
+      var pausedNote = h("div", {
+        style: pausedVisible === true ? S.summaryNote : Object.assign({}, S.summaryNote, { display: "none" }),
+        role: "status",
+        "data-dl-paused-note": pausedVisible === true ? "1" : "0"
+      }, pausedVisible === true ? t("summary.pausedAllNote") : "");
 
       // The honesty note is fixed, not a tooltip: the whole point of #1 is that a reader cannot
       // mistake an inferred list for a complete record.
@@ -5758,12 +6885,15 @@ window.__ModuleLoader__.load({
       }
       if (hostPreviewReady() === false) degradedReasons.push(t("degraded.openResource"));
       if (canJumpToSession() === false) degradedReasons.push(t("degraded.uiWorkspace"));
+      // Each reason gets its own line: one long "缺什么 / 意味着什么 / 怎么办" paragraph per
+      // capability is readable in a 380px sidebar, while a single joined blob was not (U4).
       var degradedNotice = degradedReasons.length === 0 ? null : h("div", {
         style: S.degraded,
         role: "status",
-        "data-degraded": "1",
-        title: degradedReasons.join(" ")
-      }, degradedReasons.join(" "));
+        "data-degraded": "1"
+      }, degradedReasons.map(function (reason, index) {
+        return h("div", { key: "d" + index }, reason);
+      }));
 
       var sectionsOf = function (id) {
         return {
@@ -5805,6 +6935,7 @@ window.__ModuleLoader__.load({
           onToggleSection: toggleSection,
           onToggleSplit: toggleSplit,
           onSortMenu: rowHandlers.sortMenu,
+          onToggleDir: rowHandlers.toggleDir,
           onOpen: rowHandlers.open,
           onQuick: rowHandlers.quick,
           onMenu: rowHandlers.menu,
@@ -5850,11 +6981,26 @@ window.__ModuleLoader__.load({
         : (view.emptyStateNeedsConditions
           ? t("empty.noMatchConditions", { conditions: conditionText === "" ? t("condition.none") : conditionText })
           : t("empty.noDocs"));
+      // U19: "全部会话" is a page, not a complete set. When a search finds nothing the reader
+      // must be told the earlier sessions were never loaded, or "没找到" reads as "不存在".
+      if (scope === "all" && query !== "" && payload.truncated === true) emptyText += t("empty.earlierNotLoaded");
+      // A cold load after an engine change replays every log (~4.5 s on an 82-session profile).
+      // The old generic "加载中…" gave no reason to wait, so readers refreshed or gave up (U3).
+      // A warm refresh keeps the terse label: it never blanks the list in the first place.
+      var coldLoad = activeState.payload === null || activeState.payload === undefined;
       var placeholder = activeState.status === "error"
         ? t("empty.readFailed") + activeState.message
-        : t("preview.loading");
+        : (coldLoad ? t("empty.loadingReplay") : t("preview.loading"));
       var body = !ready
-        ? h("div", { style: S.empty }, placeholder)
+        ? h("div", {
+          style: S.empty,
+          role: "status",
+          "aria-busy": "true",
+          "data-loading": coldLoad ? "replay" : "refresh"
+        },
+          h("div", null, placeholder),
+          coldLoad && activeState.status !== "error" ? h("div", { style: S.coverage }, t("empty.loadingReplayHint")) : null
+        )
         : (cards.length > 0 ? cards : h("div", { style: S.empty }, emptyText));
 
       // One slot that is always present in the tree: offline and "served from cache" notes
@@ -5921,6 +7067,7 @@ window.__ModuleLoader__.load({
           key: "tf:" + family.key,
           type: "button",
           style: on ? S.typeChipOn : S.typeChip,
+          "data-dl-hover-chip": on ? "on" : "off",
           "aria-pressed": on,
           title: categoryLabel(family.key) + " \u00b7 " + family.count,
           onFocus: ringOn,
@@ -5931,6 +7078,29 @@ window.__ModuleLoader__.load({
           h("span", { style: on ? S.chipCountOn : S.chipCount }, String(family.count))
         ));
       });
+      // U8: a caption marks where the remembered "筛选条件" end and the transient "视图状态"
+      // begin, so a reopened panel is no longer ambiguous about which chips survive a reload.
+      familyRow.push(h("span", {
+        key: "tf:viewLabel",
+        style: S.viewGroupLabel,
+        "data-view-group": "1",
+        title: t("filter.viewGroupTitle")
+      }, t("filter.viewGroupLabel")));
+      // U8: the explicit "记住视图" switch. Off (default) keeps the 0.6.0 transient behaviour;
+      // on persists the three toggles below and the search text across panel opens.
+      familyRow.push(h("button", {
+        key: "tf:remember",
+        type: "button",
+        style: rememberViews === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": rememberViews === true ? "on" : "off",
+        "aria-pressed": rememberViews === true,
+        "data-remember-views": "1",
+        title: t("filter.rememberTitle"),
+        onFocus: ringOn,
+        onBlur: ringOff,
+        onClick: function (event) { event.stopPropagation(); toggleRemember(); }
+      }, t("filter.remember")));
+
       // "Deleted only" rides at the end of the family row: it is a view over the whole list rather
       // than a type, but it belongs to the same "what am I looking at" question, and giving it a
       // row of its own made the filter bar four rows tall for a single toggle.
@@ -5945,6 +7115,7 @@ window.__ModuleLoader__.load({
         key: "tf:deleted",
         type: "button",
         style: deletedArmed === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": deletedArmed === true ? "on" : "off",
         "aria-pressed": deletedArmed,
         // Only the armed-and-empty combination gets the longer wording; an armed toggle that
         // does have matches keeps its normal label, or the tooltip would claim an empty result
@@ -5974,6 +7145,7 @@ window.__ModuleLoader__.load({
         key: "tf:inferred",
         type: "button",
         style: inferredArmed === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": inferredArmed === true ? "on" : "off",
         "aria-pressed": inferredArmed,
         "aria-label": inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
         title: inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
@@ -5994,6 +7166,7 @@ window.__ModuleLoader__.load({
         key: "tf:favourite",
         type: "button",
         style: favouriteArmed === true ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": favouriteArmed === true ? "on" : "off",
         "aria-pressed": favouriteArmed,
         "data-favourite-toggle": "1",
         "aria-label": favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
@@ -6016,6 +7189,7 @@ window.__ModuleLoader__.load({
         key: "tf:mode",
         type: "button",
         style: filterModeAdvanced ? S.typeChipOn : S.typeChip,
+        "data-dl-hover-chip": filterModeAdvanced ? "on" : "off",
         "aria-pressed": filterModeAdvanced,
         "data-filter-mode": filterMode,
         title: t("filter.modeTitle"),
@@ -6213,6 +7387,16 @@ window.__ModuleLoader__.load({
             onClick: function (event) { event.stopPropagation(); setFavouriteOnly(false); }
           }, "\u00d7")));
       }
+      // An unrecognised date never narrows the list, but it must not look as if it did (U1).
+      // The chip sits AFTER the query chip so the first × in the bar still clears the whole query.
+      if (invalidDates.length > 0) {
+        conditionChips.push(h("span", {
+          key: "badDate",
+          style: S.conditionChip,
+          "data-invalid-date": "1",
+          title: t("condition.dateInvalidExample")
+        }, t("condition.dateInvalid", { term: invalidDateText })));
+      }
       if (filterActive) {
         conditionChips.push(h("button", {
           key: "clearAll",
@@ -6235,25 +7419,96 @@ window.__ModuleLoader__.load({
           }
         }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear")));
       }
+      // Date basis and the copyable fix sit on their own full-width line. It is present whenever a
+      // date token exists — a correct filter also needs the "最近活动, not 创建时间" explanation,
+      // and a broken one needs a visible example rather than a tooltip nobody opens (U1).
+      var dateHint = dateTerms.length === 0 ? null : h("div", {
+        style: S.conditionHint,
+        "data-date-hint": invalidDates.length > 0 ? "invalid" : "active"
+      },
+        (invalidDates.length > 0 ? t("condition.dateInvalidExample") + t("ui.sep") : "") + t("condition.dateBasis")
+      );
+      // Version / platform / compatibility are printed in the panel, not only in a tooltip: a
+      // reader on an unsupported host must be able to name the exact build in a bug report (U4).
+      var runtimeLine = h("div", { style: S.conditionHint, "data-runtime-info": "1" },
+        t("toolbar.runtimeInfo", {
+          version: "v" + ((runtimeConfig && runtimeConfig.plugin && runtimeConfig.plugin.version) || "?"),
+          platform: (runtimeConfig && runtimeConfig.runtime && runtimeConfig.runtime.platform) || "?",
+          compat: (runtimeConfig && runtimeConfig.compatibility && runtimeConfig.compatibility.dsh) || "?"
+        })
+      );
+      // U7: three real examples teach field prefixes, negation and dates in one click. Keeping the
+      // panel inside the condition bar means the top-level child order (and its remount-sensitive
+      // list slot) never changes when the help opens.
+      var applyExample = function (text) {
+        // N5: setQuery narrows the list; the hook's seed channel puts the SAME text into the
+        // visible input. This must NOT touch searchToken — that token means "clear the draft"
+        // and used to wipe the backfill immediately (the U7 × U8 regression).
+        setQuery(text);
+        syntaxHelpState.applyExample(text);
+        if (searchRef.current !== null && typeof searchRef.current.focus === "function") searchRef.current.focus();
+      };
+      var syntaxPanel = syntaxHelp !== true ? null : (function () {
+        var examples = [
+          { key: "field", q: t("search.helpExampleField"), title: t("search.helpExampleFieldTitle") },
+          { key: "neg", q: t("search.helpExampleNeg"), title: t("search.helpExampleNegTitle") },
+          { key: "date", q: t("search.helpExampleDate"), title: t("search.helpExampleDateTitle") }
+        ];
+        return h("div", { style: S.helpPanel, "data-search-help": "1", role: "group", "aria-label": t("search.helpTitle") },
+          h("div", { style: S.conditionLabel }, t("search.helpIntro")),
+          examples.map(function (example) {
+            return h("button", {
+              key: example.key,
+              type: "button",
+              style: S.filterAction,
+              title: example.title,
+              onClick: function () { applyExample(example.q); }
+            }, example.q);
+          }),
+          h("div", { style: S.conditionHint }, t("search.helpRules")),
+          h("div", { style: S.conditionHint }, t("search.keyboardHint"))
+        );
+      })();
       var conditionBar = h("div", { style: S.conditionBar, "data-active-conditions": conditionChips.length > 0 ? "1" : "0" },
         h("span", { style: S.conditionLabel }, t("condition.title")),
         h("span", { style: S.conditionLabel }, conditionScope),
         conditionChips.length === 0 ? h("span", { key: "none", style: S.conditionNone }, t("condition.none")) : null,
-        conditionChips
+        conditionChips,
+        dateHint,
+        // U8: state which terms survive a reopen, so a changed filter is never mistaken for
+        // changed data. Plain text, not a button — the condition bar's button count is a UI
+        // contract (no clear action when nothing is active).
+        h("div", { style: S.conditionHint, "data-state-scope": "1" },
+          rememberViews === true ? t("filter.scopeRemembered") : t("filter.scopeTransient")),
+        syntaxPanel,
+        runtimeLine
       );
 
       return h("div", { "data-doc-ledger-root": "1", style: S.root, onClick: function () { if (menu !== null) setMenu(null); } },
         header,
         degradedNotice,
         summaryLine,
+        pausedNote,
         coverageLine,
         notice,
         filterBar,
         conditionBar,
-        h("div", { ref: listRef, style: S.list, onScroll: onListScroll }, body),
+        h("div", { ref: listRef, style: S.list, onScroll: onListScroll, "data-dl-scroll": "1" }, body),
         h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),
         renderModal(),
+        renderNoteEditor(),
         renderUses(),
+        // U14: hidden picker for annotations JSON. Kept AFTER the search input in the DOM so the
+        // first `input` in the panel remains the search box (a headless UI contract).
+        h("input", {
+          ref: annotationFileRef,
+          type: "file",
+          accept: ".json,application/json",
+          style: { display: "none" },
+          "data-annotation-import": "1",
+          "aria-label": t("annotation.import"),
+          onChange: onImportAnnotations
+        }),
         toast === null ? null : h("div", {
           style: Object.assign({}, S.toast, toast.kind === "error" ? S.toastError : S.toastOk),
           role: "status",
@@ -6317,6 +7572,10 @@ window.__ModuleLoader__.load({
 
     function applyInner(ctx) {
       enableDiagnostics();
+      // N1: install the single scrollbar <style> tag before the panel renders. The rules are
+      // static and read colours from CSS custom properties set inline on each scroll container,
+      // so one tag serves every theme and both light/dark schemes; idempotent by id.
+      try { installScrollbarStyles(); } catch (error) { /* cosmetic: never block mounting */ }
       // Install the host translator BEFORE any dictionary registration / render, so
       // evaluation-time constants (category labels, sort labels) and TabTitle all see it.
       setFallback({ zh: zh, en: en });

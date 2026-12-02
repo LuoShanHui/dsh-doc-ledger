@@ -15,3 +15,6 @@ node_modules/
 # Internal working notes / review deliverables (not part of the plugin)
 .workbuddy/
 .git-msg.txt
+# Working notes, QA logs and review deliverables kept on disk but out of the repo.
+# They are time-bound records of a review round, not part of the plugin.
+deliverables/

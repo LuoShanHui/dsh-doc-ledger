@@ -25,11 +25,37 @@
       // A deleted file has no bytes for the host preview to read, so it keeps the modal (which
       // explains why) and the menu does not offer a dead action.
       var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false;
+      // A deleted file has no bytes for the host to render; it keeps the modal route even when
+      // its extension is binary, so the menu never offers a dead action.
+      var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
       var items = [];
-      if (canHost) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
-      items.push({ label: canHost ? t("menu.quick") : t("menu.preview"), title: t("menu.quickDetail"), action: { kind: "quick", file: file } });
+      if (canHost && binary === false) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
+      // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
+      // routes it) but name what it now does and why — the old label promised a text view and
+      // delivered gibberish, and even offered to copy it (U10).
+      items.push({
+        label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
+        title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
+        "data-binary-preview": binary === true ? "1" : "0",
+        action: { kind: "quick", file: file }
+      });
+      // U16: the three actions introduced in 0.8.0 used to sit below a long, scrolling program
+      // list. Put them immediately after the two read actions — the first two slots stay exactly
+      // as the UI contract requires, and every action kind / label is preserved.
       items.push({ sep: true });
-      items.push({ label: t("menu.openWith"), labelOnly: true });
+      items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
+      items.push({
+        label: (opts.isFavourite(file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
+        title: t("menu.favouriteTitle"),
+        action: { kind: "favourite", file: file }
+      });
+      items.push({
+        label: t("menu.note") + (opts.noteOf(file.path) !== "" ? t("menu.noteHas") : ""),
+        title: t("menu.noteTitle"),
+        action: { kind: "note", file: file }
+      });
+      items.push({ sep: true });
+      items.push({ label: t("menu.openWith"), title: t("menu.openWithGroupTitle"), labelOnly: true });
       if (list.length === 0) {
         items.push({ label: t("menu.noApps"), labelOnly: true });
       }
@@ -49,21 +75,6 @@
       items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
       items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
       items.push({ label: t("menu.copyFullPath"), action: { kind: "copy", file: file } });
-      // The engine's per-call timeline (#10 phase 2). It is a read-only view of data the ledger
-      // already had, so it sits with the other read actions rather than under "open with".
-      items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
-      // The label states the action, not the state, and the star glyph carries the state: an entry
-      // that says "Favourite" while the row is already starred reads as a no-op.
-      items.push({
-        label: (opts.isFavourite(file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
-        title: t("menu.favouriteTitle"),
-        action: { kind: "favourite", file: file }
-      });
-      items.push({
-        label: t("menu.note") + (opts.noteOf(file.path) !== "" ? t("menu.noteHas") : ""),
-        title: t("menu.noteTitle"),
-        action: { kind: "note", file: file }
-      });
       return items;
     }
 
@@ -75,6 +86,9 @@
           // "sort.lastUsed" in the menu once. The pure-function tests could not see that (the table
           // was right; the render site forgot to translate) — the headless UI regression caught it.
           label: t(key.label),
+          // U9: say what the row does before the reader has to discover it by trial. The title
+          // does not add a menu item, so the six-key sort contract stays intact.
+          title: t(key.label) + t("sort.directionHint"),
           current: current.key === key.key,
           action: { kind: "sort", key: key.key }
         };

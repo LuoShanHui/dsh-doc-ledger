@@ -95,6 +95,19 @@ label.check input { accent-color: var(--accent); }
 
 .content { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 40px; }
 
+/* N1: visible, theme-aware scrollbars for the report's own scroll containers. Colors reuse the
+   same tokens as the text/surfaces above, so both the dark default and the light media-query
+   scheme stay legible; no new hardcoded color is introduced. */
+.content, .modal pre {
+  scrollbar-color: var(--muted) var(--panel-2);
+  scrollbar-width: thin;
+}
+.content::-webkit-scrollbar, .modal pre::-webkit-scrollbar { width: 8px; height: 8px; }
+.content::-webkit-scrollbar-track, .modal pre::-webkit-scrollbar-track { background: var(--panel-2); }
+.content::-webkit-scrollbar-thumb, .modal pre::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 4px; }
+.content::-webkit-scrollbar-thumb:hover, .modal pre::-webkit-scrollbar-thumb:hover { background: var(--text); }
+.content::-webkit-scrollbar-corner, .modal pre::-webkit-scrollbar-corner { background: transparent; }
+
 .summary { display: flex; gap: 18px; padding: 2px 2px 12px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
 .summary b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 

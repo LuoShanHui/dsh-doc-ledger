@@ -51,6 +51,10 @@
 
     function applyInner(ctx) {
       enableDiagnostics();
+      // N1: install the single scrollbar <style> tag before the panel renders. The rules are
+      // static and read colours from CSS custom properties set inline on each scroll container,
+      // so one tag serves every theme and both light/dark schemes; idempotent by id.
+      try { installScrollbarStyles(); } catch (error) { /* cosmetic: never block mounting */ }
       // Install the host translator BEFORE any dictionary registration / render, so
       // evaluation-time constants (category labels, sort labels) and TabTitle all see it.
       setFallback({ zh: zh, en: en });

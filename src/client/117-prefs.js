@@ -22,24 +22,31 @@
       var modifiedSortState = react.useState(function () { return loadPref("modifiedSort", SORT_DEFAULTS.modified); });
       var splitWritesState = react.useState(function () { return loadPref("splitWrites", false) === true; });
       var separateState = react.useState(function () { return loadPref("separate", true) !== false; });
+      // N6: the session scope is a deliberate reader choice, not derived view state. Remember it
+      // unconditionally (the reader asked for "always remember"), validating the stored value so a
+      // stale / hand-edited localStorage entry cannot put the panel into an unknown scope.
+      var scopeState = react.useState(function () { return loadPref("scope", "current") === "all" ? "all" : "current"; });
 
       var usedSort = usedSortState[0];
       var createdSort = createdSortState[0];
       var modifiedSort = modifiedSortState[0];
       var splitWrites = splitWritesState[0];
       var separate = separateState[0];
+      var scope = scopeState[0];
 
       react.useEffect(function () { savePref("usedSort", usedSort); }, [usedSort.key, usedSort.dir]);
       react.useEffect(function () { savePref("createdSort", createdSort); }, [createdSort.key, createdSort.dir]);
       react.useEffect(function () { savePref("modifiedSort", modifiedSort); }, [modifiedSort.key, modifiedSort.dir]);
       react.useEffect(function () { savePref("splitWrites", splitWrites); }, [splitWrites]);
       react.useEffect(function () { savePref("separate", separate); }, [separate]);
+      react.useEffect(function () { savePref("scope", scope); }, [scope]);
 
       return {
         usedSort: usedSort, setUsedSort: usedSortState[1],
         createdSort: createdSort, setCreatedSort: createdSortState[1],
         modifiedSort: modifiedSort, setModifiedSort: modifiedSortState[1],
         splitWrites: splitWrites, setSplitWrites: splitWritesState[1],
-        separate: separate, setSeparate: separateState[1]
+        separate: separate, setSeparate: separateState[1],
+        scope: scope, setScope: scopeState[1]
       };
     }

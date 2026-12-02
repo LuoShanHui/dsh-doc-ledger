@@ -15,7 +15,7 @@ Windows only, UI in Chinese and English.
 <details>
 <summary><b>Contents</b></summary>
 
-- [30-second setup](#30-second-setup)
+- [Quick setup (four steps)](#quick-setup-four-steps)
 - [What it does](#what-it-does)
 - [Screenshots](#screenshots)
 - [Installation](#installation-as-a-plugin)
@@ -41,7 +41,9 @@ Windows only, UI in Chinese and English.
 
 </details>
 
-## 30-second setup
+## Quick setup (four steps)
+
+This is a four-step manual install (dependency → pnpm install → patch → reload), not a download-and-run app; if you only want to see the data, skip the plugin and generate the static report below.
 
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
@@ -50,7 +52,7 @@ Windows only, UI in Chinese and English.
 }
 ```
 
-1. Add the dependency line above (`#v0.6.1` pins the version; drop the tag to track the latest commit).
+1. Add the dependency line above (`#v0.8.0` pins the version; drop the tag to track the latest commit).
    It is also published to npm, so `"dsh-doc-ledger": "0.8.0"` works too.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
@@ -124,7 +126,7 @@ start.
 
 1. Add one GitHub-hosted dependency to the `dependencies` of
    `~/.dsh/profiles/<profile>/package.json` (pnpm clones the repo itself, **no local clone needed**;
-   `#v0.6.1` pins the version, dropping the tag tracks the development head):
+   `#v0.8.0` pins the version, dropping the tag tracks the development head):
 
    ```json
    "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
@@ -214,10 +216,17 @@ one of them. That assertion count is derived from the script's real output by
 - **The ledger is inferred, not a complete record**: shell redirection (`git diff > x.diff`), archives and
   writes without a path argument may be missing. A fixed coverage note sits under the summary line and in
   every export header; the "Inferred only" filter shows the guessed rows on their own.
-- **`exists` is cached for 20 seconds**: a file deleted on disk shows as "Deleted" up to 20 seconds later.
-  "Re-check existence" in the row menu sends `force=1`, which **also clears that stat cache** and re-checks
-  immediately (the inconsistency fixed in 0.7.0).
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (313 keys) and
+- **`exists` is cached for 20 seconds**: a deterministic per-path TTL jitter was tried and
+  **rolled back after measurement** - under the real ~16 s fold cadence it never lowered the
+  single-poll `statSync` peak (2 051 -> 2 051) and made totals worse (5 608 vs 4 102 statSync calls
+  over 10 silent polls). A file deleted on disk shows as "Deleted" after at most one stat TTL plus
+  one snapshot TTL (about 24 s at the defaults); `config.snapshotTtlMs` (0-30 000 ms, default
+  9 000) shortens that window, and `force=1` / `timing=1` are instant. To make deletion detection as
+  fast as before, add `snapshotTtlMs: 0` under `insert.config` in `cordis.patch.yml` (disables
+  snapshot reuse; QA measured 24 s back to 16 s, at the cost of the CPU / `statSync` savings).
+  "Re-check existence" in the
+  row menu sends `force=1`, which **also clears that stat cache** (the 0.7.0 consistency fix).
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (392 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -635,7 +644,7 @@ list's scroll position is likewise preserved across polls.
 | `/api/openwith?path=<absolute>` | GET | Programs registered for the extension, with icons and the default marker |
 | `/api/open?mode=open\|reveal&path=<absolute>[&app=<id>]` | **POST** | Launch or reveal; GET returns 405 |
 | `/icon?path=<exe>` | GET | Real 32×32 PNG icon, only for executables the "open with" enumeration listed |
-| `/api/config` | GET | `{ debug, maxSessions, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, capabilities:{sessionQuery}, degraded[] }`; drives the experimental / platform / missing-capability notice. The host DSH version is not available (no API), so the panel never promises a version check |
+| `/api/config` | GET | `{ debug, maxSessions, replayConcurrency, snapshotTtlMs, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, capabilities:{sessionQuery}, degraded[] }`; drives the experimental / platform / missing-capability notice. The host DSH version is not available (no API), so the panel never promises a version check |
 | `/api/_clienterror` | POST | Opt-in client diagnostics, ignored unless `debug: true` |
 
 ### Requests and caching (performance)
@@ -644,8 +653,8 @@ list's scroll position is likewise preserved across polls.
 |---|---|
 | `?scope=current&session=` folds one session | 613 KB → 19 KB, 1.7 s → 15 ms |
 | gzip + `slimFile()` | 613 KB → 31 KB full payload |
-| 3-second snapshot cache + `rev` fingerprint | repeat requests and polling cost ≈ 0; 0 DOM changes while `rev` is unchanged |
-| `force=1` also clears the 20 s `exists`/size stat cache | "Re-check existence" in the row menu reflects the disk immediately instead of the same stale stat |
+| 9-second snapshot cache (TTL **+ data version**, `config.snapshotTtlMs` 0–30 000 ms) + `rev` fingerprint | covers one 8 s silent-poll period, yet a real replay or a rename invalidates the payload at once; 0 DOM changes while `rev` is unchanged |
+| `force=1` also clears the shared 20 s `exists`/size stat cache | "Re-check existence" in the row menu reflects the disk immediately instead of the same stale stat |
 | Log `size+mtime` fingerprint + per-session ledger on disk | cold full build 8.3 s → **0.9 s**; closed sessions never replay again |
 | "Expand all" in batches of 8 cards | 170 ms of blocking → **78 ms**, no task over 50 ms |
 | Batched icon extraction (one PowerShell call for N) | 6 icons 1288 ms → 255 ms |
@@ -830,7 +839,7 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - client pure functions: 107 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
-- i18n: 313 keys with matching zh/en sets, references and placeholders;
+- i18n: 392 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
@@ -898,9 +907,11 @@ tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
 tools/route-check.mjs          host route and security regression: 46 assertions (incl. DNS rebinding + header matrix)
 tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
-tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 18 assertions
+tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 19 assertions
+tools/perf-check.mjs           runtime performance invariants: uniform 20 s stat TTL + batch LRU and rollback reverse-assertions, snapshot TTL knob + data version, memo dependencies, concurrency clamp: 4 assertions
+tools/verify.mjs                single serial verification gate (npm run verify); isolates DOC_LEDGER_UI_PORT 8897 / 8898 between check:ui and acceptance:auto
 tools/client-core-check.mjs    client pure functions: 107 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
-tools/theme-check.mjs          theme factory: 10 assertions (two themes, dead-preset removal, key parity, pairwise distinct)
+tools/theme-check.mjs          theme factory: 13 assertions (two themes, dead-preset removal, key parity, pairwise distinct, N1 scrollbar colors, N3 hover colors, N4 drawer grip from theme)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
 tools/release-notes-check.mjs  release-note parity: English twin, structure, tag-pinned images
@@ -908,10 +919,12 @@ tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon 
 tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 14 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
+tools/harness/headless-check.mjs headless UI regression: 16 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
 ```
 
-`npm test` runs fourteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 19 + client 107 + theme 10 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **297 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 313 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs fifteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 19 + perf 4 + client 107 + theme 13 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **304 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 392 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+
+`npm run verify` is the single local gate: it executes `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

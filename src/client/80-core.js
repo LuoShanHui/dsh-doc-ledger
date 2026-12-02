@@ -715,6 +715,34 @@
       return stamp >= window.from;
     }
 
+    /**
+     * Every `before:` / `after:` token in one query, valid or not.
+     *
+     * `matches()` deliberately keeps an unparseable date as "no constraint" (a typo must not look
+     * like an empty ledger). That is honest to the rows but silent to the reader: the condition
+     * bar and the export header used to claim "筛选已生效" for a token that never filtered
+     * anything. This helper is the shared source for the "未生效" warning — it reports the raw
+     * token AND whether the parser understood it, so every surface says the same thing.
+     *
+     * @returns {Array<{field: string, value: string, negated: boolean, window: ?object}>}
+     */
+    function dateTermsOf(query) {
+      var text = String(query === null || query === undefined ? "" : query).trim();
+      var plan = queryPlan(text);
+      var terms = [];
+      DATE_FIELDS.forEach(function (field) {
+        plan.fields[field].forEach(function (value) {
+          terms.push({ field: field, value: value, negated: false, window: parseDateToken(value) });
+        });
+      });
+      plan.negated.forEach(function (term) {
+        if (term.field === "before" || term.field === "after") {
+          terms.push({ field: term.field, value: term.value, negated: true, window: parseDateToken(term.value) });
+        }
+      });
+      return terms;
+    }
+
     /** Whether one field-scoped value matches; fields are the grammar's three scopes. */
     function fieldValueMatches(file, field, value) {
       if (field === "ext") return extOf(file.name || file.path || "") === value;
@@ -949,5 +977,33 @@
       var dot = base.lastIndexOf(".");
       if (dot <= 0 || dot === base.length - 1) return "";
       return base.slice(dot + 1).toLowerCase();
+    }
+
+    /**
+     * Extensions whose bytes are not text, even when the ledger files them under doc/sheet/slide.
+     *
+     * The category table groups `.md` and `.docx` together as "docs" because that is a useful
+     * intent filter, but the quick-look dialog reads `/api/file` as text. Feeding it a PDF or an
+     * `.xlsx` produced a wall of replacement characters (U10), so preview routing needs a finer
+     * test than the category alone. `image` / `media` / `archive` / `binary` are binary wholesale.
+     */
+    var BINARY_PREVIEW_EXTS = {
+      pdf: true, doc: true, docx: true, odt: true, rtf: true, epub: true,
+      xls: true, xlsx: true, xlsm: true, xlsb: true, ods: true, numbers: true,
+      ppt: true, pptx: true, odp: true, key: true, pps: true, ppsx: true,
+      db: true, sqlite: true, sqlite3: true, parquet: true, arrow: true,
+      avro: true, orc: true, dump: true, bak: true,
+      exe: true, dll: true, so: true, dylib: true, bin: true, o: true, obj: true,
+      lib: true, a: true, pdb: true, msi: true, deb: true, rpm: true,
+      class: true, pyc: true, wasm: true, gz: true, tgz: true
+    };
+
+    /** Whether the plugin's raw-text quick look would show gibberish for this file. */
+    function isBinaryPreviewFile(file) {
+      if (file === null || file === undefined) return false;
+      var category = String(file.category || "").toLowerCase();
+      if (category === "image" || category === "media" || category === "archive" || category === "binary") return true;
+      var ext = extOf(file.path || file.name || "");
+      return BINARY_PREVIEW_EXTS[ext] === true;
     }
 

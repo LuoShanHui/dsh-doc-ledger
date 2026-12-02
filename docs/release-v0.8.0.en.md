@@ -36,8 +36,9 @@ the issue ids (#n / Oxx) are quoted per item.
 
 ## Verification
 
-- `npm test`: **297 assertions across 14 check scripts** (0.7.0 was 221 / 13), including the new
-  operation-history route suite and the favourites / notes assertions.
+- `npm test`: **304 assertions across 15 check scripts** (0.7.0 was 221 / 13), including the new
+  operation-history route suite, the favourites / notes assertions and four runtime-performance
+  invariants; `npm run verify` is the single serial gate that re-runs every automated check.
 - **The two view toggles now judge symmetrically**: `deletedPasses` ignored `inferredOnly` while `inferredPasses` honoured `deletedOnly`, so with "inferred only" armed the deleted chip advertised 2 rows and delivered 1. Each chip now ignores only its own term.
 - `npm run check:ui`: fourteen user-visible contracts, including "the drawer groups by session" and
   "a star appears and the condition bar agrees".
@@ -56,6 +57,31 @@ Or from npm: `"dsh-doc-ledger": "0.8.0"`.
 > discarded and replayed. That is the invalidation mechanism 0.6.0 introduced working as designed — it
 > guarantees an old cache can never masquerade as a new result. Afterwards `via` is persisted with the cache,
 > so there is no recurring cost.
+
+## User-visible behavior changes (runtime performance pass)
+
+A final runtime performance pass (snapshot cache reuse plus memoised derived statistics) brings two
+**user-visible** changes. Both were formally accepted as trade-offs by the product decision; see
+`deliverables/software-company/fix-log-perf-2026-11-30.md`, section 12:
+
+- **A deleted file takes slightly longer to show as "Deleted"**: at most about **24 s** by default
+  (previously about 16 s). A silent poll that hits the snapshot cache returns the same payload, so a
+  disk change is only reflected at the next fold. `force=1` / `timing=1` bypass the cache and are
+  unaffected.
+- **The summary Freshness label may read "N seconds ago" instead of "just now"**: a cache hit does
+  not refresh `generatedAt`. The default **UI ceiling is about 16 s** (one fold interval); that is a
+  **different measure** from the age of `generatedAt` inside the payload (8 s by default), and the
+  two must not be conflated. This is a UI semantic change, not a data error — `rev` / `channelRev`
+  and the other payload fields are unchanged.
+
+**For faster detection**:
+
+- "Re-check existence" in the row menu, or the panel's Refresh button (`force=1`), re-reads the disk
+  immediately with no wait.
+- Adding `snapshotTtlMs: 0` under `insert.config` in `cordis.patch.yml` disables snapshot reuse;
+  QA measured the deletion-detection window going from 24 s back to 16 s. The cost is giving up this
+  pass's 17-35% CPU and 33% total `statSync` savings. `config.snapshotTtlMs` also accepts other
+  values from 0 to 30 000 ms, and `/api/config` reports the value actually in effect.
 
 ## Still unverified (release gate)
 

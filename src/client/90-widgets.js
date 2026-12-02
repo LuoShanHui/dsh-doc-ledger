@@ -43,6 +43,7 @@
           quick: function (file) { ref.current.quick(file); },
           menu: function (event, file) { ref.current.menu(event, file); },
           sortMenu: function (event, target) { ref.current.sortMenu(event, target); },
+          toggleDir: function (target) { ref.current.toggleDir(target); },
           sessionMenu: function (event, session) { ref.current.sessionMenu(event, session); }
         };
       }, []);
@@ -54,16 +55,33 @@
      */
     function SearchBox(props) {
       var h = react.createElement;
-      var draftState = react.useState("");
+      // U8: a remembered view seeds the draft from the restored query. Normally this is "".
+      var draftState = react.useState(function () { return typeof props.initialValue === "string" ? props.initialValue : ""; });
       var draft = draftState[0];
       var setDraft = draftState[1];
       var timer = react.useRef(null);
+      var firstReset = react.useRef(true);
+      var firstSeed = react.useRef(true);
       react.useEffect(function () {
         return function () { if (timer.current !== null) clearTimeout(timer.current); };
       }, []);
       // Clear the visible draft when the query is cleared elsewhere (the active-conditions bar).
-      // Without this the input would keep a term that no longer narrows the list.
-      react.useEffect(function () { setDraft(""); }, [props.resetToken]);
+      // Without this the input would keep a term that no longer narrows the list. The very first
+      // run must NOT clear it, or a restored query (U8) would vanish on mount.
+      react.useEffect(function () {
+        if (firstReset.current === true) { firstReset.current = false; return; }
+        setDraft("");
+      }, [props.resetToken]);
+      // N5: a separate channel for "put this example into the box". It must NOT ride on resetToken
+      // — that token clears the draft, which is why clicking a syntax example filtered the list
+      // but left the input blank (U7 × U8 regression). firstSeed keeps the very first run from
+      // overwriting a query restored by U8. Any pending debounce is cancelled so keystrokes typed
+      // just before the click cannot land after the seed and replace it.
+      react.useEffect(function () {
+        if (firstSeed.current === true) { firstSeed.current = false; return; }
+        if (timer.current !== null) { clearTimeout(timer.current); timer.current = null; }
+        setDraft(typeof props.seedValue === "string" ? props.seedValue : "");
+      }, [props.seedToken]);
       return h("input", {
         ref: props.inputRef,
         style: S.input,
@@ -232,6 +250,9 @@
         // Rows of a collapsed section are not part of the roving order (index -1): without the
         // attribute they cannot be mistaken for a DOM position by focusRow().
         "data-row-index": props.index >= 0 ? props.index : undefined,
+        // N3: the row's own hover wash is a CSS :hover rule (via injected stylesheet) — rows have
+        // no inline hover handler, and the rule derives its colour from the root's theme vars.
+        "data-dl-hover-row": "1",
         role: "button",
         "aria-label": file.name + (missing ? t("row.missingSuffix") : "") + t("row.ariaSuffix"),
         onFocus: function () {
@@ -261,10 +282,13 @@
           event.stopPropagation();
           props.onMenu(event, file);
         },
-        title: file.path + (missing ? t("row.missingSuffix") : "")
+        // U6 / U11: the row is dense by necessity in a 380px sidebar. The full path, the copy
+        // action and both preview entry points go in the hover text so they are discoverable
+        // without spending another pixel of row width.
+        title: file.path + (missing ? t("row.missingSuffix") : "") + t("row.hoverHint") + t("row.keyboardHint")
       },
         react.createElement(FileGlyph, { ext: extOf(file.name || file.path), path: file.path, name: file.name, category: file.category, size: 16 }),
-        react.createElement("span", { style: S.name }, highlight(file.name, props.query)),
+        react.createElement("span", { style: S.name, title: file.name }, highlight(file.name, props.query)),
         // "created" has three states and the reader can only trust the list if the guessed ones
         // say so. Confirmed = written in this session AND presented as a deliverable; inferred =
         // first contact was a whole-file write with no prior read (see README's data model).
@@ -300,7 +324,7 @@
           title: t("row.noteTitle") + props.note
         }, t("row.noteTag")) : null,
         file.sessionTitle ? react.createElement("span", { style: S.tag, title: file.sessionId }, file.sessionTitle) : null,
-        react.createElement("span", { style: S.dir }, highlight(shortPath(file.rel, 34), props.query)),
+        react.createElement("span", { style: S.dir, title: file.rel || file.path }, highlight(shortPath(file.rel, 34), props.query)),
         // Size rides in the same cell as the counters instead of taking a column of its own:
         // at 380px the row is already at its width budget, and "R2/W1 \u00b7 4.2 KB" is one fact
         // about the file's footprint rather than two unrelated ones.

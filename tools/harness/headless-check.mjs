@@ -345,6 +345,10 @@ async function main() {
       // Scope 2: every session that touched the path (#11 attribution).
       await evaluate('window.__h.click(window.__h.q("[data-uses-scope-toggle]")); true');
       await waitFor('window.__h.q("[data-uses-scope]").getAttribute("data-uses-scope") === "path"', "the cross-session scope");
+      // QA: the scope attribute flips to "path" in the SAME state update that sets status:"loading"
+      // (see load() in 115-overlays.js), so waiting only on scope used to read groups=[] under a
+      // slow fetch / parallel load and report a false failure. Wait for the actual payload.
+      await waitFor('window.__h.q("[data-uses-scope]").getAttribute("data-uses-status") === "ok"', "the cross-session drawer payload");
       const cross = await evaluate('(function () { var box = window.__h.q("[data-uses-scope]"); return { uses: box.querySelectorAll("[data-use]").length, groups: box.querySelectorAll("[data-uses-group]").length, text: box.innerText }; })()');
       assert(cross.groups >= 2, "跨会话视图要为每个会话分组，实际 " + cross.groups);
       assert(cross.text.indexOf("重构订单服务") >= 0, "分组标题要用会话名而不是裸 id：" + cross.text.slice(0, 200));
@@ -413,14 +417,22 @@ async function main() {
       await pickMenu("收藏");
       await waitFor(starCount() + ' === 0', "the star marker to disappear");
 
-      // A note is stored and shows as a marker on the row.
+      // U12: the note contract is now the in-panel editor, not window.prompt. Drive the real
+      // path: open the row menu, type into the focused textarea, submit, then assert the same
+      // user-visible marker and title as before. Nothing is written directly to state.
       await openRowMenu();
-      await evaluate('(function () { window.prompt = function () { return "接口还没定"; }; return true; })()');
       await pickMenu("备注");
+      await waitFor('window.__h.q("[data-note-editor] [data-note-input]") !== null', "the in-panel note editor");
+      const noteFocus = await evaluate('document.activeElement === window.__h.q("[data-note-input]")');
+      assert(noteFocus === true, "备注编辑器打开后输入框必须自动聚焦");
+      await evaluate('(function () { var box = window.__h.q("[data-note-input]"); var setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set; box.focus(); setter.call(box, "接口还没定"); box.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
+      await waitFor('window.__h.q("[data-note-input]").value === "接口还没定"', "the typed note in the editor");
+      await evaluate('window.__h.click(window.__h.q("[data-note-save]")); true');
       await waitFor('document.querySelectorAll("[data-note]").length > 0', "the note marker");
-      const noted = await evaluate('({ title: document.querySelector("[data-note]").getAttribute("title"), text: document.querySelector("[data-note]").textContent })');
+      const noted = await evaluate('({ title: document.querySelector("[data-note]").getAttribute("title"), text: document.querySelector("[data-note]").textContent, editorGone: window.__h.q("[data-note-editor]") === null })');
       assert(noted.title.indexOf("接口还没定") >= 0, "备注内容的悬停提示要带上正文：" + noted.title);
       assert(noted.text.length > 0, "备注标记要有可见文字");
+      assert(noted.editorGone === true, "提交后备注编辑器必须关闭");
     });
 
     // 1a4. Export as a file (#12's download half): the menu offers it, the content matches the copy
@@ -507,6 +519,66 @@ async function main() {
       await waitFor('document.body.innerText.indexOf("zzz-no-such-doc") >= 0 && document.body.innerText.indexOf("生效条件") >= 0', "the empty state to list the active conditions");
       const empty = await evaluate('document.body.innerText');
       assert(empty.indexOf("没有匹配当前生效条件") >= 0, "空态应说明是条件导致的无匹配：" + empty.slice(0, 200));
+    });
+
+    // 1c. N5: a syntax example must be *visible* in the search box, not merely applied to the
+    // list. This is the U7 × U8 regression: setQuery narrowed the list while resetToken wiped
+    // the input, so the reader saw a blank box and assumed the click did nothing. The same case
+    // also pins the opposite direction — the first × must still clear both query and draft.
+    await check("搜索语法示例：点击后回填搜索框，点 × 仍清空", async () => {
+      await navigate("");
+      const allRows = await evaluate('window.__h.all("[data-row-index]").length');
+      await evaluate('window.__h.click(window.__h.all("[data-doc-ledger-root] button").find(function (b) { return (b.getAttribute("aria-label") || "").indexOf("搜索语法") === 0; })); true');
+      await waitFor('window.__h.q("[data-search-help]") !== null', "the syntax help panel");
+      const example = await evaluate('window.__h.q("[data-search-help] button").textContent');
+      assert(typeof example === "string" && example.length > 0, "示例按钮必须有可见文本");
+      await evaluate('window.__h.click(window.__h.q("[data-search-help] button")); true');
+      await waitFor('window.__h.q("[data-search-help]") === null', "the help panel to close");
+      const backfilled = await evaluate('({ value: window.__h.q("[data-doc-ledger-root] input").value, focused: document.activeElement === window.__h.q("[data-doc-ledger-root] input"), active: window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions"), rows: window.__h.all("[data-row-index]").length })');
+      assert(backfilled.value === example, "示例必须真实回填到搜索框，实际 value=" + JSON.stringify(backfilled.value) + " 期望=" + JSON.stringify(example));
+      assert(backfilled.focused === true, "回填后焦点必须回到搜索框");
+      assert(backfilled.active === "1" && backfilled.rows < allRows, "示例必须真正收窄列表，实际 " + allRows + " -> " + backfilled.rows);
+      await evaluate('window.__h.click(window.__h.q("[data-active-conditions]").querySelectorAll("button")[0]); true');
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "0"', "the condition bar to reset");
+      const cleared = await evaluate('({ value: window.__h.q("[data-doc-ledger-root] input").value, rows: window.__h.all("[data-row-index]").length })');
+      assert(cleared.value === "", "点第一个 × 后搜索框必须清空，实际 value=" + JSON.stringify(cleared.value));
+      assert(cleared.rows === allRows, "点 × 后列表必须恢复，实际 " + cleared.rows);
+    });
+
+    // 1d. N6: the all-sessions "not auto-refreshed" note must be a visible, wrapping line of its
+    // own (it used to be appended to a nowrap/ellipsis summary and was always cut off), and the
+    // scope choice must survive a remount because the reader asked to always remember it.
+    await check("U17 全部会话提示可见；scope 跨挂载记忆且可切回", async () => {
+      await navigate("");
+      const initial = await evaluate('(function(){var n=window.__h.q("[data-dl-paused-note]");return n?{flag:n.getAttribute("data-dl-paused-note"),display:getComputedStyle(n).display,text:n.textContent}:null;})()');
+      assert(initial !== null, "提示节点必须始终在树中，不能按状态插入/移除（会改变后续子节点 index）");
+      assert(initial.flag === "0" && initial.display === "none" && initial.text === "",
+        "当前会话视图提示应隐藏且无文本，实际 " + JSON.stringify(initial));
+
+      await evaluate('window.__h.click(window.__h.btn("全部会话")); true');
+      await waitFor('window.__h.q("[data-dl-paused-note]").getAttribute("data-dl-paused-note") === "1"', "the visible paused note");
+      const all = await evaluate('(function(){var n=window.__h.q("[data-dl-paused-note]");var s=getComputedStyle(n);var r=n.getBoundingClientRect();return {text:n.textContent,display:s.display,whiteSpace:s.whiteSpace,width:r.width,height:r.height,stored:window.localStorage.getItem("dsh.docLedger.v1.scope")};})()');
+      assert(all.text.indexOf("此视图不自动刷新") >= 0, "提示必须写出「此视图不自动刷新」，实际 " + JSON.stringify(all.text));
+      assert(all.display !== "none" && all.width > 0 && all.height > 0, "提示必须真实可见，实际 " + JSON.stringify(all));
+      assert(all.whiteSpace !== "nowrap", "提示必须能换行，不能重蹈 summaryText 被省略号截断的覆辙");
+      assert(all.stored === JSON.stringify("all"), "scope 必须写入 localStorage，实际 " + JSON.stringify(all.stored));
+
+      // The harness clears localStorage on every page load, so a real navigation cannot test
+      // persistence. Mount a second Frame in the SAME document: that re-runs useViewPreferences'
+      // initialisation, i.e. the same path a real reopen / reload takes.
+      await evaluate('(function(){var d=document.createElement("div");d.id="n6-restore-root";document.body.appendChild(d);window.__n6root=ReactDOM.createRoot(d);window.__n6root.render(React.createElement(window.__slots.Frame,{sessionId:"session-a"}));return true;})()');
+      await waitFor('window.__h.q("#n6-restore-root [data-dl-paused-note]") !== null && window.__h.q("#n6-restore-root [data-dl-paused-note]").getAttribute("data-dl-paused-note") === "1"', "the restored paused note");
+      const restored = await evaluate('(function(){var root=window.__h.q("#n6-restore-root");var n=root.querySelector("[data-dl-paused-note]");return {text:n.textContent,bar:root.querySelector("[data-active-conditions]").innerText};})()');
+      assert(restored.text.indexOf("此视图不自动刷新") >= 0, "重新挂载后提示仍在，实际 " + JSON.stringify(restored.text));
+      assert(restored.bar.indexOf("全部会话") >= 0, "重新挂载后 scope 仍为全部会话，实际 " + JSON.stringify(restored.bar));
+
+      const restoredButton = await evaluate('(function(){var bs=Array.prototype.slice.call(document.querySelectorAll("#n6-restore-root button"));var b=bs.find(function(x){return x.textContent.trim()==="当前会话";});if(!b)return null;window.__h.click(b);return true;})()');
+      assert(restoredButton === true, "重新挂载后应能点回「当前会话」");
+      await waitFor('window.__h.q("#n6-restore-root [data-dl-paused-note]").getAttribute("data-dl-paused-note") === "0"', "the hidden paused note again");
+      await sleep(100);
+      const back = await evaluate('(function(){var n=window.__h.q("#n6-restore-root [data-dl-paused-note]");return {text:n.textContent,display:getComputedStyle(n).display,stored:window.localStorage.getItem("dsh.docLedger.v1.scope")};})()');
+      assert(back.text === "" && back.display === "none", "切回当前会话后提示应清空且隐藏，实际 " + JSON.stringify(back));
+      assert(back.stored === JSON.stringify("current"), "切回后偏好也应更新，实际 " + JSON.stringify(back.stored));
     });
 
     // 2. Theme switch keeps the tree mounted and only offers the two surviving presets.

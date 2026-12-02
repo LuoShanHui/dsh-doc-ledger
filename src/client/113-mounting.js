@@ -161,6 +161,20 @@
             batch.forEach(function (id) { next[id] = true; });
             return next;
           });
+          // U18: an explicit "expand all" is a known target — pre-mount those cards so their rows
+          // are built with the expansion, instead of flashing skeleton until a later scroll pass.
+          var list = listRef.current;
+          if (list !== null && list !== undefined) {
+            var grew = false;
+            for (var index = 0; index < list.children.length; index += 1) {
+              var cardId = list.children[index].getAttribute("data-card");
+              if (cardId !== null && batch.indexOf(cardId) >= 0 && mountedRef.current.has(index) === false) {
+                mountedRef.current.add(index);
+                grew = true;
+              }
+            }
+            if (grew === true) setMountTick(function (tick) { return tick + 1; });
+          }
           if (job.ids.length > 0) job.timer = setTimeout(step, 0);
           else {
             expandJobRef.current = null;

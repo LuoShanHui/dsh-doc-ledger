@@ -13,7 +13,7 @@
 <details>
 <summary><b>目录</b></summary>
 
-- [30 秒上手](#30-秒上手)
+- [快速上手（四步）](#快速上手四步)
 - [它做什么](#它做什么)
 - [截图](#截图)
 - [安装（插件形态）](#安装插件形态)
@@ -39,7 +39,9 @@
 
 </details>
 
-## 30 秒上手
+## 快速上手（四步）
+
+这一节是四步手工安装（改依赖 → pnpm 安装 → 加 patch → 刷新），不是「下载即用」；只想先看效果可以不装插件，直接生成下面的静态报告。
 
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
@@ -48,7 +50,7 @@
 }
 ```
 
-1. 加上面这行依赖（`#v0.6.1` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
+1. 加上面这行依赖（`#v0.8.0` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
    也发布了 npm 包，可以换成 `"dsh-doc-ledger": "0.8.0"`；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
@@ -95,7 +97,7 @@
 所以不要把包直接 `cp` 进 `node_modules/`：下次启动它会消失。
 
 1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 里加一行 GitHub 托管依赖
-   （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.6.1` 固定版本，省掉 tag 就跟开发版）：
+   （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.8.0` 固定版本，省掉 tag 就跟开发版）：
 
    ```json
    "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
@@ -177,9 +179,15 @@
   拖滚动条瞬移时，会先看到几帧标题、随后补齐；这是用「按需构建」换 43 张卡全展开的首帧。
 - **台账是推断出来的，不是完整记录**：shell 重定向（`git diff > x.diff`）、解压、以及没有路径参数的写入
   可能未收录。面板摘要行下方有一条常驻的覆盖说明，导出产物头部也带同一句；「仅推断」筛选可以只看推断行。
-- **`exists` 有 20 秒缓存**：刚在磁盘上删掉的文件，最多 20 秒后才会显示成「已删除」。
-  右键菜单里的「重新检查存在状态」会发 `force=1`，**同时清掉这层 stat 缓存**并立即重查（0.7.0 修的一致性问题）。
-- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（313 个 key），跟随宿主的界面语言；数据本身
+- **`exists` 有 20 秒缓存**：逐路径抖动 TTL 曾试过，但**实测无效已回退**——真实 ~16 s 折叠节奏下
+  峰值始终是 2 051 次，反而让 10 次静默轮询的 `statSync` 总数从 4 102 涨到 5 608。刚在磁盘上删掉的
+  文件，最长要等一个 stat TTL 加一个快照 TTL 才显示成「已删除」（缺省约 24 s）；
+  `config.snapshotTtlMs`（0–30 000 ms，缺省 9 000）可以缩短这个窗口，`force=1` / `timing=1` 立即生效。
+  想让删除感知恢复到优化前的速度，在 `cordis.patch.yml` 的 `insert.config` 下加 `snapshotTtlMs: 0`
+  （关闭快照复用；QA 实测窗口从 24 s 回到 16 s，代价是放弃本轮省下的 CPU 与 `statSync`）。
+  右键菜单里的「重新检查存在状态」会发 `force=1`，**同时清掉这层 stat 缓存**并立即重查
+  （0.7.0 修的一致性问题）。
+- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（392 个 key），跟随宿主的界面语言；数据本身
   （会话标题、文件名、路径、程序名）按原样显示、不翻译。实现与校验见 [`docs/i18n.md`](docs/i18n.md)。
 - **shell 产生的文件不算创建**：PTC 程序里用 `git diff > x.diff`、PowerShell 重定向、解压等命令写出的文件，
   没有路径参数可抓，只会因为后续被读而出现在「使用过」。要覆盖得让运行时把 Shell 的文件写入也报上来。
@@ -505,12 +513,12 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 | 路径 | 返回 |
 |---|---|
 | `GET /doc-ledger/api/all?scope=current&session=<id>` | 只回这个会话：`{ ok, data: { generatedAt, rev, currentSessionId, sessions[], partial, totalSessions, truncated, maxSessions } }` |
-| `GET /doc-ledger/api/all?scope=all[&limit=120]` | 全部会话（默认 40 条）；`limit` 提高条数上限（≤300），`force=1` 绕过 3 秒快照缓存，`timing=1` 附带分段耗时 |
+| `GET /doc-ledger/api/all?scope=all[&limit=120]` | 全部会话（默认 40 条）；`limit` 提高条数上限（≤300），`force=1` 绕过 9 秒快照缓存（TTL + 数据版本），`timing=1` 附带分段耗时 |
 | `GET /doc-ledger/api/file?path=` | `{ ok, text, bytes, shown, truncated, lines, encoding, replacements, mtime }`；缺参数 400，不在台账里 403，文件不存在 404，读取失败 500；正文上限 200 KB，超出时置 `truncated` 并只返回 `shown` 字节；有 `ETag`，未改动时回 304 |
 | `GET /doc-ledger/api/openwith?path=` | `{ ok, data: { ext, apps: [{label, exe, isDefault, icon}], default } }`；不在台账里 403 |
 | `POST /doc-ledger/api/open?mode=open|reveal|choose&path=[&app=]` | 启动结果；`app` 必须在该扩展名的枚举结果里；GET 一律 405，不在台账里 403 |
 | `GET /doc-ledger/icon?path=<exe>` | 该程序的 32×32 PNG 图标（缓存在 `~/.dsh/doc-ledger-icons/`，只接受「打开方式」枚举过的程序） |
-| `GET /doc-ledger/api/config` | `{ debug, maxSessions, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, capabilities:{sessionQuery}, degraded[] }`；面板用它显示实验性 / 平台 / 能力缺席提示。宿主版本号取不到（没有 API），所以不谎报「版本不兼容」 |
+| `GET /doc-ledger/api/config` | `{ debug, maxSessions, replayConcurrency, snapshotTtlMs, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, capabilities:{sessionQuery}, degraded[] }`；`replayConcurrency` 回报当前生效的冷重放并发（缺省 4，可由 `config.replayConcurrency` 在 1..16 间调整，便于 `timing=1` 真机测量）；面板用它显示实验性 / 平台 / 能力缺席提示。宿主版本号取不到（没有 API），所以不谎报「版本不兼容」 |
 
 所有路由先过同源校验（见「安全模型」），跨站请求直接 403。
 
@@ -528,7 +536,7 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 | `?scope=current&session=` 只算该会话 | 613 KB → 19 KB，1.7 s → 15 ms |
 | `slimFile()` 去掉客户端不读的字段（`uses` 占 30%） | 全量 613 KB → 355 KB |
 | gzip（`accept-encoding` 时） | 19 KB → 2 KB；全量 31 KB |
-| 3 秒快照缓存（刷新带 `force=1`） | 轮询/重复请求 ≈ 0 成本（实测全量重建 289 ms → 命中 15 ms） |
+| 9 秒快照缓存（TTL + 数据版本；刷新带 `force=1`） | 覆盖一个 8 s 静默轮询周期，但真实重放 / 改标题会立刻让缓存失效；重复请求 ≈ 0 成本（实测全量重建 289 ms → 命中 15 ms） |
 | 标题缓存：落盘 + 滑动 TTL + 后台单飞刷新 | 全量快照里 1264 ms 的 `readTitleSnapshots` 降到 **1 ms**（缓存文件 `~/.dsh/doc-ledger-titles.json`） |
 | **日志 `size+mtime` 指纹**做失效判据（`~/.dsh/sessions/<项目>/<id>/session.v4.jsonl.zstd`） | 关掉的会话日志不会再变，**缓存永久有效**：空闲 5 分钟后第一次全量 8363 ms → **17 ms**（只重放真的变了的会话）；扫描 50 个日志的代价 2.46 ms |
 | **每个会话的台账落盘**（`~/.dsh/doc-ledger-ledgers.json.gz`，43 KB / 43 会话，按指纹复用） | 进程重启后第一次全量 **8.3 s（全重放）/ 5.4 s（磁盘快照）→ 0.9 s**，而且拿到的是**当前**数据；旧的「磁盘快照先给旧数据」整条路径已删除（33 KB 快照文件不再生成） |
@@ -544,9 +552,12 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 | `reg.exe` / PowerShell 改 `execFile` + 单飞 + 图标预取 | 宿主不再被同步子进程冻住（原来开一次菜单 ≈ 0.8 s 全阻塞） |
 
 冷启动后第一次全量请求只重放**指纹变了**的会话（通常就是正在用的这个），本机实测 0.9 s；
-之后都在 15–300 ms 级。`exists` 不再烘进台账缓存：它在生成响应时按文件 `stat`（20 s 缓存，20 µs/文件），
-所以「已删除」标记反映磁盘现状（实测 1008 / 122）。0.7.0 补齐了失效判据的一处不一致：`force=1` 现在
-**同时清空这层 stat 缓存**，所以右键「重新检查存在状态」不会再拿到旧的 20 秒结果。
+之后都在 15–300 ms 级。`exists` 不再烘进台账缓存：它在生成响应时按文件 `stat`（统一 20 s TTL，
+20 µs/文件，容量满时按批 LRU 淘汰而不是整表清空），所以「已删除」标记反映磁盘现状（实测
+1008 / 122）。「整表同时过期 → 一次 2 051 次同步 stat」的尖峰**仍存在**：逐路径抖动 TTL 经实测
+无法在真实 16 s 折叠节奏下压低该峰值，反而增加总 stat 次数，故已回退（见 fix-log）。0.7.0 补齐了
+失效判据的一处不一致：`force=1` 现在**同时清空这层 stat 缓存**，所以右键「重新检查存在状态」
+不会再拿到旧的 stat 结果。
 
 ## 踩过的坑
 
@@ -728,9 +739,10 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 
 0.7.0 / 0.8.0 新增的自动化验证（不依赖真机）：
 
-- **无头 UI 回归**（`npm run check:ui`，14 条）：默认简单筛选态与取消后无隐形筛选、主题只剩两项且切换不丢行、
+- **无头 UI 回归**（`npm run check:ui`，16 条）：默认简单筛选态与取消后无隐形筛选、主题只剩两项且切换不丢行、
   能力缺席时降级提示可见且预览回落弹窗、排序菜单 6 项与拆分视图、点行恰好 1 次 `openResource` /
   Shift+回车只开弹窗、英文无裸 key、每张卡只有一个行 Tab 停靠点、数据通道标记、
+  语法示例点击后回填搜索框且点 × 仍清空、全部会话提示可见且 scope 跨挂载记忆、
   操作记录抽屉的两种作用域、收藏 → 标记 → chip → 条件条闭环；CI 先以「失败只告警」运行一个版本。
 - **操作记录路由回归**（`tools/file-uses-check.mjs`，14 项）：真实 handler + 真实 HTTP server，
   钉住会话归属校验、跨会话聚合顺序、逐次字段白名单、ETag 304 与冷进程 404。
@@ -815,20 +827,28 @@ tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合�
 tools/route-check.mjs          宿主路由与安全回归：46 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
 tools/file-uses-check.mjs      操作记录路由回归：14 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404）
 tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分 + 网络路径 stat 守卫：19 项
+tools/perf-check.mjs           运行时性能不变量：统一 20 s stat TTL + 批量 LRU 与回退反向断言、快照 TTL 旋钮 + 数据版本、memo 依赖、并发钳制：4 项
+tools/verify.mjs                单一串行验证门禁（npm run verify）：把 check:ui / acceptance:auto 分到 8897 / 8898 两个 DOC_LEDGER_UI_PORT
 tools/client-core-check.mjs    客户端纯函数回归：107 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
-tools/theme-check.mjs          主题工厂回归：10 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token）
+tools/theme-check.mjs          主题工厂回归：13 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token、N1 滚动条颜色、N3 hover 颜色、N4 抽屉手柄取自主题）
 tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳，按分区选择；文件大小后缀）
 tools/readme-check.mjs         双语 README 一致性：小节、互链、锚点、图片存在性、语言前缀、npm files 覆盖
 tools/acceptance-auto.mjs     发布门禁 A 层：跑四个门禁并打印可勾选的 PASS 表（npm run acceptance:auto）
 tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18n key 数、CI 矩阵、防线数、版本 / os / 主题数全部从单一真源派生
-tools/harness/headless-check.mjs 无头 UI 回归：14 条用户可见契约（npm run check:ui，CI 硬门禁，失败重试一次）
+tools/harness/headless-check.mjs 无头 UI 回归：16 条用户可见契约（npm run check:ui，CI 硬门禁，失败重试一次）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
 tools/registry-check.mjs       市场条目：图标路径真实存在、awesome 列表要位图
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十四支检查（引擎 16 + 解码 10 + 路由/安全 46 + 操作记录 14 + 缓存 19 + 客户端 107 + 主题 10 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 18 = **297 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 313 个 key。
+`npm test` 依次跑十五支检查（引擎 16 + 解码 10 + 路由/安全 46 + 操作记录 14 + 缓存 19 + 性能 4 + 客户端 107 + 主题 13 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 18 = **304 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 392 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
+
+`npm run verify` 是本地的**单一验证门禁**：严格按 `npm test` → `npm run check:client` → `npm run check:ui` →
+`npm run acceptance:auto` → `npm run check:docs` 串行执行，任何一步失败就停下、不跑后续。**必须串行**：
+`check:ui` 占用 `127.0.0.1:8897`，而 `acceptance:auto` 内部还会 spawn 自己的无头回归，并行会撞出
+`EADDRINUSE` 的假红；作为第二道防线，verify 通过 `DOC_LEDGER_UI_PORT` 给两者分配 8897 / 8898，
+`acceptance:auto` 内部的无头回归也默认走 8898。详见 `tools/verify.mjs`。
 
 面板本身的 UI 变更用 `npm run harness` 在浏览器里看：它会用真实的 `client.js` + 假 cordis 上下文 + 合成台账起一个本地页，
 fixture 里故意放了「多词搜索只该命中一个文件」「已删除文件」「子代理会话」这些场景，用法见 `tools/harness/README.md`。

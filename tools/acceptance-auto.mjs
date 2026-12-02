@@ -21,8 +21,20 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
+/**
+ * The inner headless run binds `DOC_LEDGER_UI_PORT` (headless-check.mjs defaults to 8897).
+ * `check:ui` uses 8897, so this gate defaults to 8898: an accidental parallel run of the two
+ * cannot steal the other's port. `npm run verify` passes the same separation explicitly and also
+ * runs every gate serially — see tools/verify.mjs for why that ordering is mandatory.
+ */
+const UI_PORT = String(process.env.DOC_LEDGER_UI_PORT || 8898);
 const run = (script, args = []) => {
-  const result = spawnSync(process.execPath, [join(root, script), ...args], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  const result = spawnSync(process.execPath, [join(root, script), ...args], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    env: Object.assign({}, process.env, { DOC_LEDGER_UI_PORT: UI_PORT })
+  });
   const stdout = String(result.stdout || "");
   return { ok: result.status === 0, stdout, stderr: String(result.stderr || ""), status: result.status };
 };

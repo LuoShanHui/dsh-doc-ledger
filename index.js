@@ -56,8 +56,96 @@ const LIVE_TTL_MS = 5000;
  */
 const LIVE_REPLAY_FLOOR_MS = 15 * 1000;
 const COLD_TTL_MS = 300000;
-/** Reuse one whole snapshot for this long; 刷新 sends force=1 to bypass it. */
-const SNAPSHOT_TTL_MS = 3000;
+/**
+ * Default lifetime of one whole snapshot; 刷新 sends force=1 to bypass it.
+ *
+ * The panel's silent poll is 8 s (`src/client/114-data.js`), so the old 3 s TTL meant EVERY poll
+ * missed and re-folded all 2 908 rows even though `LIVE_REPLAY_FLOOR_MS` had already removed the
+ * expensive log decode. 9 s covers one poll period plus scheduling slack, so alternate polls are
+ * served straight from memory. TTL alone is not the whole validity rule: `rememberSnapshot` /
+ * `handleAll` also compare `snapshotVersion()` (ledgerEpoch + titleVersion), so any real replay or
+ * rename invalidates the cached payload immediately instead of waiting for the clock.
+ *
+ * This is now a CONFIG knob (`config.snapshotTtlMs`, 0..30 000 ms, default 9 000) because a longer
+ * snapshot TTL is also a freshness trade-off: a disk deletion that happens during a cache hit has
+ * no version signal and is only picked up at the next fold once the TTL expires. Deployments that
+ * need faster disk awareness can lower it (0 disables snapshot reuse). `force=1` / `timing=1`
+ * bypass the cache entirely and `invalidate("disk")` still clears it, so 刷新 and diagnostics are
+ * never served stale data. See fix-log-perf-2026-11-30.md for the measured trade-off.
+ *
+ * `rev` / `channelRev` / `generatedAt` / `truncated` / `maxSessions` live inside the cached payload
+ * and are returned unchanged - the client's "same rev means skip the re-render" contract is intact.
+ */
+const SNAPSHOT_TTL_DEFAULT_MS = 9000;
+/** Upper bound for `config.snapshotTtlMs`: above this a silent poll could be stale for minutes. */
+const SNAPSHOT_TTL_MAX_MS = 30 * 1000;
+
+/**
+ * Clamp `config.snapshotTtlMs` to an integer in 0..30 000, falling back to 9 000.
+ *
+ * Pure and exported so `tools/perf-check.mjs` can pin the boundaries without starting a host.
+ * `0` is a legitimate value: it disables snapshot reuse entirely (maximum disk freshness).
+ * Non-numeric / NaN / Infinity / boolean / object values are invalid and fall back to the default;
+ * numeric values outside the range also fall back to the default (no silent clamp surprises).
+ *
+ * @param {unknown} value raw config value (may be a string from YAML)
+ * @returns {number} effective TTL in ms, always 0..30 000 and 9 000 for anything invalid
+ */
+export function snapshotTtlMsFromConfig(value) {
+  if (typeof value === "boolean" || typeof value === "object") return SNAPSHOT_TTL_DEFAULT_MS;
+  if (value === undefined || value === null || value === "") return SNAPSHOT_TTL_DEFAULT_MS;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return SNAPSHOT_TTL_DEFAULT_MS;
+  if (parsed < 0 || parsed > SNAPSHOT_TTL_MAX_MS) return SNAPSHOT_TTL_DEFAULT_MS;
+  return parsed;
+}
+
+/**
+ * Lifetime of one `exists`/`bytes` stat verdict; shared by every path.
+ *
+ * The deterministic per-path TTL jitter was REMOVED on 2026-11-30 after measurement. QA's probe
+ * and `tools/perf-baseline/perf-baseline.mjs` both showed that under the real ~16 s fold cadence
+ * (the 9 s snapshot cache makes every other 8 s poll a hit) the jitter does NOT lower the
+ * single-poll `statSync` peak, and it makes the totals WORSE:
+ *   uniform 20 s   : 4 102 statSync / 163.0 ms over 10 silent polls, peak 2 051
+ *   +/-4 s jitter  : 4 102 statSync / 156.7 ms,                      peak 2 051
+ *   +/-8 s jitter  : 5 608 statSync / 230.5 ms,                      peak 2 051
+ * Widening to 36..60 s does lower the peak to 1 051, but pushes a disk deletion's visibility out
+ * to ~56 s (the accepted trade-off here is 24 s) and neutralises the `config.snapshotTtlMs` knob.
+ * Rather than keep a mechanism that looks clever and measures zero (or negative), the jitter,
+ * its helper function and every entry's per-path lifetime field were rolled back. See the fix log.
+ *
+ * The guards that measured real are kept: the snapshot cache (whose TTL is the
+ * `config.snapshotTtlMs` knob) removes every other fold, and `rememberExists()` evicts one batch
+ * of the oldest entries instead of `existsCache.clear()` so an oversized ledger never re-stats
+ * the whole table at once.
+ */
+const EXISTS_TTL_MS = 20 * 1000;
+/** Bound on the in-memory stat verdict map; oldest entries are evicted in one batch, never wiped. */
+const EXISTS_CACHE_MAX = 4000;
+
+/** Cold-session replay fan-out stays at the measured 4 until a real-machine timing run says otherwise. */
+const REPLAY_CONCURRENCY_DEFAULT = 4;
+
+/**
+ * Clamp `config.replayConcurrency` to an integer in 1..16, falling back to 4.
+ *
+ * Exposed as a pure function so the boundary is assertable without starting a host: the knob
+ * exists for `timing=1` measurements, never to silently change the default.
+ *
+ * @param {unknown} value raw config value (may be a string from YAML)
+ * @returns {number} the effective concurrency, always 1..16 and 4 for anything invalid
+ */
+export function replayConcurrencyFromConfig(value) {
+  if (typeof value === "boolean" || typeof value === "object") return REPLAY_CONCURRENCY_DEFAULT;
+  if (value === undefined || value === null || value === "") return REPLAY_CONCURRENCY_DEFAULT;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 1 || parsed > 16) {
+    return REPLAY_CONCURRENCY_DEFAULT;
+  }
+  return parsed;
+}
+
 /** Session titles barely change; re-reading them is the slowest part of a full snapshot. */
 const TITLE_TTL_MS = 30 * 60 * 1000;
 /** A live session can be renamed at any moment, so its title is re-read sooner. */
@@ -604,8 +692,15 @@ export function apply(ctx, config = {}) {
   /**
    * Replaying a cold session means decompressing one log; on a cold disk that is
    * hundreds of milliseconds each, so a few run at once instead of one after another.
+   *
+   * Read from `config.replayConcurrency` so a real machine can be measured at several fan-outs
+   * with `timing=1` without editing code. The DEFAULT IS STILL 4 — the earlier analysis said
+   * "measure first, change later", so no value is silently raised here. Invalid values (missing,
+   * non-integer, outside 1..16) fall back to 4; no profile / `cordis.patch.yml` change is needed.
    */
-  const REPLAY_CONCURRENCY = 4;
+  const REPLAY_CONCURRENCY = replayConcurrencyFromConfig(config.replayConcurrency);
+  /** Effective snapshot reuse window; reported by /api/config so timing=1 can prove it. */
+  const SNAPSHOT_TTL_MS = snapshotTtlMsFromConfig(config.snapshotTtlMs);
 
   /** Run `worker` over `items` with at most `limit` in flight; preserves order. */
   async function mapPool(items, limit, worker) {
@@ -677,6 +772,10 @@ export function apply(ctx, config = {}) {
    * the snapshot cache when a stat changed.
    *
    * Returns the names actually cleared, which is what the cache-check pins.
+   *
+   * Runtime only calls `invalidate("disk")` (from force/timing). `log` / `titles` / `engine`
+   * have no call site: those changes are represented by the data-version comparison in
+   * `handleAll` instead. The declared graph is still the single source of truth.
    */
   function invalidate(reason) {
     const cleared = [];
@@ -695,22 +794,42 @@ export function apply(ctx, config = {}) {
   }
 
   const existsCache = new Map();
-  const EXISTS_TTL_MS = 20 * 1000;
-  const EXISTS_CACHE_MAX = 4000;
 
-  /** `{ exists, bytes }`; `bytes` is null for a missing file or a stat failure. */
+  /**
+   * `exists`/`bytes` are properties of the disk right now, not of the log, so they are resolved
+   * per snapshot (see the module-level `EXISTS_TTL_MS`) instead of being baked into the cached
+   * ledger. One `statSync` answers both.
+   *
+   * Two guards live here. A dead UNC share blocks `statSync` for the whole SMB timeout
+   * (measured 20 s for one bogus row), so only local drive paths are stat'ed and every other
+   * verdict is `exists: null` ("unknown", neither hidden nor deleted). And batch LRU eviction
+   * below stops an oversized ledger from being wiped and re-stat'ed in one burst. The per-path
+   * TTL jitter that used to sit here was removed after measurement (see `EXISTS_TTL_MS`).
+   */
+  function rememberExists(path, entry) {
+    // `delete` + `set` moves a refreshed path to the end: Map order is approximate LRU.
+    existsCache.delete(path);
+    existsCache.set(path, entry);
+    if (existsCache.size <= EXISTS_CACHE_MAX) return;
+    // Evict ONE BATCH of the oldest entries, never `existsCache.clear()`: a full-table wipe made
+    // the next snapshot re-stat every path at once, which is the exact burst this avoids.
+    // `force=1` still clears deliberately through `invalidate("disk")`.
+    const target = Math.max(1, EXISTS_CACHE_MAX - Math.floor(EXISTS_CACHE_MAX / 10));
+    while (existsCache.size > target) {
+      const oldest = existsCache.keys().next().value;
+      if (oldest === undefined) break;
+      existsCache.delete(oldest);
+    }
+  }
+
+  /** `{ at, exists, bytes }`; `bytes` is null for a missing file or a stat failure. */
   function statOf(path) {
     const hit = existsCache.get(path);
     const now = Date.now();
     if (hit !== undefined && now - hit.at < EXISTS_TTL_MS) return hit;
-    // Never stat a path outside a local drive. A UNC path is resolved over SMB and a dead share
-    // blocks `statSync` for the entire SMB timeout (measured 20 s for one bogus row), which stalls
-    // the whole host event loop — the panel's own HTTP server included. The cached `null` verdict
-    // means "unknown", so the row is neither hidden nor marked deleted.
     if (!isLocalPath(path)) {
       const unknown = { at: now, exists: null, bytes: null };
-      if (existsCache.size >= EXISTS_CACHE_MAX) existsCache.clear();
-      existsCache.set(path, unknown);
+      rememberExists(path, unknown);
       return unknown;
     }
     let entry = { at: now, exists: false, bytes: null };
@@ -722,8 +841,7 @@ export function apply(ctx, config = {}) {
     } catch {
       /* missing, unreadable or gone: the row shows as deleted */
     }
-    if (existsCache.size >= EXISTS_CACHE_MAX) existsCache.clear();
-    existsCache.set(path, entry);
+    rememberExists(path, entry);
     return entry;
   }
 
@@ -781,6 +899,12 @@ export function apply(ctx, config = {}) {
    * persisted: reading 40 titles from storage costs ~1.2 s, and a restart should not pay it.
    */
   const titleCache = new Map();
+  /**
+   * Bumped only when a fetched title actually differs from the cached one. Together with
+   * `ledgerEpoch` it forms `snapshotVersion()`, the data-change half of the snapshot cache's
+   * validity rule (TTL alone would let a 9 s TTL hide a rename for the whole period).
+   */
+  let titleVersion = 0;
   let titleCacheLoaded = false;
   let titleSaveTimer = null;
   let titleRefreshTimer = null;
@@ -833,13 +957,19 @@ export function apply(ctx, config = {}) {
       fetched = new Map();
     }
     const failed = fetched.size === 0;
+    let changed = false;
     for (const id of ids) {
       const previous = titleCache.get(id);
-      const title = fetched.get(id) ?? previous?.title ?? null;
+      const fresh = fetched.get(id);
+      if (fresh !== undefined && fresh !== previous?.title) changed = true;
+      const title = fresh ?? previous?.title ?? null;
       // On failure keep the old title but retry soon instead of waiting the full TTL.
       const at = failed ? now - TITLE_TTL_MS + 30 * 1000 : now;
       titleCache.set(id, { title, at, fetchedAt: failed ? (previous?.fetchedAt ?? 0) : now });
     }
+    // A rename is a data change: the snapshot cache must not keep serving the old title for the
+    // rest of its 9 s TTL. `snapshotVersion()` reads this counter on every silent poll.
+    if (changed === true) titleVersion += 1;
     saveTitleCacheSoon();
     return fetched;
   }
@@ -2096,6 +2226,26 @@ export function apply(ctx, config = {}) {
   const snapshotCache = new Map();
 
   /**
+   * The DATA-CHANGE half of snapshot cache validity.
+   *
+   * `ledgerEpoch` moves on every real replay and on ledger-cache restore; `titleVersion` moves on a
+   * rename. Without these signals, lifting `SNAPSHOT_TTL_MS` above the 8 s poll period would let a
+   * cached payload hide a genuine change for the whole TTL. `handleAll` therefore requires BOTH
+   * "still inside the TTL" and "same data version".
+   *
+   * Disk changes are deliberately NOT a version signal: a Round-2 disk epoch plus full stat re-scan
+   * was measured by QA as a net regression (statSync +39 %, silent-poll CPU +9..17 %) and was rolled
+   * back per the second-round spec. A disk change instead surfaces at the next fold once
+   * `SNAPSHOT_TTL_MS` expires; lower `config.snapshotTtlMs` (or 0) to shorten that window.
+   * `rev` / `channelRev` / `generatedAt` / `truncated` / `maxSessions` are NOT recomputed on a hit:
+   * the very same payload object is returned, so the client's "same rev -> skip re-render" rule
+   * (`114-data.js`) is untouched. `invalidate()` still clears the snapshot for disk/log/titles.
+   */
+  function snapshotVersion() {
+    return ledgerEpoch + ":" + titleVersion;
+  }
+
+  /**
    * The panel's row carries only `reads` / `writes`; the engine's per-call timeline (the `uses[]`
    * list) is what item #10 phase 2 surfaces through the file-uses route. The disk projection
    * deliberately drops `uses`, so the route answers from a short-lived replay cache: a fresh
@@ -2151,10 +2301,11 @@ export function apply(ctx, config = {}) {
 
   function rememberSnapshot(key, payload) {
     const now = Date.now();
+    const version = snapshotVersion();
     snapshotCache.delete(key);
-    snapshotCache.set(key, { at: now, payload });
+    snapshotCache.set(key, { at: now, version: version, payload: payload });
     for (const [stored, entry] of snapshotCache) {
-      if (now - entry.at >= SNAPSHOT_TTL_MS) snapshotCache.delete(stored);
+      if (now - entry.at >= SNAPSHOT_TTL_MS || entry.version !== version) snapshotCache.delete(stored);
     }
     while (snapshotCache.size > SNAPSHOT_CACHE_MAX) {
       const oldest = snapshotCache.keys().next().value;
@@ -2168,9 +2319,10 @@ export function apply(ctx, config = {}) {
     const scope = url.searchParams.get("scope") === "current" ? "current" : "all";
     const force = url.searchParams.get("force") === "1";
     const timing = url.searchParams.get("timing") === "1";
-    // force=1 already bypasses the snapshot and replay floors; it must also drop the 20 s stat
-    // cache, or the row's "deleted" mark (and the menu's "re-check") would answer from the same
-    // stale stat the user just asked to refresh.
+    // force=1 already bypasses the snapshot and replay floors; it must also drop the shared
+    // stat cache, or the row's "deleted" mark (and the menu's "re-check") would answer from the
+    // same stale stat the user just asked to refresh. `invalidate("disk")` clears exists AND
+    // snapshot (see CACHE_GRAPH), so the deliberate refresh is never served from either cache.
     if (force || timing) invalidate("disk");
     const limitParam = Number(url.searchParams.get("limit"));
     const limit = limitParam > 0 ? Math.min(300, Math.max(1, Math.floor(limitParam))) : maxSessions;
@@ -2178,8 +2330,14 @@ export function apply(ctx, config = {}) {
     try {
       let data = null;
       if (!force && !timing) {
+        // TTL + data version: a silent poll inside one 8 s period is free, but any real replay or
+        // rename (snapshotVersion changed) forces a fresh fold immediately. Disk changes have NO
+        // version signal - they surface at the next fold after `SNAPSHOT_TTL_MS` expires; see the
+        // measured freshness trade-off in fix-log-perf-2026-11-30.md.
         const hit = snapshotCache.get(key);
-        if (hit !== undefined && Date.now() - hit.at < SNAPSHOT_TTL_MS) data = hit.payload;
+        if (hit !== undefined && hit.version === snapshotVersion() && Date.now() - hit.at < SNAPSHOT_TTL_MS) {
+          data = hit.payload;
+        }
       }
       if (data === null) {
         // Only a silent poll gets the floor; 刷新 (force=1) and diagnostics (timing=1) replay.
@@ -2514,6 +2672,11 @@ export function apply(ctx, config = {}) {
     return {
       debug: config.debug === true,
       maxSessions,
+      // Effective cold-replay fan-out (default 4, config.replayConcurrency clamped to 1..16)
+      // and effective snapshot TTL (default 9 000, config.snapshotTtlMs clamped to 0..30 000).
+      // Reported so a `timing=1` run can prove which knobs were actually live without guessing.
+      replayConcurrency: REPLAY_CONCURRENCY,
+      snapshotTtlMs: SNAPSHOT_TTL_MS,
       observed,
       plugin: { version: PLUGIN_VERSION },
       runtime: {
