@@ -684,7 +684,10 @@
 
       react.useEffect(function () {
         if (toast === null) return undefined;
-        var timer = setTimeout(function () { setToast(null); }, 4000);
+        // P0-③: an error toast must outlive a success toast — 4s was long enough to miss it,
+        // yet the message carried the reason a copy / refresh failed.
+        var ms = toast.kind === "error" ? 8000 : 4000;
+        var timer = setTimeout(function () { setToast(null); }, ms);
         return function () { clearTimeout(timer); };
       }, [toast]);
 
@@ -1393,16 +1396,27 @@
 
       // One slot that is always present in the tree: offline and "served from cache" notes
       // must not shift the list to another child index (that would remount it).
+      // P0-③: a failed refresh is an error, not a warning. Give it the danger tint, an assertive
+      // live region, and a REAL button (keyboard-reachable) — the old clickable text tail offered
+      // no focus target and no obvious retry affordance.
       var notice = offline !== null
         ? h("div", {
-          style: S.notice,
-          role: "status",
-          title: t("toast.backgroundFailed"),
-          onClick: function () {
-            setOffline(null);
-            fetchScope(scopeRef.current, function () { return true; }, { force: true, silent: true });
-          }
-        }, t("toast.refreshFailed") + offline + t("toast.clickRetry"))
+          style: S.noticeError,
+          role: "alert",
+          "data-offline": "1",
+          title: t("toast.backgroundFailed")
+        },
+          h("span", { style: { flex: "1 1 auto", minWidth: 0 } }, t("toast.refreshFailed") + offline),
+          h("button", {
+            type: "button",
+            style: S.noticeRetry,
+            onClick: function (event) {
+              event.stopPropagation();
+              setOffline(null);
+              fetchScope(scopeRef.current, function () { return true; }, { force: true, silent: true });
+            }
+          }, t("toast.retry"))
+        )
         : null;
 
       // Kept in the tree even when hidden: a new child index would remount the list.

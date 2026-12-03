@@ -329,7 +329,34 @@
         // at 380px the row is already at its width budget, and "R2/W1 \u00b7 4.2 KB" is one fact
         // about the file's footprint rather than two unrelated ones.
         react.createElement("span", { style: S.io }, t("row.read") + (file.reads || 0) + t("row.writeSlash") + (file.writes || 0) + rowSize(file)),
-        react.createElement("span", { style: S.times }, rowTime(file, props.mode))
+        react.createElement("span", { style: S.times }, rowTime(file, props.mode)),
+        // P0-④: one visible, mouse-discoverable entry to the row menu. tabIndex=-1 keeps the
+        // card's single roving Tab stop intact; Shift+F10 / right-click / this button all open
+        // the same menu via the same props.onMenu(event, file) dispatcher.
+        react.createElement("button", {
+          type: "button",
+          tabIndex: -1,
+          style: S.rowMenuBtn,
+          "data-row-menu": "1",
+          "aria-label": t("row.menuLabel", { name: file.name }),
+          title: t("row.menuLabel", { name: file.name }),
+          onFocus: ringOn,
+          onBlur: ringOff,
+          onClick: function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            var rect = event.currentTarget.getBoundingClientRect();
+            props.onMenu({
+              clientX: rect.left + rect.width / 2,
+              clientY: rect.bottom + 2,
+              currentTarget: event.currentTarget,
+              preventDefault: function () {},
+              stopPropagation: function () {}
+            }, file);
+          },
+          onMouseEnter: function (event) { event.currentTarget.style.opacity = "1"; },
+          onMouseLeave: function (event) { event.currentTarget.style.opacity = "0.55"; }
+        }, "\u22EF")
       );
     }, function (prev, next) {
       return prev.file === next.file && prev.query === next.query

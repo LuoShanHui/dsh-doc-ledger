@@ -207,6 +207,7 @@ window.__ModuleLoader__.load({
 
       // row (file)
       "row.missingSuffix": "（文件已不存在）",
+"row.menuLabel": "{name}：更多操作",
       "row.ariaSuffix": "，回车打开预览，Shift+回车快速查看，Shift+F10 打开菜单",
       "row.hoverHint": "　·　悬停看完整路径；右键菜单可复制完整路径",
       "row.keyboardHint": "点击 = 宿主渲染 · Shift+回车 = 插件原文 · Shift+F10 = 行菜单",
@@ -283,8 +284,8 @@ window.__ModuleLoader__.load({
       "toast.refreshed": "已刷新",
       "toast.refreshFailed": "刷新失败：",
       "ui.sep": "　·　",
-      "toast.clickRetry": "　点击重试",
-      "toast.backgroundFailed": "后台刷新失败，显示的是上次成功的数据",
+            "toast.backgroundFailed": "后台刷新失败，显示的是上次成功的数据",
+"toast.retry": "重试",
       "toast.copiedContent": "已复制内容",
       "toast.hostPreviewUnavailable": "当前宿主没有文档预览能力，无法查看这类文件",
 
@@ -638,6 +639,7 @@ window.__ModuleLoader__.load({
       "search.keyboardHint": "Ctrl+K focuses search · Shift+Enter opens raw text · Shift+F10 opens the row menu",
 
       "row.missingSuffix": " (file no longer exists)",
+"row.menuLabel": "{name}: more actions",
       "row.ariaSuffix": ", Enter to preview, Shift+Enter for quick look, Shift+F10 for menu",
       "row.hoverHint": "  ·  Hover for the full path; use the row menu to copy it",
       "row.keyboardHint": "Click = host preview · Shift+Enter = plugin raw text · Shift+F10 = row menu",
@@ -710,8 +712,8 @@ window.__ModuleLoader__.load({
       "toast.refreshed": "Refreshed",
       "toast.refreshFailed": "Refresh failed: ",
       "ui.sep": "  ·  ",
-      "toast.clickRetry": "  click to retry",
-      "toast.backgroundFailed": "Background refresh failed; showing last successful data",
+            "toast.backgroundFailed": "Background refresh failed; showing last successful data",
+"toast.retry": "Retry",
       "toast.copiedContent": "Content copied",
       "toast.hostPreviewUnavailable": "This host has no document preview, so this file cannot be viewed here",
 
@@ -1484,6 +1486,7 @@ window.__ModuleLoader__.load({
       border: "var(--dsw-alias-border-l1, #dfe3e8)",
       borderStrong: "var(--dsw-alias-border-l2, #c7ccd4)",
       accent: "var(--dsw-alias-brand-primary, #3b6fe0)",
+      info: "var(--dsw-alias-state-info-primary, #2f7fb8)",
       danger: "var(--dsw-alias-state-error-primary, #c0392b)",
       success: "var(--dsw-alias-state-success-primary, #12805c)",
       warn: "var(--dsw-alias-state-warn-primary, #a86512)"
@@ -1505,14 +1508,14 @@ window.__ModuleLoader__.load({
       text: "#1c1f23", textDim: "#5c626b", textFaint: "#8a919b",
       bg: "#ffffff", bgSoft: "#f4f5f7", bgBase: "#ffffff", bgOverlay: "#ffffff",
       border: "#dfe3e8", borderStrong: "#c7ccd4",
-      accent: "#3b6fe0", danger: "#c0392b", success: "#12805c", warn: "#a86512"
+      accent: "#3b6fe0", info: "#2f7fb8", danger: "#c0392b", success: "#12805c", warn: "#a86512"
     };
 
     var DARK = {
       text: "#e6e8ec", textDim: "#a3a9b3", textFaint: "#767d88",
       bg: "#1e2126", bgSoft: "#171a1e", bgBase: "#131518", bgOverlay: "#262a30",
       border: "#343941", borderStrong: "#444b55",
-      accent: "#6b93ff", danger: "#ff6b6b", success: "#4ec9a0", warn: "#e0a030"
+      accent: "#6b93ff", info: "#7fb3d9", danger: "#ff6b6b", success: "#4ec9a0", warn: "#e0a030"
     };
 
     /** Theme tokens first (which is what follows DSH); literals are only a fallback. */
@@ -1575,6 +1578,9 @@ window.__ModuleLoader__.load({
         borderStrong: TOKEN.borderStrong,
         borderSoft: "color-mix(in oklab, " + TOKEN.border + " 55%, transparent)",
         accent: accent,
+        info: TOKEN.info,
+        infoSoft: "color-mix(in oklab, " + TOKEN.info + " 14%, transparent)",
+        infoBorder: "color-mix(in oklab, " + TOKEN.info + " 30%, transparent)",
         accentSoft: "color-mix(in oklab, " + accent + " 14%, transparent)",
         accentBorder: "color-mix(in oklab, " + accent + " 72%, transparent)",
         danger: TOKEN.danger,
@@ -1739,6 +1745,11 @@ window.__ModuleLoader__.load({
         // a narrow sidebar. Colours come from the theme palette (both density themes inherit this).
         summaryNote: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.borderSoft },
         notice: { padding: "4px 8px", fontSize: "11px", color: c.warn, background: c.warnSoft, cursor: "pointer" },
+        // P0-③: the offline / read-failure notice is an ERROR, not a warning: it gets the danger
+        // tint and a real, focusable retry button instead of a clickable text tail. The warn
+        // notice above stays for capability / degraded notes (info-class).
+        noticeError: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.danger, background: c.dangerSoft, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" },
+        noticeRetry: { border: "1px solid " + c.danger, borderRadius: c.radius.sm, background: "transparent", color: c.danger, fontSize: "11px", lineHeight: 1, height: "20px", padding: "0 8px", cursor: "pointer", font: "inherit", flex: "0 0 auto", whiteSpace: "nowrap" },
         // N1: scroll containers opt into the theme-aware scrollbar. The inline custom
         // properties come from scrollbarStyle(c); the pseudo-element rules that read them
         // are installed once by installScrollbarStyles() (see above).
@@ -1757,6 +1768,11 @@ window.__ModuleLoader__.load({
         rowAlt: { background: "transparent" },
         rowMissing: { opacity: 0.5 },
         mark: { background: c.mark, color: "inherit", borderRadius: "2px", padding: "0 1px" },
+        // P0-④: the row-tail "⋯" affordance. Every row capability (quick look, open-with,
+        // reveal, copy, favourite, note, jump) lived only in right-click / Shift+F10 — a
+        // discoverability trap for mouse users. A real button in the row, visually quiet
+        // until hover; it does not create a second Tab stop (see FileRow tabIndex).
+        rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", font: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
         tagMissing: { padding: "0 4px", borderRadius: "3px", background: c.dangerSoft, color: c.danger, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         filterBar: { display: "flex", alignItems: "center", gap: "4px", padding: "4px 8px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap" },
         // Level 2 refines level 1, so it is drawn as a nested row instead of a second peer filter
@@ -1806,8 +1822,8 @@ window.__ModuleLoader__.load({
         // Three tiers, and only three: name is the anchor, path is context, counters are metadata.
         name: { fontWeight: 500, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "46%", flex: "0 1 auto", minWidth: 0 },
         dir: { color: c.textFaint, fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "1 1 0", minWidth: 0 },
-        io: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", fontVariantNumeric: "tabular-nums", textAlign: "right", minWidth: "32px" },
-        times: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums", fontSize: "10px", textAlign: "right", minWidth: "70px" },
+        io: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "11px", fontVariantNumeric: "tabular-nums", textAlign: "right", minWidth: "34px" },
+        times: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums", fontSize: "11px", textAlign: "right", minWidth: "74px" },
         tag: { padding: "0 5px", borderRadius: "3px", background: c.accentSoft, color: c.accent, whiteSpace: "nowrap", maxWidth: "88px", overflow: "hidden", textOverflow: "ellipsis", flex: "0 0 auto", fontSize: "10px" },
         empty: { padding: "24px 12px", textAlign: "center", color: c.textFaint, fontSize: "12px" },
         modal: { position: "fixed", inset: 0, background: c.scrim, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: "24px" },
@@ -1838,9 +1854,11 @@ window.__ModuleLoader__.load({
         // keys, so both themes inherit the same shapes.
         createdTag: { padding: "0 4px", borderRadius: "3px", background: c.successSoft, color: c.success, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         inferredTag: { padding: "0 4px", borderRadius: "3px", background: c.warnSoft, color: c.warn, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
-        freshness: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums" },
-        coverage: { padding: "3px 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "14px", borderBottom: "1px solid " + c.borderSoft },
-        degraded: { padding: "5px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.warnBorder },
+        freshness: { color: c.textFaint, fontSize: "11px", whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums" },
+        coverage: { padding: "3px 8px 4px", color: c.textFaint, fontSize: "11px", lineHeight: "14px", borderBottom: "1px solid " + c.borderSoft },
+        // P0-③: capability notes are informational (the panel still works), not warnings.
+        // Separate them from real errors / warnings by tone.
+        degraded: { padding: "5px 8px", fontSize: "11px", lineHeight: "15px", color: c.info, background: c.infoSoft, borderBottom: "1px solid " + c.infoBorder },
         skeleton: { padding: "4px 10px 8px", color: c.textFaint, fontSize: "10px", lineHeight: "16px" },
         // U18: the placeholder rows now match the real row height / density (ROW_H), so a lazy
         // card that fills in does not jump the content under the pointer.
@@ -1938,6 +1956,10 @@ window.__ModuleLoader__.load({
         filterChip: Object.assign({}, base.filterChip, { height: "22px", padding: "0 10px", background: c.bg }),
         filterChipOn: Object.assign({}, base.filterChipOn, { height: "22px", padding: "0 10px" }),
         name: Object.assign({}, base.name, { fontWeight: 600 }),
+        // U18 fix: the compact base derives skeletonRow from ROW_H (22px), but this theme's
+        // real rows are 28px, so lazy fill-ins jumped 6px under the pointer. The placeholder
+        // must copy the row height it is standing in for; one source: this theme's own row.
+        skeletonRow: Object.assign({}, base.skeletonRow, { height: "28px" }),
         moreRow: Object.assign({}, base.moreRow, { height: "30px" }),
         empty: Object.assign({}, base.empty, { padding: "40px 16px" })
       });
@@ -3340,7 +3362,34 @@ window.__ModuleLoader__.load({
         // at 380px the row is already at its width budget, and "R2/W1 \u00b7 4.2 KB" is one fact
         // about the file's footprint rather than two unrelated ones.
         react.createElement("span", { style: S.io }, t("row.read") + (file.reads || 0) + t("row.writeSlash") + (file.writes || 0) + rowSize(file)),
-        react.createElement("span", { style: S.times }, rowTime(file, props.mode))
+        react.createElement("span", { style: S.times }, rowTime(file, props.mode)),
+        // P0-④: one visible, mouse-discoverable entry to the row menu. tabIndex=-1 keeps the
+        // card's single roving Tab stop intact; Shift+F10 / right-click / this button all open
+        // the same menu via the same props.onMenu(event, file) dispatcher.
+        react.createElement("button", {
+          type: "button",
+          tabIndex: -1,
+          style: S.rowMenuBtn,
+          "data-row-menu": "1",
+          "aria-label": t("row.menuLabel", { name: file.name }),
+          title: t("row.menuLabel", { name: file.name }),
+          onFocus: ringOn,
+          onBlur: ringOff,
+          onClick: function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            var rect = event.currentTarget.getBoundingClientRect();
+            props.onMenu({
+              clientX: rect.left + rect.width / 2,
+              clientY: rect.bottom + 2,
+              currentTarget: event.currentTarget,
+              preventDefault: function () {},
+              stopPropagation: function () {}
+            }, file);
+          },
+          onMouseEnter: function (event) { event.currentTarget.style.opacity = "1"; },
+          onMouseLeave: function (event) { event.currentTarget.style.opacity = "0.55"; }
+        }, "\u22EF")
       );
     }, function (prev, next) {
       return prev.file === next.file && prev.query === next.query
@@ -5695,7 +5744,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-11-30 19:40";
+      var BUILD_TAG = "2026-12-03 16:14";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -6296,7 +6345,10 @@ window.__ModuleLoader__.load({
 
       react.useEffect(function () {
         if (toast === null) return undefined;
-        var timer = setTimeout(function () { setToast(null); }, 4000);
+        // P0-③: an error toast must outlive a success toast — 4s was long enough to miss it,
+        // yet the message carried the reason a copy / refresh failed.
+        var ms = toast.kind === "error" ? 8000 : 4000;
+        var timer = setTimeout(function () { setToast(null); }, ms);
         return function () { clearTimeout(timer); };
       }, [toast]);
 
@@ -7005,16 +7057,27 @@ window.__ModuleLoader__.load({
 
       // One slot that is always present in the tree: offline and "served from cache" notes
       // must not shift the list to another child index (that would remount it).
+      // P0-③: a failed refresh is an error, not a warning. Give it the danger tint, an assertive
+      // live region, and a REAL button (keyboard-reachable) — the old clickable text tail offered
+      // no focus target and no obvious retry affordance.
       var notice = offline !== null
         ? h("div", {
-          style: S.notice,
-          role: "status",
-          title: t("toast.backgroundFailed"),
-          onClick: function () {
-            setOffline(null);
-            fetchScope(scopeRef.current, function () { return true; }, { force: true, silent: true });
-          }
-        }, t("toast.refreshFailed") + offline + t("toast.clickRetry"))
+          style: S.noticeError,
+          role: "alert",
+          "data-offline": "1",
+          title: t("toast.backgroundFailed")
+        },
+          h("span", { style: { flex: "1 1 auto", minWidth: 0 } }, t("toast.refreshFailed") + offline),
+          h("button", {
+            type: "button",
+            style: S.noticeRetry,
+            onClick: function (event) {
+              event.stopPropagation();
+              setOffline(null);
+              fetchScope(scopeRef.current, function () { return true; }, { force: true, silent: true });
+            }
+          }, t("toast.retry"))
+        )
         : null;
 
       // Kept in the tree even when hidden: a new child index would remount the list.

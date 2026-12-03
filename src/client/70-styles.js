@@ -88,6 +88,7 @@
       border: "var(--dsw-alias-border-l1, #dfe3e8)",
       borderStrong: "var(--dsw-alias-border-l2, #c7ccd4)",
       accent: "var(--dsw-alias-brand-primary, #3b6fe0)",
+      info: "var(--dsw-alias-state-info-primary, #2f7fb8)",
       danger: "var(--dsw-alias-state-error-primary, #c0392b)",
       success: "var(--dsw-alias-state-success-primary, #12805c)",
       warn: "var(--dsw-alias-state-warn-primary, #a86512)"
@@ -109,14 +110,14 @@
       text: "#1c1f23", textDim: "#5c626b", textFaint: "#8a919b",
       bg: "#ffffff", bgSoft: "#f4f5f7", bgBase: "#ffffff", bgOverlay: "#ffffff",
       border: "#dfe3e8", borderStrong: "#c7ccd4",
-      accent: "#3b6fe0", danger: "#c0392b", success: "#12805c", warn: "#a86512"
+      accent: "#3b6fe0", info: "#2f7fb8", danger: "#c0392b", success: "#12805c", warn: "#a86512"
     };
 
     var DARK = {
       text: "#e6e8ec", textDim: "#a3a9b3", textFaint: "#767d88",
       bg: "#1e2126", bgSoft: "#171a1e", bgBase: "#131518", bgOverlay: "#262a30",
       border: "#343941", borderStrong: "#444b55",
-      accent: "#6b93ff", danger: "#ff6b6b", success: "#4ec9a0", warn: "#e0a030"
+      accent: "#6b93ff", info: "#7fb3d9", danger: "#ff6b6b", success: "#4ec9a0", warn: "#e0a030"
     };
 
     /** Theme tokens first (which is what follows DSH); literals are only a fallback. */
@@ -179,6 +180,9 @@
         borderStrong: TOKEN.borderStrong,
         borderSoft: "color-mix(in oklab, " + TOKEN.border + " 55%, transparent)",
         accent: accent,
+        info: TOKEN.info,
+        infoSoft: "color-mix(in oklab, " + TOKEN.info + " 14%, transparent)",
+        infoBorder: "color-mix(in oklab, " + TOKEN.info + " 30%, transparent)",
         accentSoft: "color-mix(in oklab, " + accent + " 14%, transparent)",
         accentBorder: "color-mix(in oklab, " + accent + " 72%, transparent)",
         danger: TOKEN.danger,
@@ -343,6 +347,11 @@
         // a narrow sidebar. Colours come from the theme palette (both density themes inherit this).
         summaryNote: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.borderSoft },
         notice: { padding: "4px 8px", fontSize: "11px", color: c.warn, background: c.warnSoft, cursor: "pointer" },
+        // P0-③: the offline / read-failure notice is an ERROR, not a warning: it gets the danger
+        // tint and a real, focusable retry button instead of a clickable text tail. The warn
+        // notice above stays for capability / degraded notes (info-class).
+        noticeError: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.danger, background: c.dangerSoft, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" },
+        noticeRetry: { border: "1px solid " + c.danger, borderRadius: c.radius.sm, background: "transparent", color: c.danger, fontSize: "11px", lineHeight: 1, height: "20px", padding: "0 8px", cursor: "pointer", font: "inherit", flex: "0 0 auto", whiteSpace: "nowrap" },
         // N1: scroll containers opt into the theme-aware scrollbar. The inline custom
         // properties come from scrollbarStyle(c); the pseudo-element rules that read them
         // are installed once by installScrollbarStyles() (see above).
@@ -361,6 +370,11 @@
         rowAlt: { background: "transparent" },
         rowMissing: { opacity: 0.5 },
         mark: { background: c.mark, color: "inherit", borderRadius: "2px", padding: "0 1px" },
+        // P0-④: the row-tail "⋯" affordance. Every row capability (quick look, open-with,
+        // reveal, copy, favourite, note, jump) lived only in right-click / Shift+F10 — a
+        // discoverability trap for mouse users. A real button in the row, visually quiet
+        // until hover; it does not create a second Tab stop (see FileRow tabIndex).
+        rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", font: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
         tagMissing: { padding: "0 4px", borderRadius: "3px", background: c.dangerSoft, color: c.danger, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         filterBar: { display: "flex", alignItems: "center", gap: "4px", padding: "4px 8px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap" },
         // Level 2 refines level 1, so it is drawn as a nested row instead of a second peer filter
@@ -410,8 +424,8 @@
         // Three tiers, and only three: name is the anchor, path is context, counters are metadata.
         name: { fontWeight: 500, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "46%", flex: "0 1 auto", minWidth: 0 },
         dir: { color: c.textFaint, fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "1 1 0", minWidth: 0 },
-        io: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", fontVariantNumeric: "tabular-nums", textAlign: "right", minWidth: "32px" },
-        times: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums", fontSize: "10px", textAlign: "right", minWidth: "70px" },
+        io: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "11px", fontVariantNumeric: "tabular-nums", textAlign: "right", minWidth: "34px" },
+        times: { color: c.textFaint, whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums", fontSize: "11px", textAlign: "right", minWidth: "74px" },
         tag: { padding: "0 5px", borderRadius: "3px", background: c.accentSoft, color: c.accent, whiteSpace: "nowrap", maxWidth: "88px", overflow: "hidden", textOverflow: "ellipsis", flex: "0 0 auto", fontSize: "10px" },
         empty: { padding: "24px 12px", textAlign: "center", color: c.textFaint, fontSize: "12px" },
         modal: { position: "fixed", inset: 0, background: c.scrim, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: "24px" },
@@ -442,9 +456,11 @@
         // keys, so both themes inherit the same shapes.
         createdTag: { padding: "0 4px", borderRadius: "3px", background: c.successSoft, color: c.success, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         inferredTag: { padding: "0 4px", borderRadius: "3px", background: c.warnSoft, color: c.warn, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
-        freshness: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums" },
-        coverage: { padding: "3px 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "14px", borderBottom: "1px solid " + c.borderSoft },
-        degraded: { padding: "5px 8px", fontSize: "11px", lineHeight: "15px", color: c.warn, background: c.warnSoft, borderBottom: "1px solid " + c.warnBorder },
+        freshness: { color: c.textFaint, fontSize: "11px", whiteSpace: "nowrap", flex: "0 0 auto", fontVariantNumeric: "tabular-nums" },
+        coverage: { padding: "3px 8px 4px", color: c.textFaint, fontSize: "11px", lineHeight: "14px", borderBottom: "1px solid " + c.borderSoft },
+        // P0-③: capability notes are informational (the panel still works), not warnings.
+        // Separate them from real errors / warnings by tone.
+        degraded: { padding: "5px 8px", fontSize: "11px", lineHeight: "15px", color: c.info, background: c.infoSoft, borderBottom: "1px solid " + c.infoBorder },
         skeleton: { padding: "4px 10px 8px", color: c.textFaint, fontSize: "10px", lineHeight: "16px" },
         // U18: the placeholder rows now match the real row height / density (ROW_H), so a lazy
         // card that fills in does not jump the content under the pointer.
@@ -542,6 +558,10 @@
         filterChip: Object.assign({}, base.filterChip, { height: "22px", padding: "0 10px", background: c.bg }),
         filterChipOn: Object.assign({}, base.filterChipOn, { height: "22px", padding: "0 10px" }),
         name: Object.assign({}, base.name, { fontWeight: 600 }),
+        // U18 fix: the compact base derives skeletonRow from ROW_H (22px), but this theme's
+        // real rows are 28px, so lazy fill-ins jumped 6px under the pointer. The placeholder
+        // must copy the row height it is standing in for; one source: this theme's own row.
+        skeletonRow: Object.assign({}, base.skeletonRow, { height: "28px" }),
         moreRow: Object.assign({}, base.moreRow, { height: "30px" }),
         empty: Object.assign({}, base.empty, { padding: "40px 16px" })
       });

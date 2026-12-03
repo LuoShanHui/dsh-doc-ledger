@@ -43,6 +43,7 @@
 
       // row (file)
       "row.missingSuffix": "（文件已不存在）",
+"row.menuLabel": "{name}：更多操作",
       "row.ariaSuffix": "，回车打开预览，Shift+回车快速查看，Shift+F10 打开菜单",
       "row.hoverHint": "　·　悬停看完整路径；右键菜单可复制完整路径",
       "row.keyboardHint": "点击 = 宿主渲染 · Shift+回车 = 插件原文 · Shift+F10 = 行菜单",
@@ -119,8 +120,8 @@
       "toast.refreshed": "已刷新",
       "toast.refreshFailed": "刷新失败：",
       "ui.sep": "　·　",
-      "toast.clickRetry": "　点击重试",
-      "toast.backgroundFailed": "后台刷新失败，显示的是上次成功的数据",
+            "toast.backgroundFailed": "后台刷新失败，显示的是上次成功的数据",
+"toast.retry": "重试",
       "toast.copiedContent": "已复制内容",
       "toast.hostPreviewUnavailable": "当前宿主没有文档预览能力，无法查看这类文件",
 
@@ -474,6 +475,7 @@
       "search.keyboardHint": "Ctrl+K focuses search · Shift+Enter opens raw text · Shift+F10 opens the row menu",
 
       "row.missingSuffix": " (file no longer exists)",
+"row.menuLabel": "{name}: more actions",
       "row.ariaSuffix": ", Enter to preview, Shift+Enter for quick look, Shift+F10 for menu",
       "row.hoverHint": "  ·  Hover for the full path; use the row menu to copy it",
       "row.keyboardHint": "Click = host preview · Shift+Enter = plugin raw text · Shift+F10 = row menu",
@@ -546,8 +548,8 @@
       "toast.refreshed": "Refreshed",
       "toast.refreshFailed": "Refresh failed: ",
       "ui.sep": "  ·  ",
-      "toast.clickRetry": "  click to retry",
-      "toast.backgroundFailed": "Background refresh failed; showing last successful data",
+            "toast.backgroundFailed": "Background refresh failed; showing last successful data",
+"toast.retry": "Retry",
       "toast.copiedContent": "Content copied",
       "toast.hostPreviewUnavailable": "This host has no document preview, so this file cannot be viewed here",
 
