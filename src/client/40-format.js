@@ -30,6 +30,28 @@
       other: "category.other"
     };
 
+    /**
+     * The order the type chips are drawn in, everywhere.
+     *
+     * P1: it replaced "sort by how many files are in it", which is useful for spotting the largest
+     * family but actively hostile for the second click — every keystroke in the search box re-ranked
+     * the chips, so the one you were about to un-tick slid out from under the pointer. A filter is a
+     * stable set of switches, not a leaderboard; the counts are still there for anyone who wants to
+     * find the big family, and a fixed order means muscle memory works.
+     *
+     * Derived from `CATEGORY_LABEL` so a new family cannot be added to the dictionary and forgotten
+     * here — the same reason the colour table and the label table are keyed alike.
+     */
+    var CATEGORY_ORDER = Object.keys(CATEGORY_LABEL);
+    var CATEGORY_RANK = {};
+    CATEGORY_ORDER.forEach(function (name, position) { CATEGORY_RANK[name] = position; });
+
+    /** Sort position for a family; unknown families go last rather than scattering. */
+    function categoryRank(category) {
+      var rank = CATEGORY_RANK[category];
+      return rank === undefined ? CATEGORY_ORDER.length : rank;
+    }
+
     function categoryColor(category) {
       return CATEGORY_COLOR[category] || CATEGORY_COLOR.other;
     }

@@ -297,6 +297,10 @@
       "summary.countSessions_one": " {n} 个会话",
       "summary.countSessions_other": " {n} 个会话",
       "summary.onlyRecentLine": "　（仅最近 {shown} 个会话，共 {total}）",
+      // P0-③ The screen-reader announcement of the result count. Written as a full sentence, not a
+      // fragment, because a live region is read in isolation with no visual context around it.
+      "summary.announceFiltered": "筛选后 {files} 个文件，{sessions} 个会话",
+      "summary.announceClear": "筛选已清除，共 {files} 个文件",
       "summary.onlyRecentLine_one": "　（仅最近 {shown} 个会话，共 {total}）",
       "summary.onlyRecentLine_other": "　（仅最近 {shown} 个会话，共 {total}）",
       "summary.loadEarlier": "加载更早的会话",
@@ -312,6 +316,9 @@
       "empty.loadingReplayHint": "这是预期的一次性耗时，不是卡死；请稍候，不要重复刷新面板",
       "filter.typePick": "类型",
       "filter.noTypes": "没有可选类型",
+      // P1-② A family that is only partly ticked (its extensions are) is still in the filter; the
+      // chip says which part. The tooltip spells out what clicking it would do.
+      "filter.familySubTitle": "{family}：只筛了 {exts}（点一下改为整个{family}）",
       "filter.noExt": "无扩展名",
       "filter.extPick": "扩展名",
       "filter.extLevel": "细分",
@@ -715,6 +722,8 @@
       "summary.countSessions_one": " {n} session",
       "summary.countSessions_other": " {n} sessions",
       "summary.onlyRecentLine": "  (latest {shown} sessions of {total})",
+      "summary.announceFiltered": "Filtered: {files} files in {sessions} sessions",
+      "summary.announceClear": "Filters cleared: {files} files",
       "summary.onlyRecentLine_one": "  (latest {shown} session of {total})",
       "summary.onlyRecentLine_other": "  (latest {shown} sessions of {total})",
       "summary.loadEarlier": "Load earlier sessions",
@@ -729,6 +738,7 @@
       "empty.loadingReplayHint": "This one-off delay is expected, not a freeze; please wait rather than refreshing the panel",
       "filter.typePick": "Type",
       "filter.noTypes": "No types to pick",
+      "filter.familySubTitle": "{family}: narrowed to {exts} (click for all of {family})",
       "filter.noExt": "(none)",
       "filter.extPick": "Extensions",
       "filter.extLevel": "Narrow",

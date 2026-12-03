@@ -1240,6 +1240,24 @@
         expandAllButton
       ) : null;
 
+      // P0-③ The result count, announced exactly once per change.
+      //
+      // The visual count lives inside a nowrap/ellipsis summary line, so a screen reader either reads
+      // a truncated string or (past the ellipsis) nothing at all. This region carries one complete
+      // sentence and is always mounted: a live region must exist before its text changes, or the
+      // change is not announced. The number is derived from the same `visible.files` the chips
+      // promise, so the announcement and the list cannot disagree.
+      var announceText = filterActive === true
+        ? t("summary.announceFiltered", { files: visible.files, sessions: visible.sessions })
+        : t("summary.announceClear", { files: visible.files });
+      var announceLine = ready === true ? h("div", {
+        style: S.srOnly,
+        role: "status",
+        "aria-live": "polite",
+        "aria-atomic": "true",
+        "data-filter-announce": filterActive === true ? "1" : "0"
+      }, announceText) : null;
+
       // U17: always in the tree, only display-toggled. A conditional node here would shift every
       // later child index and remount the list (see the stability note above the list body).
       // A narrow sidebar can truncate a nowrap summary, but this note has its own wrapping line.
@@ -1432,13 +1450,20 @@
        * terms, so a number in the panel is the number of rows the reader gets after ticking it.
        */
       // Drives the reset control: either level of the type filter counts, plus "only deleted".
+      //
+      // P0-① The census goes through the SAME condition set as the rows, minus the two type terms:
+      // a family's number is "how many rows ticking this family would add". It used to hand-filter
+      // four booleans here, and that hand-written copy never learned about `favouriteOnly` — with
+      // "favourites only" armed a starred .java row left the doc chip advertising 6 while clicking
+      // it produced 0 rows. That is the third channel of the same defect class the deleted/inferred
+      // chips were fixed for on 2026-11-25; the fix is to stop hand-assembling the predicate, so a
+      // sixth term cannot drift here either.
+      var censusConditions = filterConditions({ query: query, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
       var typeTree = [];
       var censusByFamily = {};
       sessions.forEach(function (session) {
         (session.files || []).forEach(function (file) {
-          if (deletedOnly === true && file.exists !== false) return;
-          if (inferredOnly === true && file.created !== "inferred") return;
-          if (!matches(file, query)) return;
+          if (rowPasses(file, censusConditions) !== true) return;
           var family = String(file.category || "other");
           censusByFamily[family] = censusByFamily[family] || [];
           censusByFamily[family].push(file);
@@ -1452,7 +1477,35 @@
           exts: exts
         });
       });
-      typeTree.sort(function (left, right) { return right.count - left.count || left.key.localeCompare(right.key); });
+      // P0-② A ticked condition must never disappear from the row that owns it.
+      //
+      // The census answers "how many rows would this tick add", so a query or a view toggle can
+      // legitimately drive a family — or one of its extensions — to 0. Pushing only census results
+      // meant the chip vanished while the filter stayed armed: the panel showed a clean type row
+      // and an empty list with nothing naming the culprit, and if focus was on that chip it fell
+      // back to <body>, dropping keyboard readers out of the filter entirely.
+      //
+      // Selected families and selected extensions are therefore re-added with count 0 when the
+      // census dropped them. "0 and ticked" reads as "armed but nothing left", which is exactly
+      // what the empty state is about to explain.
+      var censusHas = {};
+      typeTree.forEach(function (entry) { censusHas[entry.key] = true; });
+      var addSelectedFamily = function (name) {
+        if (censusHas[name] === true) return;
+        censusHas[name] = true;
+        // Its ticked extensions travel with it, so the second row can still show what is armed.
+        var exts = selectedExts.filter(function (pair) { return pair.family === name; })
+          .map(function (pair) { return { ext: pair.ext, count: 0 }; });
+        typeTree.push({ key: name, count: 0, exts: exts, selectedOnly: true });
+      };
+      families.forEach(addSelectedFamily);
+      selectedExts.forEach(function (pair) { addSelectedFamily(pair.family); });
+      // P1-③ A fixed order, not the count order. The count is still printed on every chip and still
+      // drives the extension row, but the CHIP POSITIONS must not move when the data narrows: with
+      // count ordering, typing one character into the search box re-ranked the row, so the chip the
+      // reader was reaching for slid away mid-gesture. Selected families stay visible because
+      // P0-② re-added them, and they keep their canonical position for the same reason.
+      typeTree.sort(function (left, right) { return categoryRank(left.key) - categoryRank(right.key) || left.key.localeCompare(right.key); });
 
       // --- three inline rows -------------------------------------------------
       // Row 1: every family present in the data, wrapped, multi-select.
@@ -1463,21 +1516,63 @@
       // second level behind a click and made the whole feature look like a single dropdown;
       // three flat rows show the state continuously and cost no extra interaction.
       var familyRow = [];
+      // P1-② A family narrowed to some of its extensions is still IN the filter, and the chip has to
+      // say so. It used to render fully un-pressed ("code is off") while "code/java" sat pressed on
+      // the row below — the row that names the family contradicted the row that narrows it, and the
+      // silent swap from "all of code" to "code/java" had no visual trace.
+      //
+      // The chip now reads "代码 ▸ java": one token that spells out both levels and their nesting.
+      // Clicking it still means "give me all of this family" (an explicit widening), which the
+      // breadcrumb announces in advance — the "▸ java" half is exactly what the click removes.
+      var subExtsOf = function (key) {
+        return selectedExts.filter(function (pair) { return pair.family === key; })
+          .map(function (pair) { return pair.ext === "" ? t("filter.noExt") : pair.ext; });
+      };
       typeTree.forEach(function (family) {
-        var on = typeFilter.families[family.key] === true;
+        var wholeFamily = typeFilter.families[family.key] === true;
+        var subExts = wholeFamily === true ? [] : subExtsOf(family.key);
+        var participates = wholeFamily === true || subExts.length > 0;
+        // The number has to describe the state the chip is IN, not the family it belongs to. A
+        // breadcrumb reading "doc ▸ md 6" while the list holds 5 is the same lie T1 was about, one
+        // level down: with a subset ticked the count is the union of those extensions' census rows.
+        var shownCount = family.count;
+        if (subExts.length > 0) {
+          var tickedBuckets = typeFilter.exts[family.key] || {};
+          shownCount = (family.exts || []).reduce(function (total, entry) {
+            return tickedBuckets[entry.ext] === true ? total + (entry.count || 0) : total;
+          }, 0);
+        }
+        var label = categoryLabel(family.key) + (subExts.length > 0 ? "\u00a0\u25b8\u00a0" + subExts.join(" / ") : "");
+        // O9: "0 rows AND not armed" is not an action — say so without moving it. An armed chip is
+        // always live (pressing it is how you disarm it), and a chip with rows is live because it
+        // narrows to something. The style is the only difference: same slot, same aria-pressed, so
+        // the row never reflows and assistive tech still reads a toggle, not a missing control.
+        var dead = participates !== true && family.count === 0;
         familyRow.push(h("button", {
           key: "tf:" + family.key,
           type: "button",
-          style: on ? S.typeChipOn : S.typeChip,
-          "data-dl-hover-chip": on ? "on" : "off",
-          "aria-pressed": on,
-          title: categoryLabel(family.key) + " \u00b7 " + family.count,
+          style: participates === true ? S.typeChipOn : (dead === true ? S.typeChipDead : S.typeChip),
+          "data-dl-hover-chip": participates === true ? "on" : "off",
+          "data-family-sub": subExts.length > 0 ? "1" : "0",
+          "data-chip-dead": dead === true ? "1" : "0",
+          "aria-disabled": dead === true ? "true" : null,
+          "aria-pressed": participates,
+          title: subExts.length > 0
+            ? t("filter.familySubTitle", { family: categoryLabel(family.key), exts: subExts.join(t("condition.sep")) })
+            : categoryLabel(family.key) + " \u00b7 " + family.count,
           onFocus: ringOn,
           onBlur: ringOff,
-          onClick: function (event) { event.stopPropagation(); pickFamily(family.key); }
+          onClick: function (event) {
+            event.stopPropagation();
+            // A dead chip is a no-op, not a filter that empties the list. It is not `disabled`
+            // because a disabled button is not focusable, which would silently shorten the Tab
+            // order as the data changes.
+            if (dead === true) return;
+            pickFamily(family.key);
+          }
         },
-          h("span", null, categoryLabel(family.key)),
-          h("span", { style: on ? S.chipCountOn : S.chipCount }, String(family.count))
+          h("span", null, label),
+          h("span", { style: participates === true ? S.chipCountOn : S.chipCount }, String(shownCount))
         ));
       });
       // U8: a caption marks where the remembered "筛选条件" end and the transient "视图状态"
@@ -1503,6 +1598,20 @@
         onClick: function (event) { event.stopPropagation(); toggleRemember(); }
       }, t("filter.remember")));
 
+      // O9 extended to the three view toggles: "0 rows and not armed" is not an action here either.
+      // It looked identical to a usable toggle, so the reader pressed it to find out and got an empty
+      // list. An ARMED toggle keeps the live style at 0 — pressing it is how you turn it off.
+      var viewChipStyle = function (armed, count) {
+        if (armed === true) return S.typeChipOn;
+        return count === 0 ? S.typeChipDead : S.typeChip;
+      };
+      var viewChipDeadAttr = function (armed, count) {
+        return armed !== true && count === 0 ? "true" : null;
+      };
+      var viewChipDeadFlag = function (armed, count) {
+        return armed !== true && count === 0 ? "1" : "0";
+      };
+
       // "Deleted only" rides at the end of the family row: it is a view over the whole list rather
       // than a type, but it belongs to the same "what am I looking at" question, and giving it a
       // row of its own made the filter bar four rows tall for a single toggle.
@@ -1516,8 +1625,10 @@
       familyRow.push(h("button", {
         key: "tf:deleted",
         type: "button",
-        style: deletedArmed === true ? S.typeChipOn : S.typeChip,
+        style: viewChipStyle(deletedArmed, deletedCount),
         "data-dl-hover-chip": deletedArmed === true ? "on" : "off",
+        "data-chip-dead": viewChipDeadFlag(deletedArmed, deletedCount),
+        "aria-disabled": viewChipDeadAttr(deletedArmed, deletedCount),
         "aria-pressed": deletedArmed,
         // Only the armed-and-empty combination gets the longer wording; an armed toggle that
         // does have matches keeps its normal label, or the tooltip would claim an empty result
@@ -1532,6 +1643,10 @@
         onBlur: ringOff,
         onClick: function (event) {
           event.stopPropagation();
+          // O9: a 0-and-unarmed toggle is a no-op — arming it can only produce an empty list. It stays
+          // focusable (a real `disabled` button would silently shorten the Tab order), so the guard
+          // lives here. Once armed it is live again: that is how the reader turns it back off.
+          if (viewChipDeadFlag(deletedArmed, deletedCount) === "1") return;
           setDeletedOnly(function (previous) { return previous !== true; });
         }
       },
@@ -1546,8 +1661,10 @@
       familyRow.push(h("button", {
         key: "tf:inferred",
         type: "button",
-        style: inferredArmed === true ? S.typeChipOn : S.typeChip,
+        style: viewChipStyle(inferredArmed, inferredCount),
         "data-dl-hover-chip": inferredArmed === true ? "on" : "off",
+        "data-chip-dead": viewChipDeadFlag(inferredArmed, inferredCount),
+        "aria-disabled": viewChipDeadAttr(inferredArmed, inferredCount),
         "aria-pressed": inferredArmed,
         "aria-label": inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
         title: inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
@@ -1555,6 +1672,7 @@
         onBlur: ringOff,
         onClick: function (event) {
           event.stopPropagation();
+          if (viewChipDeadFlag(inferredArmed, inferredCount) === "1") return;
           setInferredOnly(function (previous) { return previous !== true; });
         }
       },
@@ -1567,8 +1685,10 @@
       familyRow.push(h("button", {
         key: "tf:favourite",
         type: "button",
-        style: favouriteArmed === true ? S.typeChipOn : S.typeChip,
+        style: viewChipStyle(favouriteArmed, favouriteCount),
         "data-dl-hover-chip": favouriteArmed === true ? "on" : "off",
+        "data-chip-dead": viewChipDeadFlag(favouriteArmed, favouriteCount),
+        "aria-disabled": viewChipDeadAttr(favouriteArmed, favouriteCount),
         "aria-pressed": favouriteArmed,
         "data-favourite-toggle": "1",
         "aria-label": favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
@@ -1577,6 +1697,7 @@
         onBlur: ringOff,
         onClick: function (event) {
           event.stopPropagation();
+          if (viewChipDeadFlag(favouriteArmed, favouriteCount) === "1") return;
           setFavouriteOnly(function (previous) { return previous !== true; });
         }
       },
@@ -1611,12 +1732,27 @@
       // layout without one: 43 extensions at 325px wide wrapped into 13 rows and consumed 332px —
       // 44% of the panel, leaving almost nothing for the list. Everything past the cap folds behind
       // one counter, which expands in place.
+      // P1-① The second row is the SUBSET of the first, so it may only offer a family that is
+      // actually in play: ticked itself, or already narrowed to one of its extensions.
+      //
+      // It used to offer every family with 2+ extensions, and the reader could tick a foreign one —
+      // "doc" ticked, click "code/java" — which UNIONs the two levels, so the list went from 6 files
+      // to 8. A control labelled "narrow" that widens is the single most counter-intuitive thing
+      // this area did. Restricting the row removes the affordance instead of explaining it.
       var extCandidates = [];
+      var extFamilyInPlay = function (key) {
+        if (typeFilter.families[key] === true) return true;
+        var bucket = typeFilter.exts[key] || {};
+        return Object.keys(bucket).some(function (ext) { return bucket[ext] === true; });
+      };
+      // The rule has a second half: when NOTHING is narrowing yet, every family's extensions are
+      // offered. That is what the advanced mode promises (a full model to browse), and there is no
+      // filter to widen because there is no filter. The moment one family IS narrowing, the row
+      // shrinks to that family — which is exactly the state in which a foreign chip used to make the
+      // list grow instead of shrink.
+      var anyTypeInPlay = families.length > 0 || selectedExts.length > 0;
       typeTree.forEach(function (family) {
-        var familyOn = typeFilter.families[family.key] === true;
-        // A ticked family always lists its extensions; an unticked one only when it has a real
-        // choice to offer (one extension is not a choice).
-        if (familyOn !== true && (family.exts || []).length < 2) return;
+        if (anyTypeInPlay === true && extFamilyInPlay(family.key) !== true) return;
         family.exts.forEach(function (entry) {
           extCandidates.push({ family: family.key, entry: entry });
         });
@@ -1627,15 +1763,23 @@
         var bucket = typeFilter.exts[candidate.family] || {};
         return bucket[candidate.entry.ext] === true;
       };
-      // Order matters twice over. Ticked first (a live filter must stay visible), then by count
-      // descending: candidates arrive in family order, so without the count the visible 8 were all
-      // one-extension families while the largest family was folded away entirely — the chips most
-      // likely to be wanted were the ones you had to expand to reach.
+      // Order matters three times over, and the family row's rule does NOT transfer here.
+      //
+      // The family row is uncapped, so a fixed order is free and it is what stops chips sliding under
+      // the pointer. This row is CAPPED at 8 of a possible 43, which makes frequency ordering load-
+      // bearing: alphabetical order would show "a.xxx, b.xxx" and fold the extension the project
+      // actually uses. So: ticked first (a live filter must never be folded away), then most
+      // frequent, then family rank and name as deterministic tie-breaks — before this, equal counts
+      // fell back to arrival order, which shifted when the query changed.
       extCandidates.sort(function (left, right) {
         var l = isTicked(left) === true ? 0 : 1;
         var r = isTicked(right) === true ? 0 : 1;
         if (l !== r) return l - r;
-        return (right.entry.count || 0) - (left.entry.count || 0);
+        var byCount = (right.entry.count || 0) - (left.entry.count || 0);
+        if (byCount !== 0) return byCount;
+        var byFamily = categoryRank(left.family) - categoryRank(right.family);
+        if (byFamily !== 0) return byFamily;
+        return String(left.entry.ext).localeCompare(String(right.entry.ext));
       });
       // Fold against the real cap always. Passing a larger limit while expanded made `hidden` 0,
       // which silently killed the "collapse" branch below — expanding was a one-way door that only
@@ -1710,15 +1854,19 @@
       // ticked extension), so an active extension filter can never become invisible. Advanced mode
       // keeps the full three-row model.
       var extRowVisible = extRow.length > 0 && view.showExtRow;
+      // P0-④ The "no types to pick" copy was unreachable: the row always carries the view toggles
+      // and the mode switch, so `familyRow.length === 0` never held and the whole-row replacement
+      // could never render. The honest shape is a leading hint INSIDE the row — the type list is
+      // empty, but the view switches still belong there and must stay reachable (a reader may be
+      // looking at zero rows precisely because a view term is armed).
+      if (typeTree.length === 0) {
+        familyRow.unshift(h("span", { key: "tf:none", style: S.typeEmptyInline, "data-type-empty": "1" }, t("filter.noTypes")));
+      }
       var filterBar = h("div", {
         style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }),
         "data-filter-mode": filterMode
       },
-        filterRow("type", t("sort.type"), t("filter.typePick"),
-          familyRow.length === 0
-            ? [h("span", { key: "none", style: S.typeEmptyInline }, t("filter.noTypes"))]
-            : familyRow
-        ),
+        filterRow("type", t("sort.type"), t("filter.typePick"), familyRow),
         extRowVisible ? filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow) : null
       );
 
@@ -1890,6 +2038,9 @@
         header,
         degradedNotice,
         summaryLine,
+        // Sits immediately after the visual summary it mirrors, and flips ready/not-ready in the
+        // same step, so the child-index contract below is untouched.
+        announceLine,
         pausedNote,
         coverageLine,
         notice,

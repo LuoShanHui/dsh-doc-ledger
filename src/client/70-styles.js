@@ -392,15 +392,32 @@
         // The chips live in their own wrapping flex box inside column 2.
         typeRowChips: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", rowGap: "4px", minWidth: 0 },
         // Level 1: the family itself. A chip reads "label + count", the same shape as the sort pill.
-        typeChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "20px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        typeChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "20px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        // O12/UI-2: 24px tall, not 20px. WCAG 2.2 SC 2.5.8 asks for a 24x24 targeting area, and these
+        // chips sit in a wrapping row inside a 380px sidebar — the one place where a near-miss hits
+        // the neighbour instead of doing nothing. The height is the hit target; the visual weight is
+        // still carried by the border (solid vs dashed) and the font size, so the family row and the
+        // extension row stay distinguishable without a second size.
+        typeChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        // O9: a chip that would leave nothing to look at, and is not armed, is not an action. It keeps
+        // its place (so the row does not reflow) and its aria-pressed="false", but it stops looking
+        // clickable — the old row painted "no rows" and "plenty of rows" identically, and the reader
+        // had to press one to find out. An ARMED chip is never given this style: pressing it again is
+        // how you disarm it, so it must stay a live control even at 0.
+        typeChipDead: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "not-allowed", whiteSpace: "nowrap", font: "inherit", opacity: 0.55 },
         // Level 2: a narrower chip, prefixed with its family so the pairing survives a wrapped row.
-        typeExtChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        typeExtChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeExtChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeExtChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
         typeExtFamily: { color: "inherit", opacity: 0.7, fontSize: "10px" },
         // The "+N" counter: same footprint as an extension chip so the row keeps one rhythm.
-        typeExtChipMore: { display: "inline-flex", alignItems: "center", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", fontVariantNumeric: "tabular-nums" },
+        typeExtChipMore: { display: "inline-flex", alignItems: "center", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", fontVariantNumeric: "tabular-nums" },
         typeEmptyInline: { color: c.textFaint, fontSize: "11px" },
+        // P0-③ A live region that is announced but never seen: the result count changes on every
+        // keystroke and on every chip press, and a screen reader had no way to hear it. The visual
+        // summary is a nowrap/ellipsis line, so its text is not a reliable announcement source.
+        // This box is 1x1 and clipped rather than display:none, because a hidden node is not
+        // announced at all.
+        srOnly: { position: "absolute", width: "1px", height: "1px", margin: "-1px", padding: 0, border: 0, overflow: "hidden", clip: "rect(0 0 0 0)", clipPath: "inset(50%)", whiteSpace: "nowrap" },
         // Level 3: a tick, shown with its own remove control. Deliberately looks like a chip with a
         // button inside rather than a chip that is a button, so "remove one" is an obvious target.
         typeSelectedChip: { display: "inline-flex", alignItems: "center", gap: "2px", maxWidth: "160px", height: "18px", padding: "0 2px 0 7px", borderRadius: "999px", background: c.accentSoft, color: c.accent, fontSize: "10px", fontWeight: 600, border: "1px solid " + c.accentBorder },
