@@ -43,7 +43,7 @@
 
       // row (file)
       "row.missingSuffix": "（文件已不存在）",
-"row.menuLabel": "{name}：更多操作",
+      "row.menuLabel": "{name}：更多操作",
       "row.ariaSuffix": "，回车打开预览，Shift+回车快速查看，Shift+F10 打开菜单",
       "row.hoverHint": "　·　悬停看完整路径；右键菜单可复制完整路径",
       "row.keyboardHint": "点击 = 宿主渲染 · Shift+回车 = 插件原文 · Shift+F10 = 行菜单",
@@ -121,7 +121,7 @@
       "toast.refreshFailed": "刷新失败：",
       "ui.sep": "　·　",
             "toast.backgroundFailed": "后台刷新失败，显示的是上次成功的数据",
-"toast.retry": "重试",
+      "toast.retry": "重试",
       "toast.copiedContent": "已复制内容",
       "toast.hostPreviewUnavailable": "当前宿主没有文档预览能力，无法查看这类文件",
 
@@ -243,6 +243,7 @@
       "filter.favourite": "收藏",
       "filter.favouriteTitle": "只看我收藏的文件",
       "filter.favouriteEmpty": "收藏夹里没有符合当前筛选的文件",
+      "filter.chipDeadReason": "{label}：当前筛选下 0 条，暂不可用",
       "row.favouriteTitle": "已收藏（在行菜单里可取消）",
       "row.noteTag": "备注",
       "row.noteTitle": "备注：",
@@ -270,7 +271,9 @@
       "preview.createdAt": "创建于 ",
       "preview.updatedAt": "改于 ",
       "preview.readWrite": "读 {reads} 写 {writes}",
-      "preview.truncated": "只显示前 {shown}（共 {total}），完整内容请用上面的按钮打开",
+      "preview.truncated": "文件已截断（已读 {shown} / 共 {total}）",
+      "preview.continueRead": "续读下一部分",
+      "preview.continuing": "正在续读…",
       "preview.undecodable": " {n} 个字符无法解码",
       "preview.undecodable_one": " {n} 个字符无法解码",
       "preview.undecodable_other": " {n} 个字符无法解码",
@@ -291,6 +294,7 @@
 
       // summary line
       "summary.line": "会话 {sessions} · 使用 {used} · 创建 {created} · 修改 {modified} · 读 {reads} 次 · 写 {writes} 次",
+      "summary.totalScope": "（创建 / 修改：全部总量，不随筛选变化）",
       "summary.filteredLine": "　·　筛选后{files} /{sessions}",
       "summary.countFiles": " {n} 个文件",
       "summary.countFiles_one": " {n} 个文件",
@@ -501,7 +505,7 @@
       "search.keyboardHint": "Ctrl+K focuses search · Shift+Enter opens raw text · Shift+F10 opens the row menu",
 
       "row.missingSuffix": " (file no longer exists)",
-"row.menuLabel": "{name}: more actions",
+      "row.menuLabel": "{name}: more actions",
       "row.ariaSuffix": ", Enter to preview, Shift+Enter for quick look, Shift+F10 for menu",
       "row.hoverHint": "  ·  Hover for the full path; use the row menu to copy it",
       "row.keyboardHint": "Click = host preview · Shift+Enter = plugin raw text · Shift+F10 = row menu",
@@ -575,7 +579,7 @@
       "toast.refreshFailed": "Refresh failed: ",
       "ui.sep": "  ·  ",
             "toast.backgroundFailed": "Background refresh failed; showing last successful data",
-"toast.retry": "Retry",
+      "toast.retry": "Retry",
       "toast.copiedContent": "Content copied",
       "toast.hostPreviewUnavailable": "This host has no document preview, so this file cannot be viewed here",
 
@@ -691,6 +695,7 @@
       "filter.favourite": "Favourites",
       "filter.favouriteTitle": "Show only the files I starred",
       "filter.favouriteEmpty": "No favourites match the current filters",
+      "filter.chipDeadReason": "{label}: 0 rows in this view, unavailable",
       "row.favouriteTitle": "Starred (unstar from the row menu)",
       "row.noteTag": "note",
       "row.noteTitle": "Note: ",
@@ -715,7 +720,9 @@
       "preview.createdAt": "Created ",
       "preview.updatedAt": "Updated ",
       "preview.readWrite": "R {reads} W {writes}",
-      "preview.truncated": "Showing first {shown} of {total}; use the buttons above for the full file",
+      "preview.truncated": "File truncated ({shown} read of {total})",
+      "preview.continueRead": "Read next section",
+      "preview.continuing": "Reading more…",
       "preview.undecodable": " {n} undecodable chars",
       "preview.undecodable_one": " {n} undecodable char",
       "preview.undecodable_other": " {n} undecodable chars",
@@ -735,6 +742,7 @@
       "preview.keyboardHint": "Click a row = host preview · Shift+Enter = raw-text dialog · Shift+F10 = row menu",
 
       "summary.line": "Sessions {sessions} · used {used} · created {created} · modified {modified} · R {reads} · W {writes}",
+      "summary.totalScope": " (created / modified: totals for all sessions, unaffected by the view)",
       "summary.filteredLine": "  ·  filtered{files} /{sessions}",
       "summary.countFiles": " {n} files",
       "summary.countFiles_one": " {n} file",

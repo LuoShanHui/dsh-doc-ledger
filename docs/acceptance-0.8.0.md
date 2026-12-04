@@ -23,10 +23,10 @@
 
 - [x] `npm run acceptance:auto` 输出「A 层全部通过」（当前 16 项）
 - [x] 勾之前确认输出里的 `A11`（`before:`/`after:`）、`A12`（类型选择器）、`A5`（逐字节一致）都是 PASS 而不是跳过
-- [x] 该脚本本身在 CI 之外可重复运行：`npm test` 全绿（330 项 / 15 支）、`npm run check:ui` 全绿（18 条）、`npm run verify` 串行门禁全绿
+- [x] 该脚本本身在 CI 之外可重复运行：`npm test` 全绿（340 项 / 15 支）、`npm run check:ui` 全绿（19 条）、`npm run verify` 串行门禁全绿
 
 > A 层覆盖的是：引擎折叠、解码与客户端纯函数、i18n 键集合与动态前缀、文档↔代码一致性、
-> 产物逐字节一致、无头 UI 的 18 条用户可见契约（筛选不隐形 / 数据通道 / 抽屉 / 收藏备注 / 导出下载 /
+> 产物逐字节一致、无头 UI 的 19 条用户可见契约（筛选不隐形 / 数据通道 / 抽屉 / 收藏备注 / 导出下载 /
 > 日期搜索 / 语法示例回填 / 全部会话提示与 scope 记忆 / 主题 / 降级 / 双语 / a11y）。
 
 ## B 层 · 桌面版链路验证（原「`file://` 采样」已作废）
@@ -64,5 +64,9 @@ Electron 主进程转发到回环端口，转发时剥离 `host`/`origin`/`cooki
 > 打 tag 之后一律按第 1 种（tag / npm）复验一次，避免「用本地路径验完就宣布发布」。
 
 - [ ] A 层全 PASS、B 层产出物落盘、C 层全部勾选
-- [ ] 打 `v0.8.0` tag（当前 `git tag` 只到 `v0.6.1`）；0.7.0 不单独发版，改动已并入 0.8.0
+- [ ] 复核既成事实：`git tag` 已有 `v0.8.0`、npm 已有 `0.8.0`；本项须核对发布包是否含当前 HEAD 的修复，待用户授权后才勾选（0.7.0 不单独发版，改动已并入 0.8.0）
 - [ ] 打 tag 之后才把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的 unreleased 改回已发布
+
+> 显式真值门禁：`npm run release:gate`（`tools/release-gate.mjs`，**不并入 `npm test`**，因为 CI 常是浅克隆看不到 tag）。
+> 它以 git tag 与 npm registry 为真值核对上述四份文档的当前状态；真值一致时 PASS，不一致时输出 FAIL 与可操作指引，
+> 真值无法观测时输出 BLOCKED。`--self-test` 可在离线环境下验证一致 / 不一致 / 不可观测三类判定。

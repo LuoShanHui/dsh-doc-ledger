@@ -44,12 +44,19 @@
       // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
       // routes it) but name what it now does and why — the old label promised a text view and
       // delivered gibberish, and even offered to copy it (U10).
-      items.push({
-        label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
-        title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
-        "data-binary-preview": binary === true ? "1" : "0",
-        action: { kind: "quick", file: file }
-      });
+      // P1-02: a `literal` row is the scanner's string guess, which the production host excludes
+      // from the /api/file preview whitelist. Offering a `quick` action here produced a menu item
+      // that could only ever answer 403 — the exact "looks usable, is dead" defect the guessed
+      // labelOnly row above is meant to explain. The explanation stays; the dead action does not.
+      // "open with" / reveal / copy below remain available on these rows.
+      if (guessed !== true) {
+        items.push({
+          label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
+          title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
+          "data-binary-preview": binary === true ? "1" : "0",
+          action: { kind: "quick", file: file }
+        });
+      }
       // U16: the three actions introduced in 0.8.0 used to sit below a long, scrolling program
       // list. Put them immediately after the two read actions — the first two slots stay exactly
       // as the UI contract requires, and every action kind / label is preserved.

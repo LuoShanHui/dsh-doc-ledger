@@ -296,6 +296,17 @@ async function main() {
       // Opening the overlay must not reflow the list: it floats over it.
       await evaluate('window.__h.click(window.__h.btn("添加类型")); true');
       await waitFor('document.querySelector("[data-type-picker]") !== null', "the type picker overlay");
+
+      // P1-05: the picker search box suppresses the UA outline, so focus MUST be drawn by the
+      // theme-derived ring. Measured before the fix: focus() left boxShadow empty (WCAG 2.4.7).
+      // A headless page has no OS focus, so element.focus() sets activeElement but dispatches no
+      // focus event; dispatch focusin/focusout explicitly to drive the React onFocus/onBlur path.
+      const pickerFocus = await evaluate('(function () { var i = window.__h.q("[data-picker-search]"); i.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); return { shadow: i.style.boxShadow || "" }; })()');
+      assert(pickerFocus.shadow !== "" && pickerFocus.shadow !== "none",
+        "焦点进入弹层搜索框后必须出现主题派生的焦点环，实际 box-shadow=" + JSON.stringify(pickerFocus.shadow));
+      const pickerBlur = await evaluate('(function () { var i = window.__h.q("[data-picker-search]"); i.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); return i.style.boxShadow; })()');
+      assert(pickerBlur === "", "焦点离开后焦点环必须清除，实际 " + JSON.stringify(pickerBlur));
+
       const opened = await evaluate('({ firstRowY: window.__h.all("[data-row-index]")[0].getBoundingClientRect().top, families: document.querySelectorAll("[data-picker-family]").length })');
       assert(Math.abs(opened.firstRowY - resting.firstRowY) < 2,
         "打开弹层不能推动列表：首行 y 从 " + resting.firstRowY + " 变成 " + opened.firstRowY);
@@ -344,6 +355,15 @@ async function main() {
       await waitFor('document.querySelector("[data-type-picker]") === null', "the overlay to close via Done");
       const afterDone = await evaluate('document.activeElement === document.querySelector("' + addSelector + '")');
       assert(afterDone === true, "点「完成」关闭弹层后焦点必须回到「＋ 添加类型」");
+
+      // P2-06: a pointerdown outside the popover (e.g. the main search box) must close it through
+      // the SAME closePicker() path, so focus returns to the trigger instead of falling to <body>.
+      await evaluate('window.__h.click(window.__h.btn("添加类型")); true');
+      await waitFor('document.querySelector("[data-type-picker]") !== null', "the overlay once more for outside-click");
+      await evaluate('(function () { var e = new PointerEvent("pointerdown", { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return true; })()');
+      await waitFor('document.querySelector("[data-type-picker]") === null', "the overlay to close on an outside pointerdown");
+      const afterOutside = await evaluate('document.activeElement === document.querySelector("' + addSelector + '")');
+      assert(afterOutside === true, "外部点击关闭弹层后焦点必须回到「＋ 添加类型」");
     });
 
     // 1a1. The three view toggles each show how many rows ARMING them would leave, so the contract
@@ -355,6 +375,17 @@ async function main() {
     // view on, the same row renders in two groups, so counting row nodes double-counts.
     await check("视图 chip：已删除 / 仅推断 的数字等于点下去后的行数（互不无视）", async () => {
       await navigate("");
+
+      // P2-08: a 0-row, unarmed chip is aria-disabled=true. Its accessible name must say why,
+      // or a screen reader announces "unavailable" with no explanation. The favourites chip is
+      // the one guaranteed to start at 0 on the harness fixture (no starred files yet).
+      const deadChip = await evaluate('(function () { var b = window.__h.q("[data-favourite-toggle]"); return { disabled: b.getAttribute("aria-disabled"), pressed: b.getAttribute("aria-pressed"), label: b.getAttribute("aria-label") || "", title: b.getAttribute("title") || "" }; })()');
+      assert(deadChip.disabled === "true" && deadChip.pressed === "false",
+        "0 条且未选中的 chip 必须标 aria-disabled=true 且 aria-pressed=false，实际 " + JSON.stringify(deadChip));
+      assert(deadChip.label.indexOf("0 条") >= 0,
+        "禁用 chip 的可访问名称必须说明原因（0 条 / 暂不可用），实际 " + JSON.stringify(deadChip.label));
+      assert(deadChip.title === deadChip.label, "悬停提示与可访问名称必须同源，实际 " + JSON.stringify(deadChip));
+
       const chipCount = (label) => '(() => { var b = window.__h.btn("' + label + '"); return b === null ? null : Number(b.textContent.replace(/[^0-9]/g, "")); })()';
       const filteredFiles = () => '(() => { var el = document.querySelector("[data-filtered-files]"); return el === null ? null : Number(el.getAttribute("data-filtered-files")); })()';
       await evaluate('window.__h.click(window.__h.btn("仅推断")); true');
@@ -385,6 +416,28 @@ async function main() {
       assert(literalText.indexOf("路径推断") >= 0, "标记文字要说明来源：" + literalText);
       const tip = await evaluate('document.querySelector("[data-via=\\"code\\"]").getAttribute("title")');
       assert(typeof tip === "string" && tip.length > 4, "标记要有说明性 title");
+
+      // P1-02: the literal row used to offer a first menuitem "预览" whose /api/file call was
+      // guaranteed 403 in production (literal rows are excluded from the preview whitelist),
+      // while the harness answered 200 for everything and hid the defect. The explanation row
+      // stays, but no menuitem may offer a preview/quick action on a literal row.
+      await evaluate('(function () { var mark = document.querySelector("[data-via=\\"literal\\"]"); var row = mark.closest("[data-row-index]"); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); return true; })()');
+      await waitFor('document.querySelectorAll("[data-menu-item]").length > 0', "the literal row menu");
+      const literalMenu = await evaluate('({ items: window.__h.all("[data-menu-item]").map(function (n) { return n.textContent; }), note: document.querySelector("[data-preview-guessed]") !== null, open: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("选择其他程序") >= 0; }), reveal: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("资源管理器") >= 0; }), copy: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("复制完整路径") >= 0; }) })');
+      assert(literalMenu.note === true, "literal 行必须保留「预览不可用」的说明项");
+      assert(literalMenu.items.every((text) => text.indexOf("预览") < 0 && text.indexOf("快速查看") < 0),
+        "literal 行不得有任何 menuitem 预览入口，实际 " + JSON.stringify(literalMenu.items));
+      assert(literalMenu.open && literalMenu.reveal && literalMenu.copy,
+        "literal 行仍须保留打开方式 / 定位 / 复制：" + JSON.stringify(literalMenu.items));
+      await evaluate('window.__h.key(document.querySelector("[role=menu]"), "Escape"); true');
+      await waitFor('document.querySelectorAll("[data-menu-item]").length === 0', "the literal row menu to close");
+
+      // The harness must reproduce the production /api/file gate, not answer 200 for every
+      // ledger path: a literal row is 403, a whitelisted dispatch row is 200. Without this the
+      // 18 contracts would stay green while production refused the very action they test.
+      const gate = await evaluate('Promise.all([fetch("/doc-ledger/api/file?path=" + encodeURIComponent("C:\\\\work\\\\demo-workspace\\\\docs\\\\literal-only.txt")).then(function (r) { return r.status; }), fetch("/doc-ledger/api/file?path=" + encodeURIComponent("C:\\\\work\\\\demo-workspace\\\\docs\\\\order-notes.md")).then(function (r) { return r.status; })])');
+      assert(gate[0] === 403, "harness 门禁必须拒绝 literal 行：/api/file 应 403，实际 " + gate[0]);
+      assert(gate[1] === 200, "harness 门禁必须放行台账白名单行：/api/file 应 200，实际 " + gate[1]);
     });
 
     // 1a2. The operation drawer (#10 phase 2): the timeline is reachable from the row menu, it
@@ -511,6 +564,19 @@ async function main() {
       assert(noted.title.indexOf("接口还没定") >= 0, "备注内容的悬停提示要带上正文：" + noted.title);
       assert(noted.text.length > 0, "备注标记要有可见文字");
       assert(noted.editorGone === true, "提交后备注编辑器必须关闭");
+
+      // P2-05: the three non-submit exits (scrim, the two Esc handlers, cancel) all used to drop
+      // focus to <body>. closeNote() now owns the restore for every path. Drive Esc from the
+      // textarea and confirm focus lands back on the row that opened the editor.
+      await openRowMenu();
+      await pickMenu("备注");
+      await waitFor('window.__h.q("[data-note-editor] [data-note-input]") !== null', "the note editor again");
+      const noteInvoker = await evaluate('(function () { var row = document.querySelector("[data-row-index]"); return row.getAttribute("data-row-index"); })()');
+      await evaluate('window.__h.key(window.__h.q("[data-note-input]"), "Escape"); true');
+      await waitFor('window.__h.q("[data-note-editor]") === null', "the note editor to close on Escape");
+      const noteFocusAfterEsc = await evaluate('(function () { var row = document.querySelector("[data-row-index]"); return { sameRow: row.getAttribute("data-row-index") === ' + JSON.stringify(noteInvoker) + ', focused: document.activeElement === row, tag: document.activeElement.tagName }; })()');
+      assert(noteFocusAfterEsc.sameRow === true && noteFocusAfterEsc.focused === true,
+        "Esc 关闭备注编辑器后焦点必须回到发起行，实际 activeElement=" + noteFocusAfterEsc.tag);
     });
 
     // 1a4. Export as a file (#12's download half): the menu offers it, the content matches the copy
@@ -734,6 +800,96 @@ async function main() {
       // Put it back so later contracts see the default layout.
       await evaluate('(function () { var b = [].slice.call(document.querySelectorAll("button")).find(function (x) { return x.textContent.trim() === "合并"; }); if (b) b.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
       await waitFor('document.body.innerText.indexOf("修改（仅改动）") === -1', "the merged layout again");
+
+      // P2-10: 主理人裁决 — the summary's 创建/修改 numbers are FULL-SCOPE totals. The fix is an
+      // honest "全部" annotation plus an assertion pinning the semantics, NOT a change to the
+      // statistic (which would break the merged/split invariant verified above).
+      const summaryText = (await read()).summary;
+      assert(summaryText.indexOf("全部") >= 0,
+        "摘要行必须标注「创建 / 修改」为全量总量，实际 " + JSON.stringify(summaryText));
+      await evaluate('(function () { var input = window.__h.q("input"); var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set; input.focus(); setter.call(input, "ext:java"); input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()');
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "1"', "the filter to apply");
+      await sleep(200);
+      const filteredSummary = parts((await read()).summary);
+      assert(filteredSummary.created === mergedSummary.created && filteredSummary.modified === mergedSummary.modified,
+        "摘要的「创建 / 修改」是全量总量，不随筛选变化：" + JSON.stringify(mergedSummary) + " -> " + JSON.stringify(filteredSummary));
+      await evaluate('window.__h.click(window.__h.q("[data-active-conditions]").querySelectorAll("button")[0]); true');
+      await waitFor('window.__h.q("[data-active-conditions]").getAttribute("data-active-conditions") === "0"', "the filter to clear");
+    });
+
+    // 3c. Split/merge and card expansion are PER SESSION / PER VIEW (2026-12-04 user report).
+    //
+    // Bug 1: `splitWrites` was one panel-wide boolean, so clicking 拆开 on one card relabelled
+    //   EVERY card's button (measured: 3 cards, 1 click, 3 buttons flipped) while only the clicked
+    //   card's sections actually split. Each session is independent.
+    // Bug 2: `cardOpen` was one map shared by both scopes, so collapsing the current-session card
+    //   left it collapsed in the all-sessions view, whose documented default is collapsed-anyway
+    //   but whose state must be its OWN.
+    await check("§拆开/合并与卡片展开按会话/按视图独立，互不影响", async () => {
+      await navigate("");
+      const clickText = async (text) => evaluate('(function () { var b = [].slice.call(document.querySelectorAll("button")).find(function (x) { return x.textContent.trim() === ' + JSON.stringify(text) + '; }); if (!b) throw new Error("no button " + ' + JSON.stringify(text) + '); b.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
+      const labels = () => evaluate('(function () { var out = {}; [].slice.call(document.querySelectorAll("button")).forEach(function (b) { var t = b.textContent.trim(); if (t === "拆开" || t === "合并") { var c = b.closest("[data-card]"); out[c ? c.getAttribute("data-card") : "?"] = t; } }); return out; })()');
+      const sections = () => evaluate('(function () { var out = {}; [].slice.call(document.querySelectorAll("[data-card]")).forEach(function (c) { out[c.getAttribute("data-card")] = c.innerText.indexOf("修改（仅改动）") >= 0; }); return out; })()');
+      const expandedOf = (index) => evaluate('(function () { var c = document.querySelectorAll("[data-card]")[' + index + ']; var h = c.querySelector("[aria-expanded]"); return h === null ? null : h.getAttribute("aria-expanded"); })()');
+
+      // --- Bug 1: one 拆开 click must split exactly one session ---
+      await clickText("全部会话");
+      await waitFor('window.__h.all("[data-card]").length >= 2', "several session cards");
+      await clickText("全部展开");
+      await sleep(2500);
+      const before = await sections();
+      const ids = Object.keys(before);
+      assert(ids.length >= 2, "需要至少两张卡片，实际 " + ids.length);
+      assert(Object.values(before).every(function (v) { return v === false; }), "初始应为合并态：" + JSON.stringify(before));
+      await evaluate('(function () { var bs = [].slice.call(document.querySelectorAll("button")).filter(function (b) { return b.textContent.trim() === "拆开"; }); if (bs.length === 0) throw new Error("没有拆开按钮"); bs[0].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
+      await sleep(800);
+      const after = await sections();
+      const splitCount = Object.values(after).filter(function (v) { return v === true; }).length;
+      assert(splitCount === 1, "点一张卡的「拆开」只能拆开那一张，实际拆开 " + splitCount + " 张：" + JSON.stringify(after));
+      const afterLabels = await labels();
+      const mergedButtons = Object.values(afterLabels).filter(function (v) { return v === "合并"; });
+      assert(mergedButtons.length === 1,
+        "按钮文字也必须只变一个（旧缺陷：3 张卡的按钮全变「合并」），实际 " + mergedButtons.length + " 个：" + JSON.stringify(afterLabels));
+
+      // --- Bug 2: current-session expansion must not leak into the all-sessions view ---
+      // Reset the ALL-sessions scope to its documented default (collapsed) first: the Bug 1 block
+      // above ran 全部展开, and that is legitimate state for THAT view. The assertion is about
+      // cross-view LEAKAGE, so each scope starts from its own known state.
+      // NOTE: the bulk button only exists in the all-sessions + 区分会话 layout, so this block must
+      // still BE in that view when it resets it (it switched away at the end of Bug 1).
+      // The bulk button's label flips between 全部展开 / 全部收起, so click whichever is present.
+      // 全部收起 only exists while everything is open; if it is not offered, the scope is already
+      // collapsed and there is nothing to reset.
+      const inAll = await evaluate('(function () { return [].slice.call(document.querySelectorAll("button")).some(function (x) { return x.textContent.trim() === "全部会话"; }); })()');
+      // Make sure we are in the all-sessions view before using its bulk control.
+      await evaluate('(function () { var b = [].slice.call(document.querySelectorAll("button")).find(function (x) { return x.textContent.trim() === "全部会话"; }); if (b !== undefined) b.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
+      await sleep(1200);
+      // The bulk control's live labels are 全部展开 / 全部折叠 (not 收起).
+      const bulkLabel = await evaluate('(function () { var b = [].slice.call(document.querySelectorAll("button")).find(function (x) { var t = x.textContent.trim(); return t === "全部折叠" || t === "全部展开"; }); return b === undefined ? "(none)" : b.textContent.trim(); })()');
+      await evaluate('(function () { var b = [].slice.call(document.querySelectorAll("button")).find(function (x) { return x.textContent.trim() === "全部折叠"; }); if (b === undefined) return false; b.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
+      // Collapsing is chunked/asynchronous in the panel; give the bulk pass room to settle.
+      await sleep(2500);
+      const resetAll = await evaluate('(function () { return [].slice.call(document.querySelectorAll("[data-card]")).map(function (c) { var h = c.querySelector("[aria-expanded]"); return h === null ? null : h.getAttribute("aria-expanded"); }); })()');
+      assert(resetAll.every(function (v) { return v === "false"; }), "批量按钮为「" + bulkLabel + "」，点击后所有卡都应收起：" + JSON.stringify(resetAll));
+      await clickText("当前会话");
+      await sleep(700);
+      const curBefore = await expandedOf(0);
+      assert(curBefore === "true", "当前会话卡默认展开，实际 " + curBefore);
+      await evaluate('(function () { var h = document.querySelector("[data-card] [aria-expanded]"); h.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
+      await sleep(600);
+      const curCollapsed = await expandedOf(0);
+      assert(curCollapsed === "false", "点卡片头应收起，实际 " + curCollapsed);
+      await clickText("全部会话");
+      await sleep(1200);
+      const allExpanded = await evaluate('(function () { return [].slice.call(document.querySelectorAll("[data-card]")).map(function (c) { var h = c.querySelector("[aria-expanded]"); return { id: c.getAttribute("data-card"), exp: h === null ? null : h.getAttribute("aria-expanded") }; }); })()');
+      const leaked = allExpanded.filter(function (row) { return row.exp === "true"; });
+      assert(leaked.length === 0,
+        "当前会话的收起不能泄漏到全部会话视图（每张卡是独立视图状态），实际展开 " + leaked.length + " 张：" + JSON.stringify(allExpanded));
+      // Switching back must still remember the current-session card was collapsed.
+      await clickText("当前会话");
+      await sleep(900);
+      const curAgain = await expandedOf(0);
+      assert(curAgain === "false", "切回当前会话后仍应是收起的，实际 " + curAgain);
     });
 
     // 4. Sort menu and the split view.
@@ -772,6 +928,40 @@ async function main() {
       await waitFor('window.__h.q("[role=dialog]")', "the quick-look dialog");
       const afterShift = await evaluate('window.__calls.filter(function (c) { return c.kind === "openResource"; }).length');
       assert(afterShift === 1, "Shift+回车是原文弹窗，不应再调 openResource，实际 " + afterShift);
+
+      // P2-07: the "▾" split button had no accessible name and no exposed expanded state.
+      const arrow = await evaluate('(function () { var b = window.__h.q("[role=dialog] button[aria-haspopup=menu]"); return b === null ? null : { label: b.getAttribute("aria-label"), expanded: b.getAttribute("aria-expanded") }; })()');
+      assert(arrow !== null, "预览弹层必须有一个 aria-haspopup=menu 的箭头按钮");
+      assert(typeof arrow.label === "string" && arrow.label.length > 0,
+        "箭头按钮必须有可读的 aria-label，实际 " + JSON.stringify(arrow));
+      assert(arrow.expanded === "false" || arrow.expanded === "true",
+        "箭头按钮必须暴露 aria-expanded，实际 " + JSON.stringify(arrow));
+      await evaluate('window.__h.click(window.__h.q("[role=dialog] button[aria-haspopup=menu]")); true');
+      await waitFor('window.__h.q("[role=dialog] button[aria-haspopup=menu]").getAttribute("aria-expanded") === "true"', "the program dropdown to open");
+      await evaluate('window.__h.click(window.__h.q("[role=dialog] button[aria-haspopup=menu]")); true');
+
+      // P2-09: the truncation notice is a real "续读" button. The harness now serves real
+      // byte-offset pages, so appending proves the client sent `offset` and consumed `nextOffset`
+      // rather than re-rendering a canned string.
+      await waitFor('window.__h.q("[data-preview-continue]") !== null', "the continue-reading button");
+      const continueBox = await evaluate('(function () { var b = window.__h.q("[data-preview-continue]"); var r = b.getBoundingClientRect(); return { tag: b.tagName, w: r.width, h: r.height, disabled: b.disabled }; })()');
+      assert(continueBox.tag === "BUTTON" && continueBox.w > 0 && continueBox.h > 0 && continueBox.disabled === false,
+        "截断提示必须是真实可见、可点的按钮：" + JSON.stringify(continueBox));
+      const beforeMore = await evaluate('(function () { var box = window.__h.q("[data-preview-progress]"); return { text: window.__h.q("[role=dialog] pre").textContent.length, shown: Number(box.getAttribute("data-shown")), next: Number(box.getAttribute("data-next-offset")), total: Number(box.getAttribute("data-total")) }; })()');
+      // On the first page the host's nextOffset IS the number of bytes already read, so shown
+      // equals next here; the invariant is that both are real and strictly below the total.
+      assert(beforeMore.shown > 0 && beforeMore.next >= beforeMore.shown && beforeMore.next < beforeMore.total,
+        "首段必须给出真实的已读 / 下一段偏移 / 总量：" + JSON.stringify(beforeMore));
+      await evaluate('window.__h.click(window.__h.q("[data-preview-continue]")); true');
+      await waitFor('Number(window.__h.q("[data-preview-progress]").getAttribute("data-shown")) > ' + beforeMore.shown, "the appended page");
+      const afterMore = await evaluate('(function () { var box = window.__h.q("[data-preview-progress]"); return { text: window.__h.q("[role=dialog] pre").textContent.length, shown: Number(box.getAttribute("data-shown")), next: Number(box.getAttribute("data-next-offset")), total: Number(box.getAttribute("data-total")) }; })()');
+      assert(afterMore.text > beforeMore.text,
+        "续读必须把真实下一段正文追加到 <pre>，实际 " + beforeMore.text + " -> " + afterMore.text);
+      assert(afterMore.shown >= beforeMore.next,
+        "已读字节数必须至少推进到首段给出的 nextOffset：" + JSON.stringify(afterMore));
+      assert(afterMore.shown <= afterMore.total, "已读不得超过总量：" + JSON.stringify(afterMore));
+      assert(afterMore.next > beforeMore.next, "下一段偏移必须前进（offset 真的被消费了）");
+
       await evaluate('window.__h.click(window.__h.btn("关闭")); true');
     });
 
@@ -817,6 +1007,34 @@ async function main() {
       assert(audit.perCard.every(function (count) { return count === 1; }), "每张卡应恰好一个行 Tab 停靠点，实际 " + JSON.stringify(audit.perCard));
       assert(audit.chips.every(function (chip) { return chip.tabIndex >= 0; }), "筛选 chip 必须可 Tab 到达");
       assert(audit.chips.every(function (chip) { return chip.pressed === "true" || chip.pressed === "false"; }), "筛选 chip 必须有 aria-pressed 状态");
+
+      // P1-03: Tab stops existed but were invisible — focus() changed no outline, shadow or fill.
+      const rowRing = await evaluate('(function () { var row = window.__h.q("[data-row-index]"); row.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); var on = row.style.boxShadow || ""; row.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); return { on: on, off: row.style.boxShadow }; })()');
+      assert(rowRing.on !== "" && rowRing.on !== "none",
+        "文件行聚焦后必须出现主题派生的焦点环，实际 " + JSON.stringify(rowRing));
+      assert(rowRing.off === "", "文件行失焦后焦点环必须清除，实际 " + JSON.stringify(rowRing.off));
+
+      // P1-04: Enter/Space must activate a menuitem, and Tab must close the menu and return focus
+      // to the row that opened it (WAI-ARIA menu pattern) instead of being swallowed.
+      const openRowMenu = async function () {
+        await evaluate('(function () { var row = window.__h.q("[data-row-index]"); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); return true; })()');
+        await waitFor('document.querySelectorAll("[data-menu-item]").length > 0', "the row menu");
+      };
+      await openRowMenu();
+      const firstItem = await evaluate('document.querySelector("[data-menu-item]").textContent');
+      const openBefore = await evaluate('window.__calls.filter(function (c) { return c.kind === "openResource"; }).length');
+      await evaluate('window.__h.key(document.querySelector("[data-menu-item]"), "Enter"); true');
+      await waitFor('document.querySelectorAll("[data-menu-item]").length === 0', "the menu to close on Enter");
+      // The first menuitem of a dispatch row is "在侧边栏预览", so Enter must produce exactly one
+      // real openResource call — proving activation, not merely that the menu disappeared.
+      const openAfter = await evaluate('window.__calls.filter(function (c) { return c.kind === "openResource"; }).length');
+      assert(openAfter === openBefore + 1,
+        "Enter 必须真正激活首个菜单项「" + firstItem + "」，openResource " + openBefore + " -> " + openAfter);
+      await openRowMenu();
+      await evaluate('window.__h.key(document.querySelector("[role=menu]"), "Tab"); true');
+      await waitFor('document.querySelectorAll("[data-menu-item]").length === 0', "the menu to close on Tab");
+      const tabFocus = await evaluate('document.activeElement === window.__h.q("[data-row-index]")');
+      assert(tabFocus === true, "Tab 关闭菜单后焦点必须交回发起行，实际 " + await evaluate('document.activeElement.tagName'));
     });
 
     if (failures.length > 0) {

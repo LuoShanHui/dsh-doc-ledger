@@ -211,7 +211,7 @@ exactly four rules, in this order:
    disk, never what the process accepted.
 
 The plugin's routes do **not** go through the GUI's login state (the host only protects `/`), so those four
-rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**51 assertions**, including
+rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**59 assertions**, including
 the rebinding matrix and a request-header missing/malformed matrix) in CI, so a refactor cannot silently drop
 one of them. That assertion count is derived from the script's real output by
 `tools/docs-consistency-check.mjs`, so the number cannot drift on its own.
@@ -237,7 +237,7 @@ one of them. That assertion count is derived from the script's real output by
   snapshot reuse; QA measured 24 s back to 16 s, at the cost of the CPU / `statSync` savings).
   "Re-check existence" in the
   row menu sends `force=1`, which **also clears that stat cache** (the 0.7.0 consistency fix).
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (412 keys) and
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (418 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -253,7 +253,7 @@ one of them. That assertion count is derived from the script's real output by
   created time.
 - **Mixed encoding is heuristic**: if exactly one line of a UTF-8 file is left with a single bad byte, it may
   be read as "looks fine" GBK; bytes that truly cannot be decoded are reported as such.
-- **Quick look shows only the first 200 KB**: use "Sidebar" or "Open with" for the full content. The dialog
+- **Quick look reads at most 200 KB per window**: the host supports `offset`/`limit` continuation (contract v1.1 `nextOffset`/`truncated`, re-guarded on every segment) so the panel can load further windows; use "Sidebar" or "Open with" for the host-rendered original. The dialog
   header says "raw text view · not host-rendered · first 200 KB only" — the two preview entries are no longer
   distinguishable only by guesswork.
 - **Windows only**: registry enumeration, `explorer.exe` and the PowerShell icon extraction are all Windows
@@ -651,8 +651,8 @@ list's scroll position is likewise preserved across polls.
 
 | Route | Method | Purpose |
 |---|---|---|
-| `/api/all?scope=all\|current&session=<id>&limit=<n>&timing=1&force=1` | GET | The ledger payload; `scope=current` folds only one session, `timing=1` adds timings and bypasses caches, `force=1` forces a replay |
-| `/api/file?path=<absolute>` | GET | Quick-look bytes (≤200 KB), with `ETag` / `If-None-Match` → 304 |
+| `/api/all?scope=all\|current&session=<id>&limit=<n>&timing=1&force=1` | GET | The ledger payload; `scope=current` folds only one session, `timing=1` adds timings and bypasses caches, `force=1` forces a replay. Contract v1.1 adds `warnings[{sessionId,reason}]` for failed replays and `statRev` for external size changes; degraded responses carry the same fields |
+| `/api/file?path=<absolute>[&offset=<n>&limit=<n>]` | GET | Quick-look bytes (≤200 KB per window); optional real file offset and window size, response carries `nextOffset` only while `truncated`, with `ETag` / `If-None-Match` → 304. Every segment re-runs the ledger / literal / UNC guards |
 | `/api/openwith?path=<absolute>` | GET | Programs registered for the extension, with icons and the default marker |
 | `/api/open?mode=open\|reveal&path=<absolute>[&app=<id>]` | **POST** | Launch or reveal; GET returns 405 |
 | `/icon?path=<exe>` | GET | Real 32×32 PNG icon, only for executables the "open with" enumeration listed |
@@ -851,7 +851,7 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - client pure functions: 107 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
-- i18n: 412 keys with matching zh/en sets, references and placeholders;
+- i18n: 418 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
@@ -914,14 +914,15 @@ tools/build-client.mjs      deterministic concatenation of src/client/*.js into 
 tools/i18n-check.mjs        i18n integrity: key sets, references, placeholders, plural coverage
 tools/i18n-extract.mjs      extracts remaining hard-coded Chinese strings into docs/i18n-strings.md
 tools/report.mjs     static report generator (reuses the same engine)
-tools/ledger-scan-check.mjs    engine regression: 19 assertions (16 PTC scenarios, file:// URI expansion, Windows case identity)
+tools/ledger-scan-check.mjs    engine regression: 20 assertions (16 PTC scenarios, file:// URI expansion, Windows case identity)
 tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
-tools/route-check.mjs          host route and security regression: 51 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist)
-tools/file-uses-check.mjs      operation-history route: 15 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the literal-only preview boundary)
+tools/route-check.mjs          host route and security regression: 59 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist, UNC guard and paged preview)
+tools/file-uses-check.mjs      operation-history route: 16 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the literal-only preview boundary)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 19 assertions
 tools/perf-check.mjs           runtime performance invariants: uniform 20 s stat TTL + batch LRU and rollback reverse-assertions, snapshot TTL knob + data version, memo dependencies, concurrency + page-size clamps, session-list reuse + scope=current short path, single-encode body cache, the slimmed row contract: 8 assertions
 tools/verify.mjs                single serial verification gate (npm run verify); isolates DOC_LEDGER_UI_PORT 8897 / 8898 between check:ui and acceptance:auto
+tools/release-gate.mjs         explicit release-state gate (npm run release:gate): git tag + npm registry truth vs the four documents, with --self-test; never part of npm test
 tools/client-core-check.mjs    client pure functions: 114 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
 tools/theme-check.mjs          theme factory: 14 assertions (two themes, dead-preset removal, key parity, pairwise distinct, N1 scrollbar colors, N3 hover colors, N4 drawer grip from theme, no font/fontWeight shorthand mix)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
@@ -931,10 +932,10 @@ tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon 
 tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 18 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
+tools/harness/headless-check.mjs headless UI regression: 19 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
 ```
 
-`npm test` runs fifteen check scripts in order (engine 19 + decoder 13 + routes/security 51 + operation history 15 + cache 19 + perf 8 + client 114 + theme 14 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 20 = **330 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 412 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs fifteen check scripts in order (engine 20 + decoder 13 + routes/security 59 + operation history 16 + cache 19 + perf 8 + client 114 + theme 14 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 20 = **340 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 418 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
 `npm run verify` is the single local gate: it executes `npm run check` (the whole `node --check` syntax sweep) → `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 

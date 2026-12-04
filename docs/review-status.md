@@ -27,7 +27,7 @@
 | ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 18 项（含 3 条不变式 + rev / channelRev 拆分） |
 | O06 状态机（可行内核 + 第一次切片） | `deriveViewState()` 收敛派生视图状态；`115-overlays.js` 移出抽屉 / 收藏 / 备注（`useState` 35 → 32） | `client-core-check` 3 组组合断言 + 1 条切片守卫 |
 
-验证（当前）：`npm test` **330 项 / 15 支**，`npm run check:ui` **18 条**无头契约，
+验证（当前）：`npm test` **340 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.0.md` 真机清单**0 项勾选**。
 
 运行时性能优化（2026-11-30）：已完成产品裁决，**有条件放行**，见
@@ -109,7 +109,7 @@ npm run verify
 `verify` 严格串行执行 `npm test` → `check:client` → `check:ui` → `acceptance:auto` → `check:docs`，
 并通过 `DOC_LEDGER_UI_PORT` 把两个会占用 UI 端口的步骤分到 8897 / 8898（并行会撞 `EADDRINUSE` 假红）。
 
-预期：`npm test` **330 项 / 15 支**、`check:ui` **18 条**、`check:client` 逐字节一致（23 分片）、
+预期：`npm test` **340 项 / 15 支**、`check:ui` **19 条**、`check:client` 逐字节一致（23 分片）、
 `acceptance:auto` A 层 **16 项 PASS** 并打印 `发布状态：pending N / 45 天`。
 任何一项非零退出都不要继续后面的发布步骤。
 

@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
 
       // row (file)
       "row.missingSuffix": "（文件已不存在）",
-"row.menuLabel": "{name}：更多操作",
+      "row.menuLabel": "{name}：更多操作",
       "row.ariaSuffix": "，回车打开预览，Shift+回车快速查看，Shift+F10 打开菜单",
       "row.hoverHint": "　·　悬停看完整路径；右键菜单可复制完整路径",
       "row.keyboardHint": "点击 = 宿主渲染 · Shift+回车 = 插件原文 · Shift+F10 = 行菜单",
@@ -285,7 +285,7 @@ window.__ModuleLoader__.load({
       "toast.refreshFailed": "刷新失败：",
       "ui.sep": "　·　",
             "toast.backgroundFailed": "后台刷新失败，显示的是上次成功的数据",
-"toast.retry": "重试",
+      "toast.retry": "重试",
       "toast.copiedContent": "已复制内容",
       "toast.hostPreviewUnavailable": "当前宿主没有文档预览能力，无法查看这类文件",
 
@@ -407,6 +407,7 @@ window.__ModuleLoader__.load({
       "filter.favourite": "收藏",
       "filter.favouriteTitle": "只看我收藏的文件",
       "filter.favouriteEmpty": "收藏夹里没有符合当前筛选的文件",
+      "filter.chipDeadReason": "{label}：当前筛选下 0 条，暂不可用",
       "row.favouriteTitle": "已收藏（在行菜单里可取消）",
       "row.noteTag": "备注",
       "row.noteTitle": "备注：",
@@ -434,7 +435,9 @@ window.__ModuleLoader__.load({
       "preview.createdAt": "创建于 ",
       "preview.updatedAt": "改于 ",
       "preview.readWrite": "读 {reads} 写 {writes}",
-      "preview.truncated": "只显示前 {shown}（共 {total}），完整内容请用上面的按钮打开",
+      "preview.truncated": "文件已截断（已读 {shown} / 共 {total}）",
+      "preview.continueRead": "续读下一部分",
+      "preview.continuing": "正在续读…",
       "preview.undecodable": " {n} 个字符无法解码",
       "preview.undecodable_one": " {n} 个字符无法解码",
       "preview.undecodable_other": " {n} 个字符无法解码",
@@ -455,6 +458,7 @@ window.__ModuleLoader__.load({
 
       // summary line
       "summary.line": "会话 {sessions} · 使用 {used} · 创建 {created} · 修改 {modified} · 读 {reads} 次 · 写 {writes} 次",
+      "summary.totalScope": "（创建 / 修改：全部总量，不随筛选变化）",
       "summary.filteredLine": "　·　筛选后{files} /{sessions}",
       "summary.countFiles": " {n} 个文件",
       "summary.countFiles_one": " {n} 个文件",
@@ -665,7 +669,7 @@ window.__ModuleLoader__.load({
       "search.keyboardHint": "Ctrl+K focuses search · Shift+Enter opens raw text · Shift+F10 opens the row menu",
 
       "row.missingSuffix": " (file no longer exists)",
-"row.menuLabel": "{name}: more actions",
+      "row.menuLabel": "{name}: more actions",
       "row.ariaSuffix": ", Enter to preview, Shift+Enter for quick look, Shift+F10 for menu",
       "row.hoverHint": "  ·  Hover for the full path; use the row menu to copy it",
       "row.keyboardHint": "Click = host preview · Shift+Enter = plugin raw text · Shift+F10 = row menu",
@@ -739,7 +743,7 @@ window.__ModuleLoader__.load({
       "toast.refreshFailed": "Refresh failed: ",
       "ui.sep": "  ·  ",
             "toast.backgroundFailed": "Background refresh failed; showing last successful data",
-"toast.retry": "Retry",
+      "toast.retry": "Retry",
       "toast.copiedContent": "Content copied",
       "toast.hostPreviewUnavailable": "This host has no document preview, so this file cannot be viewed here",
 
@@ -855,6 +859,7 @@ window.__ModuleLoader__.load({
       "filter.favourite": "Favourites",
       "filter.favouriteTitle": "Show only the files I starred",
       "filter.favouriteEmpty": "No favourites match the current filters",
+      "filter.chipDeadReason": "{label}: 0 rows in this view, unavailable",
       "row.favouriteTitle": "Starred (unstar from the row menu)",
       "row.noteTag": "note",
       "row.noteTitle": "Note: ",
@@ -879,7 +884,9 @@ window.__ModuleLoader__.load({
       "preview.createdAt": "Created ",
       "preview.updatedAt": "Updated ",
       "preview.readWrite": "R {reads} W {writes}",
-      "preview.truncated": "Showing first {shown} of {total}; use the buttons above for the full file",
+      "preview.truncated": "File truncated ({shown} read of {total})",
+      "preview.continueRead": "Read next section",
+      "preview.continuing": "Reading more…",
       "preview.undecodable": " {n} undecodable chars",
       "preview.undecodable_one": " {n} undecodable char",
       "preview.undecodable_other": " {n} undecodable chars",
@@ -899,6 +906,7 @@ window.__ModuleLoader__.load({
       "preview.keyboardHint": "Click a row = host preview · Shift+Enter = raw-text dialog · Shift+F10 = row menu",
 
       "summary.line": "Sessions {sessions} · used {used} · created {created} · modified {modified} · R {reads} · W {writes}",
+      "summary.totalScope": " (created / modified: totals for all sessions, unaffected by the view)",
       "summary.filteredLine": "  ·  filtered{files} /{sessions}",
       "summary.countFiles": " {n} files",
       "summary.countFiles_one": " {n} file",
@@ -1867,9 +1875,9 @@ window.__ModuleLoader__.load({
         // the sidebar. maxHeight keeps a 43-extension project from covering the whole list; the
         // scroll happens inside it.
         typePicker: Object.assign({ position: "absolute", zIndex: 78, left: "8px", right: "8px", padding: "8px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu }, scrollbarStyle(c)),
-        // outline:none is deliberate: the default focus ring on a text field inside a popover draws a
-        // heavy 2px box that reads as an error state. The overlay is opened by a click/keypress and
-        // the field is autofocused, so focus is already unambiguous; the border carries the state.
+        // outline:none suppresses the UA's heavy 2px box, which reads as an error state on a
+        // popover. P1-05: focus is now drawn by ringOn/ringOff in 120-frame-inner.js using the
+        // theme-derived S.focusRing, so the field has a visible focus state without that box.
         typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", fontFamily: "inherit", outline: "none" },
         typePickerHead: { display: "flex", alignItems: "center", gap: "6px", padding: "0 2px 5px", color: c.textFaint, fontSize: "10px" },
         typePickerGrid: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },
@@ -3526,9 +3534,14 @@ window.__ModuleLoader__.load({
         "data-dl-hover-row": "1",
         role: "button",
         "aria-label": file.name + (missing ? t("row.missingSuffix") : "") + t("row.ariaSuffix"),
-        onFocus: function () {
+        onFocus: function (event) {
+          // P1-03: roving tabindex leaves exactly one Tab stop per card, but without a focus
+          // ring the reader cannot tell WHICH of ~900 rows it stopped on (WCAG 2.4.7 / A).
+          // ringOn writes the theme-derived S.focusRing to box-shadow; no colour literal here.
+          ringOn(event);
           if (typeof props.onFocusIndex === "function") props.onFocusIndex(props.index);
         },
+        onBlur: ringOff,
         onClick: open,
         onKeyDown: function (event) {
           if (event.key === "Enter" || event.key === " ") {
@@ -4130,7 +4143,14 @@ window.__ModuleLoader__.load({
       var maxHeight = Math.max(120, bounds.h - top - 8);
       var item = function (entry, index) {
         if (entry.sep === true) return h("div", { key: "sep" + index, style: S.menuSep });
-        if (entry.labelOnly === true) return h("div", { key: "lbl" + index, style: S.menuLabel }, entry.label);
+        // A labelOnly row is still a real explanation the reader can see; pass through the
+        // diagnostics a menu model attached to it so a headless check can tell the disabled
+        // "preview unavailable" explanation apart from a genuine menuitem.
+        if (entry.labelOnly === true) return h("div", {
+          key: "lbl" + index,
+          style: S.menuLabel,
+          "data-preview-guessed": entry["data-preview-guessed"]
+        }, entry.label);
         return h("div", {
           key: "item" + index,
           style: S.menuItem,
@@ -4143,7 +4163,12 @@ window.__ModuleLoader__.load({
           onClick: function (event) {
             event.stopPropagation();
             props.onPick(entry.action);
-          }
+          },
+          // P1-04: an item that only answers the mouse is a keyboard dead end — Shift+F10 opened
+          // the menu but Enter/Space selected nothing. onActivate is the same helper the preview
+          // dropdown already uses; it stops propagation so the menu container does not re-handle
+          // the key. act() closes the menu and the Menu effect returns focus to the trigger.
+          onKeyDown: onActivate(function () { props.onPick(entry.action); })
         },
           entry.iconLabel ? h(AppIcon, { label: entry.iconLabel, exe: entry.iconExe }) : null,
           h("span", { style: { flex: 1 } }, entry.label),
@@ -4178,7 +4203,11 @@ window.__ModuleLoader__.load({
             event.stopPropagation();
             if (typeof props.onClose === "function") props.onClose();
           } else if (event.key === "Tab") {
+            // P1-04: the old handler swallowed Tab with no exit, so a keyboard reader could not
+            // leave the menu except by Esc. WAI-ARIA menu pattern: Tab/Shift+Tab closes the menu;
+            // the effect cleanup above hands focus back to the trigger (the row / "⋯" button).
             event.preventDefault();
+            if (typeof props.onClose === "function") props.onClose();
           }
         }
       },
@@ -5237,7 +5266,25 @@ window.__ModuleLoader__.load({
       var usedSortState = react.useState(function () { return loadPref("usedSort", SORT_DEFAULTS.used); });
       var createdSortState = react.useState(function () { return loadPref("createdSort", SORT_DEFAULTS.created); });
       var modifiedSortState = react.useState(function () { return loadPref("modifiedSort", SORT_DEFAULTS.modified); });
-      var splitWritesState = react.useState(function () { return loadPref("splitWrites", false) === true; });
+      /**
+       * Per-session "split created / modified" state, NOT one global boolean.
+       *
+       * It used to be a single boolean, so the toggle was a panel-wide layout switch: clicking
+       * 拆开 on one card split every card's section — and, because the button's LABEL follows the
+       * flag while its section follows the per-card rows, all three buttons flipped to 合并 at once
+       * while only the clicked card actually changed. Measured on the harness: three cards, one
+       * click, three buttons relabelled. The reader's mental model (and the product rule) is that
+       * each session is independent, so the state is keyed by session id like `cardOpen` already is.
+       *
+       * The stored shape migrates: an old boolean preference is applied as the DEFAULT for sessions
+       * that have no entry yet, so an existing reader keeps the layout they last chose instead of
+       * being reset to merged on upgrade.
+       */
+      var storedSplit = loadPref("splitWrites", false);
+      var splitDefault = typeof storedSplit === "boolean" ? storedSplit : false;
+      var splitWritesState = react.useState(function () {
+        return { bySession: Object.create(null), fallback: splitDefault };
+      });
       var separateState = react.useState(function () { return loadPref("separate", true) !== false; });
       // N6: the session scope is a deliberate reader choice, not derived view state. Remember it
       // unconditionally (the reader asked for "always remember"), validating the stored value so a
@@ -5248,13 +5295,44 @@ window.__ModuleLoader__.load({
       var createdSort = createdSortState[0];
       var modifiedSort = modifiedSortState[0];
       var splitWrites = splitWritesState[0];
+      /**
+       * Is THIS session's "created / modified" split on?
+       *
+       * Per-session on purpose: 拆开 is a per-card layout choice, and the cards stand for
+       * independent sessions. `fallback` is the whole-panel preference read from the old
+       * boolean key, used only for a session that has never been toggled.
+       */
+      var splitOf = function (sessionId) {
+        var map = splitWrites && splitWrites.bySession ? splitWrites.bySession : null;
+        if (map !== null && sessionId in map) return map[sessionId] === true;
+        return splitWrites && splitWrites.fallback === true;
+      };
+      /** Flip one session's split state; every other card is untouched. */
+      var toggleSplitOf = function (sessionId) {
+        splitWritesState[1](function (previous) {
+          var map = Object.assign(Object.create(null), previous && previous.bySession ? previous.bySession : null);
+          var current = sessionId in map ? map[sessionId] === true : (previous && previous.fallback === true);
+          map[sessionId] = current !== true;
+          return { bySession: map, fallback: previous && previous.fallback === true };
+        });
+      };
+      /** "Expand all" in a scope that shares one split layout (the merged all-sessions card). */
+      var setSplitAll = function (value) {
+        splitWritesState[1](function (previous) {
+          return { bySession: Object.create(null), fallback: value === true };
+        });
+      };
       var separate = separateState[0];
       var scope = scopeState[0];
 
       react.useEffect(function () { savePref("usedSort", usedSort); }, [usedSort.key, usedSort.dir]);
       react.useEffect(function () { savePref("createdSort", createdSort); }, [createdSort.key, createdSort.dir]);
       react.useEffect(function () { savePref("modifiedSort", modifiedSort); }, [modifiedSort.key, modifiedSort.dir]);
-      react.useEffect(function () { savePref("splitWrites", splitWrites); }, [splitWrites]);
+      // Persist the whole-panel default only; per-session toggles are session state, not a
+      // preference (a session id is transient, and storing thousands of them would leak storage).
+      react.useEffect(function () {
+        if (splitWrites && splitWrites.fallback !== undefined) savePref("splitWrites", splitWrites.fallback === true);
+      }, [splitWrites && splitWrites.fallback]);
       react.useEffect(function () { savePref("separate", separate); }, [separate]);
       react.useEffect(function () { savePref("scope", scope); }, [scope]);
 
@@ -5262,7 +5340,7 @@ window.__ModuleLoader__.load({
         usedSort: usedSort, setUsedSort: usedSortState[1],
         createdSort: createdSort, setCreatedSort: createdSortState[1],
         modifiedSort: modifiedSort, setModifiedSort: modifiedSortState[1],
-        splitWrites: splitWrites, setSplitWrites: splitWritesState[1],
+        splitWrites: splitWrites, splitOf: splitOf, toggleSplitOf: toggleSplitOf, setSplitAll: setSplitAll,
         separate: separate, setSeparate: separateState[1],
         scope: scope, setScope: scopeState[1]
       };
@@ -5538,24 +5616,81 @@ window.__ModuleLoader__.load({
       var loadPreviewBody = function (file, token) {
         getJson("/api/file?path=" + encodeURIComponent(file.path), { cache: "default" }).then(function (payload) {
           if (previewToken.current !== token) return;
+          // P2-09: `nextOffset` / `truncated` are contract-v1.1 fields from a REAL file read.
+          // `shown` on the first response is the host's page size; keep it so every continuation
+          // asks for the same honest limit instead of inventing one here.
+          var nextOffset = typeof payload.nextOffset === "number" ? payload.nextOffset : undefined;
+          var truncated = payload.truncated === true;
           setPreview({
             file: file,
             path: file.path,
             name: file.name,
             status: "ok",
             text: payload.text,
-            truncated: payload.truncated === true,
+            truncated: truncated,
+            nextOffset: nextOffset,
+            pageSize: typeof payload.shown === "number" && payload.shown > 0 ? payload.shown : undefined,
+            // How much of the file has actually been read. nextOffset is the byte position after
+            // the chunk, which is the honest "已读" number; the last chunk has no nextOffset.
+            shown: nextOffset !== undefined ? nextOffset : (truncated ? payload.shown : payload.bytes),
             bytes: payload.bytes,
-            shown: payload.shown,
             lines: payload.lines,
             encoding: payload.encoding,
             replacements: payload.replacements,
             binary: payload.binary === true,
+            loadingMore: false,
+            moreError: "",
             loadedAt: Date.now()
           });
         }).catch(function (error) {
           if (previewToken.current !== token) return;
           setPreview({ file: file, path: file.path, name: file.name, status: "error", text: String((error && error.message) || error) });
+        });
+      };
+
+      /**
+       * P2-09: append the next real chunk instead of telling the reader to use another entry
+       * point. The host re-runs the same previewable gate (ledger whitelist + literal exclusion)
+       * on every offset, so a continuation can never smuggle bytes the first page refused.
+       * `token` is deliberately NOT bumped: this is the same dialog, same file, same request
+       * series; a newer openPreview() still invalidates it through previewToken.current.
+       */
+      var continuePreview = function () {
+        var current = previewRef.current;
+        if (current === null || current.status !== "ok" || current.truncated !== true) return;
+        if (typeof current.nextOffset !== "number") return;
+        if (current.loadingMore === true) return;
+        var token = previewToken.current;
+        setPreview(Object.assign({}, current, { loadingMore: true, moreError: "" }));
+        var url = "/api/file?path=" + encodeURIComponent(current.path)
+          + "&offset=" + encodeURIComponent(String(current.nextOffset))
+          + (typeof current.pageSize === "number" ? "&limit=" + encodeURIComponent(String(current.pageSize)) : "");
+        getJson(url, { cache: "default" }).then(function (payload) {
+          if (previewToken.current !== token) return;
+          var latest = previewRef.current;
+          if (latest === null || latest.path !== current.path) return;
+          var nextOffset = typeof payload.nextOffset === "number" ? payload.nextOffset : undefined;
+          var truncated = payload.truncated === true;
+          setPreview(Object.assign({}, latest, {
+            status: "ok",
+            text: (latest.text || "") + (payload.text || ""),
+            truncated: truncated,
+            nextOffset: nextOffset,
+            shown: nextOffset !== undefined ? nextOffset : (truncated ? (latest.shown || 0) : payload.bytes),
+            lines: (latest.lines || 0) + (payload.lines || 0),
+            replacements: (latest.replacements || 0) + (payload.replacements || 0),
+            loadingMore: false,
+            moreError: "",
+            loadedAt: Date.now()
+          }));
+        }).catch(function (error) {
+          if (previewToken.current !== token) return;
+          var latest = previewRef.current;
+          if (latest === null) return;
+          setPreview(Object.assign({}, latest, {
+            loadingMore: false,
+            moreError: String((error && error.message) || error)
+          }));
         });
       };
 
@@ -5645,6 +5780,32 @@ window.__ModuleLoader__.load({
         }
         var previewNotice = notices.length === 0 ? null : h("div", { style: S.modalWarn }, notices.join(t("ui.sep")));
 
+        // P2-09: the truncation notice is a real control, not prose. It consumes the host's
+        // `nextOffset` and appends the next chunk to the same <pre>; the progress numbers come
+        // from the bytes actually read, never from a canned value. Data attributes make the
+        // progression assertable without parsing prose.
+        var canContinue = binary !== true && preview.truncated === true
+          && typeof preview.nextOffset === "number";
+        var continueRow = canContinue === true ? h("div", {
+          style: S.modalWarn,
+          "data-preview-progress": "1",
+          "data-shown": String(preview.shown || 0),
+          "data-total": String(preview.bytes || 0),
+          "data-next-offset": String(preview.nextOffset)
+        },
+          h("button", {
+            type: "button",
+            style: Object.assign({}, S.noticeRetry, { flex: "0 0 auto" }),
+            "data-preview-continue": "1",
+            disabled: preview.loadingMore === true,
+            "aria-busy": preview.loadingMore === true,
+            onClick: function (event) { event.stopPropagation(); continuePreview(); }
+          }, preview.loadingMore === true ? t("preview.continuing") : t("preview.continueRead"))
+        ) : null;
+        var moreErrorRow = typeof preview.moreError === "string" && preview.moreError !== ""
+          ? h("div", { style: S.modalWarn, "data-preview-more-error": "1" }, preview.moreError)
+          : null;
+
         return h("div", { style: S.modal, onClick: function () { setPreview(null); } },
           h("div", {
             ref: modalRef,
@@ -5687,6 +5848,11 @@ window.__ModuleLoader__.load({
                   h("button", {
                     style: S.splitArrow,
                     title: t("preview.chooseOther"),
+                    // P2-07: "▾" alone is not an accessible name, and the open/closed state was
+                    // invisible to a screen reader. Same three attributes the sort button has.
+                    "aria-label": t("preview.chooseOther"),
+                    "aria-haspopup": "menu",
+                    "aria-expanded": previewMenu === true,
                     onClick: function (event) { event.stopPropagation(); setPreviewMenu(!previewMenu); }
                   }, "\u25be"),
                   previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
@@ -5758,6 +5924,8 @@ window.__ModuleLoader__.load({
             }, binary === true ? t("preview.binaryHint") : t("preview.modeHint")),
             previewMeta,
             previewNotice,
+            continueRow,
+            moreErrorRow,
             binary === true
               ? h("div", { style: S.modalWarn, "data-binary-body": "1" },
                 preview.status === "loading" ? t("preview.loading") : t("preview.binaryBody"))
@@ -5834,12 +6002,19 @@ window.__ModuleLoader__.load({
       // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
       // routes it) but name what it now does and why — the old label promised a text view and
       // delivered gibberish, and even offered to copy it (U10).
-      items.push({
-        label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
-        title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
-        "data-binary-preview": binary === true ? "1" : "0",
-        action: { kind: "quick", file: file }
-      });
+      // P1-02: a `literal` row is the scanner's string guess, which the production host excludes
+      // from the /api/file preview whitelist. Offering a `quick` action here produced a menu item
+      // that could only ever answer 403 — the exact "looks usable, is dead" defect the guessed
+      // labelOnly row above is meant to explain. The explanation stays; the dead action does not.
+      // "open with" / reveal / copy below remain available on these rows.
+      if (guessed !== true) {
+        items.push({
+          label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
+          title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
+          "data-binary-preview": binary === true ? "1" : "0",
+          action: { kind: "quick", file: file }
+        });
+      }
       // U16: the three actions introduced in 0.8.0 used to sit below a long, scrolling program
       // list. Put them immediately after the two read actions — the first two slots stay exactly
       // as the UI contract requires, and every action kind / label is preserved.
@@ -5965,7 +6140,8 @@ window.__ModuleLoader__.load({
       var modifiedSort = prefs.modifiedSort;
       var setModifiedSort = prefs.setModifiedSort;
       var splitWrites = prefs.splitWrites;
-      var setSplitWrites = prefs.setSplitWrites;
+      var splitOf = prefs.splitOf;
+      var toggleSplitOf = prefs.toggleSplitOf;
       var separate = prefs.separate;
       var setSeparate = prefs.setSeparate;
       // N6: scope now lives in the persisted preference hook (declared above). Every consumer
@@ -6011,7 +6187,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-12-04 11:13";
+      var BUILD_TAG = "2026-12-04 14:36";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -6111,6 +6287,25 @@ window.__ModuleLoader__.load({
         document.addEventListener("keydown", onKey, true);
         return function () { document.removeEventListener("keydown", onKey, true); };
       }, [picker.open]);
+      // P2-06: a non-modal popover that only closes on Esc / Done / trigger stays open when the
+      // reader clicks the main search box or anywhere else in the panel. pointerdown (capture)
+      // is used so the close happens before a click on another control can be swallowed by the
+      // popover's own onClick stopPropagation. Both the popover and its trigger are excluded so
+      // clicking inside either keeps the current browsing state. The same closePicker() is used
+      // for every exit, so focus still returns to the trigger.
+      react.useEffect(function () {
+        if (picker.open !== true) return undefined;
+        var onPointerDown = function (event) {
+          var node = event.target;
+          var box = document.querySelector("[data-type-picker]");
+          var trigger = typeAddRef.current;
+          if (box !== null && typeof box.contains === "function" && box.contains(node)) return;
+          if (trigger !== null && typeof trigger.contains === "function" && trigger.contains(node)) return;
+          closePicker();
+        };
+        document.addEventListener("pointerdown", onPointerDown, true);
+        return function () { document.removeEventListener("pointerdown", onPointerDown, true); };
+      }, [picker.open]);
       // NOTE: "the overlay is browsing a family that no longer exists" is handled at render time,
       // not with an effect — the family list is derived later in this function, and an effect that
       // corrected the state after painting would flash an empty panel first.
@@ -6120,9 +6315,38 @@ window.__ModuleLoader__.load({
       var sessionLimit = limitState[0];
       var setSessionLimit = limitState[1];
 
-      var cardOpenState = react.useState({});
-      var cardOpen = cardOpenState[0];
-      var setCardOpen = cardOpenState[1];
+      /**
+       * Per-card expand state, SCOPED BY VIEW.
+       *
+       * It used to be one `{ [sessionId]: boolean }` map shared by both scopes, so collapsing the
+       * current-session card made the same session's card collapsed in the all-sessions view too —
+       * and "expand all" over 40 cards then fed back into the current-session view. Measured:
+       * current card collapsed -> switch to 全部会话 -> that card came up collapsed, although the
+       * all-sessions view has its own documented default ("all sessions default collapsed", which
+       * is a property of THAT view).
+       *
+       * The two views are different browsing contexts with different defaults, so the map is now
+       * keyed by scope first: `{ current: {...}, all: {...} }`. A session id is only meaningful
+       * inside the scope that listed it, so nothing can leak across.
+       */
+      var cardOpenState = react.useState({ current: {}, all: {} });
+      var cardOpenAll = cardOpenState[0];
+      var setCardOpenRaw = cardOpenState[1];
+      var cardOpen = cardOpenAll[scope] || {};
+      /**
+       * Scope-aware setter: the updater receives and returns the map for the ACTIVE scope only, so
+       * a write in one view can never touch the other view's entries.
+       */
+      var setCardOpen = react.useCallback(function (updater) {
+        var target = scopeRef.current;
+        setCardOpenRaw(function (previous) {
+          var forScope = previous[target] || {};
+          var nextForScope = typeof updater === "function" ? updater(forScope) : updater;
+          var next = Object.assign({}, previous);
+          next[target] = nextForScope;
+          return next;
+        });
+      }, []);
 
       var sectionOpenState = react.useState({});
       var sectionOpen = sectionOpenState[0];
@@ -6489,7 +6713,14 @@ window.__ModuleLoader__.load({
           notify(marked ? t("toast.favouriteAdded") : t("toast.favouriteRemoved"));
           return;
         }
-        if (action.kind === "note") { editNote(file); return; }
+        if (action.kind === "note") {
+          // Keep the row (the menu invoker) as the editor's focus target: the menu item itself is
+          // gone before the editor closes, so focusing it would be a silent no-op.
+          var invoker = menu !== null && menu !== undefined && menu.returnFocus
+            ? menu.returnFocus : document.activeElement;
+          editNote(file, invoker);
+          return;
+        }
         var mode = action.kind === "reveal" ? "reveal" : (action.kind === "choose" ? "choose" : "open");
         var suffix = action.app ? "&app=" + encodeURIComponent(action.app) : "";
         postJson("/api/open?mode=" + mode + "&path=" + encodeURIComponent(file.path) + suffix).then(function () {
@@ -6720,23 +6951,40 @@ window.__ModuleLoader__.load({
         if (next === null || next === undefined) return;
         annotations.setNote(editor.file.path, next);
         notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+        closeNote();
+      };
+
+      /**
+       * P2-05: every way out of the note editor goes through here.
+       *
+       * Before this, only the submit path restored focus; the scrim click, both Esc handlers and
+       * "cancel" all left focus on the node React was about to remove, so it fell to <body> and the
+       * next Tab restarted at the top of the panel. Reading returnFocus BEFORE close() matters:
+       * close() clears the editor object the focus node lives on.
+       */
+      var closeNote = function () {
+        var editor = noteEditor.editor;
         noteEditor.close();
+        if (editor !== null && editor.returnFocus !== null && typeof editor.returnFocus.focus === "function") {
+          try { editor.returnFocus.focus(); } catch (error) { /* the row may be gone after a refresh */ }
+        }
       };
 
       var commitNote = function (text) {
         var editor = noteEditor.editor;
         if (editor === null) return;
         annotations.setNote(editor.file.path, text);
-        noteEditor.close();
-        if (editor.returnFocus !== null && typeof editor.returnFocus.focus === "function") {
-          try { editor.returnFocus.focus(); } catch (error) { /* the row may be gone after a refresh */ }
-        }
+        closeNote();
         notify(String(text).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
       };
 
       /** Opening the note action now builds an in-panel editor, not a native prompt (U12). */
-      var editNote = function (file) {
-        noteEditor.open(file, noteOf(notes, file.path), document.activeElement);
+      var editNote = function (file, returnFocus) {
+        // The row menu's first item is focused when its action fires and is unmounted the same
+        // commit; the menu's returnFocus is the row that actually stays in the DOM. Prefer it.
+        var invoker = returnFocus !== null && returnFocus !== undefined
+          ? returnFocus : document.activeElement;
+        noteEditor.open(file, noteOf(notes, file.path), invoker);
       };
 
       // Auto-focus, with the iframe guard. Focus is deferred one tick so the row menu's own
@@ -6752,7 +7000,7 @@ window.__ModuleLoader__.load({
             node.focus();
             if (document.activeElement !== node) throw new Error("focus blocked by host");
           } catch (error) {
-            noteEditor.close();
+            closeNote();
             legacyPromptNote(editor);
           }
         }, 0);
@@ -6773,7 +7021,7 @@ window.__ModuleLoader__.load({
         var h = react.createElement;
         var NOTE_LIMIT = 200;
         var remaining = Math.max(0, NOTE_LIMIT - editor.value.length);
-        return h("div", { style: S.modal, onClick: function () { noteEditor.close(); } },
+        return h("div", { style: S.modal, onClick: function () { closeNote(); } },
           h("div", {
             style: S.modalBox,
             role: "dialog",
@@ -6786,7 +7034,7 @@ window.__ModuleLoader__.load({
               if (event.key !== "Escape") return;
               event.preventDefault();
               event.stopPropagation();
-              noteEditor.close();
+              closeNote();
             }
           },
             h("div", { style: S.modalHead }, h("span", { style: S.cardTitle }, t("note.editorTitle"))),
@@ -6804,7 +7052,7 @@ window.__ModuleLoader__.load({
                 if (event.key !== "Escape") return;
                 event.preventDefault();
                 event.stopPropagation();
-                noteEditor.close();
+                closeNote();
               }
             }),
             h("div", { style: S.modalMeta },
@@ -6827,7 +7075,7 @@ window.__ModuleLoader__.load({
                   commitNote(editor.value);
                 }
               }, t("note.save")),
-              h("button", { type: "button", style: S.button, onClick: function () { noteEditor.close(); } }, t("note.cancel")),
+              h("button", { type: "button", style: S.button, onClick: function () { closeNote(); } }, t("note.cancel")),
               h("button", {
                 type: "button",
                 style: S.button,
@@ -7134,8 +7382,14 @@ window.__ModuleLoader__.load({
         });
       }, []);
 
-      var toggleSplit = react.useCallback(function () {
-        setSplitWrites(function (previous) { return previous !== true; });
+      /**
+       * Split / merge is PER CARD. The old single callback flipped one panel-wide boolean, so
+       * clicking 拆开 on one session relabelled every card's button (measured: 3 cards, 1 click,
+       * 3 buttons changed) while only the clicked card's sections actually split. Each session is
+       * independent, so the card passes its own id.
+       */
+      var toggleSplit = react.useCallback(function (sessionId) {
+        toggleSplitOf(sessionId);
       }, []);
 
       // Filter mutations live in the hook (116-filter.js); the panel binds them for its chips.
@@ -7163,7 +7417,7 @@ window.__ModuleLoader__.load({
         cardOpen: cardOpen,
         setCardOpen: setCardOpen,
         everyOpen: everyOpen,
-        measuredOn: [ready, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites, sessions.length]
+        measuredOn: [ready, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites && splitWrites.bySession, sessions.length]
       });
       var listRef = mounting.listRef;
       var mountedRef = mounting.mountedRef;
@@ -7203,6 +7457,11 @@ window.__ModuleLoader__.load({
       },
         h("span", { style: S.summaryText },
           t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, modified: summary.modified || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
+          // P2-10: the numbers above come from writeBreakdown(sessions) over the FULL scope and
+          // deliberately do not follow the filter. 主理人裁决 2026-12-04: keep the statistic and
+          // say so, rather than making the summary agree with the filtered card heads (which
+          // would break the merged/split invariant fixed in P1-5).
+          t("summary.totalScope") +
           ((summary.used || 0) > 0 && (summary.created || 0) > 0 ? t("section.crossShort") : "") +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
           // U17: the "not auto-refreshed" note used to be appended here, but summaryText is a
@@ -7308,7 +7567,7 @@ window.__ModuleLoader__.load({
           usedSort: usedSort,
           createdSort: createdSort,
           modifiedSort: modifiedSort,
-          splitWrites: splitWrites,
+          splitWrites: splitOf(session.sessionId),
           usedLabel: labelOf(USED_KEYS, usedSort),
           createdLabel: labelOf(CREATED_KEYS, createdSort),
           modifiedLabel: labelOf(MODIFIED_KEYS, modifiedSort),
@@ -7320,7 +7579,7 @@ window.__ModuleLoader__.load({
           modifiedOpen: sections.modifiedOpen,
           onToggleCard: toggleCard,
           onToggleSection: toggleSection,
-          onToggleSplit: toggleSplit,
+          onToggleSplit: function () { toggleSplit(session.sessionId); },
           onSortMenu: rowHandlers.sortMenu,
           onToggleDir: rowHandlers.toggleDir,
           onOpen: rowHandlers.open,
@@ -7607,6 +7866,17 @@ window.__ModuleLoader__.load({
       var viewChipDeadFlag = function (armed, count) {
         return armed !== true && count === 0 ? "1" : "0";
       };
+      /**
+       * P2-08: `aria-disabled="true"` on a 0-and-unarmed chip must say WHY in its accessible
+       * name, or a screen reader announces "unavailable" with no reason. Armed-and-empty keeps
+       * its own, more specific wording; every other state keeps the normal label.
+       */
+      var viewChipLabel = function (armed, count, normal, armedEmpty) {
+        if (viewChipDeadFlag(armed, count) === "1") {
+          return t("filter.chipDeadReason", { label: normal });
+        }
+        return armed === true && count === 0 ? armedEmpty : normal;
+      };
 
       // "Deleted only" rides at the end of the family row: it is a view over the whole list rather
       // than a type, but it belongs to the same "what am I looking at" question, and giving it a
@@ -7628,13 +7898,9 @@ window.__ModuleLoader__.load({
         "aria-pressed": deletedArmed,
         // Only the armed-and-empty combination gets the longer wording; an armed toggle that
         // does have matches keeps its normal label, or the tooltip would claim an empty result
-        // while rows are on screen.
-        "aria-label": deletedArmed === true && deletedCount === 0
-          ? t("filter.missingArmedEmpty")
-          : t("filter.missingTitle"),
-        title: deletedArmed === true && deletedCount === 0
-          ? t("filter.missingArmedEmpty")
-          : t("filter.missingTitle"),
+        // while rows are on screen. A dead (0 and unarmed) chip explains its disabled state.
+        "aria-label": viewChipLabel(deletedArmed, deletedCount, t("filter.missingTitle"), t("filter.missingArmedEmpty")),
+        title: viewChipLabel(deletedArmed, deletedCount, t("filter.missingTitle"), t("filter.missingArmedEmpty")),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
@@ -7662,8 +7928,8 @@ window.__ModuleLoader__.load({
         "data-chip-dead": viewChipDeadFlag(inferredArmed, inferredCount),
         "aria-disabled": viewChipDeadAttr(inferredArmed, inferredCount),
         "aria-pressed": inferredArmed,
-        "aria-label": inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
-        title: inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
+        "aria-label": viewChipLabel(inferredArmed, inferredCount, t("filter.inferredTitle"), t("filter.inferredEmpty")),
+        title: viewChipLabel(inferredArmed, inferredCount, t("filter.inferredTitle"), t("filter.inferredEmpty")),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
@@ -7687,8 +7953,8 @@ window.__ModuleLoader__.load({
         "aria-disabled": viewChipDeadAttr(favouriteArmed, favouriteCount),
         "aria-pressed": favouriteArmed,
         "data-favourite-toggle": "1",
-        "aria-label": favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
-        title: favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
+        "aria-label": viewChipLabel(favouriteArmed, favouriteCount, t("filter.favouriteTitle"), t("filter.favouriteEmpty")),
+        title: viewChipLabel(favouriteArmed, favouriteCount, t("filter.favouriteTitle"), t("filter.favouriteEmpty")),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
@@ -7968,6 +8234,11 @@ window.__ModuleLoader__.load({
           "data-picker-search": "1",
           value: picker.search,
           autoFocus: true,
+          // P1-05: S.typePickerSearch deliberately suppresses the UA outline (it reads as an
+          // error box on a popover), but it had no replacement — Tab back into the field left
+          // no visible focus at all. ringOn/ringOff write the theme-derived focus ring.
+          onFocus: ringOn,
+          onBlur: ringOff,
           onChange: function (event) {
             var value = event.target.value;
             setPicker(function (previous) { return { open: true, panel: previous.panel, search: value }; });

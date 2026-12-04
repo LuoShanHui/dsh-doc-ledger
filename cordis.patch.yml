@@ -5,4 +5,10 @@
     - id: doc-ledger
       name: dsh-doc-ledger
       config:
+        # All five tunables mirror Config's defaults (index.js / CONFIG_SCHEMA_FIELDS).
+        # A profile may override any of them in its own later patch layer.
         maxSessions: 40
+        replayConcurrency: 4
+        snapshotTtlMs: 9000
+        debug: false
+        basePath: /doc-ledger

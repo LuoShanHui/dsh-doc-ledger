@@ -40,7 +40,60 @@ const execFileAsync = promisify(execFile);
 const PACKAGE = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 const PLUGIN_VERSION = String(PACKAGE.version ?? "");
 const PLUGIN_OS = Array.isArray(PACKAGE.os) ? PACKAGE.os.slice() : [];
-const PLUGIN_DSH_RANGE = String(PACKAGE.dsh?.compatibility?.dsh ?? "");
+const PLUGIN_DSH_RANGE = String(PACKAGE.dsh?.compatibility?.dsh ?? PACKAGE.engines?.dsh ?? "");
+
+/**
+ * Config schema (P3-04).
+ *
+ * The five tunables used to be raw, undocumented config keys: a typo was silently ignored and
+ * the defaults/ranges existed only inside the `...FromConfig` clamp functions. `Config` makes the
+ * contract discoverable without adding a dependency — when the host provides Schemastery through
+ * its own `@deepseek-ai/cordis` export we hand it a real `Schema.object`; when a host/test process
+ * has no cordis installed (this project has zero runtime dependencies on purpose) the same
+ * metadata is exported as a plain frozen descriptor, so tooling can still read the source of truth.
+ *
+ * The clamp functions below stay authoritative at runtime: config may come from YAML as a string
+ * and a hostile value must never become a huge fan-out. Schema and clamps are pinned to agree by
+ * tools/perf-check.mjs.
+ */
+export const CONFIG_SCHEMA_FIELDS = Object.freeze({
+  maxSessions: Object.freeze({ type: "number", default: 40, min: 1, max: 300 }),
+  replayConcurrency: Object.freeze({ type: "number", default: 4, min: 1, max: 16 }),
+  snapshotTtlMs: Object.freeze({ type: "number", default: 9000, min: 0, max: 30000 }),
+  debug: Object.freeze({ type: "boolean", default: false }),
+  basePath: Object.freeze({ type: "string", default: "/doc-ledger" })
+});
+
+/** Load Schemastery from the host, never from a newly declared dependency. */
+let HostSchema = null;
+try {
+  const cordis = await import("@deepseek-ai/cordis");
+  HostSchema = cordis.Schema ?? cordis.default?.Schema ?? null;
+} catch {
+  HostSchema = null;
+}
+
+/** Build either a real `Schema.object` or a metadata-only fallback from ONE field table. */
+export function buildConfigSchema(Schema, fields = CONFIG_SCHEMA_FIELDS) {
+  if (Schema !== null && Schema !== undefined && typeof Schema.object === "function") {
+    const shaped = {};
+    for (const [name, field] of Object.entries(fields)) {
+      let node = field.type === "boolean"
+        ? Schema.boolean()
+        : field.type === "string"
+          ? Schema.string()
+          : Schema.number();
+      if (node !== null && typeof node.default === "function") node = node.default(field.default);
+      if (field.min !== undefined && node !== null && typeof node.min === "function") node = node.min(field.min);
+      if (field.max !== undefined && node !== null && typeof node.max === "function") node = node.max(field.max);
+      shaped[name] = node;
+    }
+    return Schema.object(shaped);
+  }
+  return Object.freeze({ type: "object", fields: Object.freeze({ ...fields }) });
+}
+
+export const Config = buildConfigSchema(HostSchema);
 
 const MAX_PREVIEW_BYTES = 200 * 1024;
 const BINARY_SNIFF = /[\u0000-\u0008\u000E-\u001F]/;
@@ -244,7 +297,16 @@ const TITLE_FILE = join(homedir(), ".dsh", "doc-ledger-titles.json");
  * replays the sessions whose logs actually changed instead of all of them, and the data
  * it serves is current (unlike a snapshot of the previous response).
  */
-const LEDGER_FILE = join(homedir(), ".dsh", "doc-ledger-ledgers.json.gz");
+const LEDGER_FILE_DEFAULT = join(homedir(), ".dsh", "doc-ledger-ledgers.json.gz");
+/**
+ * Test-only redirect for the ledger projection, resolved per call (like
+ * `originSampleDir`) so a route test can inject a fixture without touching a developer's
+ * real cache. Not a user-facing knob: it is not in Config and never enters a response body.
+ */
+function ledgerCacheFile() {
+  const override = process.env.DOC_LEDGER_CACHE_FILE;
+  return typeof override === "string" && override !== "" ? override : LEDGER_FILE_DEFAULT;
+}
 /**
  * Bumped when the persisted *shape* changes, so an old file is ignored instead of half-read.
  * Exported so route-check can write a fixture cache that this exact build will accept — a
@@ -544,6 +606,73 @@ export function isLocalPath(value) {
 }
 
 /**
+ * Unified answer for a path that cannot be touched synchronously (P1-01).
+ *
+ * Both the preview and the open route must return the SAME body shape and the SAME verdict text:
+ * an UNC share is a legitimate ledger row, but its existence is explicitly UNVERIFIED here. The
+ * old code called statSync / existsSync on it and blocked the single Node thread for the whole
+ * SMB timeout (measured 20 049 ms), freezing every other route.
+ */
+export function nonLocalPathProblem(path) {
+  return isLocalPath(path) ? "" : "非本地路径（UNC / 网络路径）未验证，不提供同步预览或打开";
+}
+
+/**
+ * Coarse size fingerprint for contract v1.1's `statRev`.
+ *
+ * `rev` intentionally ignores bytes so a `via`-only change does not re-render the table; the
+ * client needs a SECOND signal to refresh only the row-tail size when an external process rewrites
+ * a document. FNV-1a over path+bytes is order-sensitive, stable across polls and changes whenever
+ * any displayed size changes. `null` (unknown / deleted / stat failure) is hashed as its own token
+ * so "gone" and "zero bytes" cannot collide.
+ */
+export function statRevOf(sessions) {
+  let hash = 2166136261;
+  const mix = (text) => {
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+  };
+  for (const session of Array.isArray(sessions) ? sessions : []) {
+    for (const file of session?.files ?? []) {
+      const bytes = file?.bytes;
+      mix(String(file?.path ?? "") + "=" + (Number.isFinite(bytes) ? String(bytes) : "n") + ";");
+    }
+  }
+  return hash >>> 0;
+}
+
+/** Parse one optional numeric query parameter; invalid input falls back to the 0.8.0 default. */
+export function previewIntParam(raw, fallback, min, max) {
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+/** Extensions that actually occur as a file name suffix in the ledgers (P3-02 allowlist). */
+export function ledgerExtensions(paths) {
+  const exts = new Set();
+  for (const raw of Array.isArray(paths) ? paths : []) {
+    const name = String(raw ?? "").split(/[\\/]/).pop() ?? "";
+    const dot = name.lastIndexOf(".");
+    if (dot <= 0 || dot === name.length - 1) continue;
+    const ext = name.slice(dot + 1).toLowerCase();
+    if (/^[a-z0-9_+-]{1,16}$/.test(ext)) exts.add(ext);
+  }
+  return exts;
+}
+
+/** Split a batch into chunks of at most `size`, so icon extraction cannot fan out unbounded. */
+export function batchItems(items, size) {
+  const limit = Number.isInteger(size) && size > 0 ? size : 1;
+  const out = [];
+  for (let i = 0; i < items.length; i += limit) out.push(items.slice(i, i + limit));
+  return out;
+}
+
+/**
  * The desktop link evidence recorder.
  *
  * It used to record only the shapes the origin guard REJECTED, on the assumption that the desktop
@@ -561,6 +690,12 @@ export function isLocalPath(value) {
  * 200 chars per value, and a failure to write must never affect the response.
  */
 const ORIGIN_SAMPLE_MAX = 5;
+/**
+ * P3-03: the in-memory dedup set needs its own ceiling. `ORIGIN_SAMPLE_MAX` bounds the 5 samples
+ * on DISK, but the Set that decides "already written" was never trimmed: a probe loop with many
+ * header shapes grew it without limit for the life of the process.
+ */
+export const ORIGIN_SAMPLE_SEEN_MAX = 256;
 
 /**
  * Where the evidence file lives.
@@ -612,6 +747,12 @@ export function recordOriginSample(req, reason, options = {}) {
   const sample = originHeaderSample(req, reason);
   const signature = JSON.stringify([sample.reason, sample.host, sample.origin, sample.referer, sample["sec-fetch-site"]]);
   if (seen.has(signature)) return null;
+  const seenMax = Number.isInteger(options.maxSeen) && options.maxSeen > 0 ? options.maxSeen : ORIGIN_SAMPLE_SEEN_MAX;
+  // Evict the oldest signature first, in step with the disk samples (which keep the newest N).
+  if (seen.size >= seenMax) {
+    const oldest = seen.values().next().value;
+    if (oldest !== undefined) seen.delete(oldest);
+  }
   seen.add(signature);
   // The note states both outcomes on purpose: since the desktop design work this file records not
   // only rejections but (with debug on) the first request that PASSED, which is the only way a
@@ -790,6 +931,9 @@ export function apply(ctx, config = {}) {
   /** Subset of `knownPaths` backed by exact evidence (dispatch / code), not a bare guess. */
   let previewPaths = new Set();
   let knownPathsEpoch = -1;
+  /** P3-02: extensions that really occur in the ledgers; recomputed with the path allowlist. */
+  let ledgerExts = new Set();
+  let ledgerExtsEpoch = -1;
 
   /**
    * Two allowlists, because the two questions are not the same.
@@ -953,7 +1097,7 @@ export function apply(ctx, config = {}) {
       if (name === "exists") { existsCache.clear(); cleared.push(name); }
       else if (name === "snapshot") { snapshotCache.clear(); cleared.push(name); }
       else if (name === "uses") { usesCache.clear(); cleared.push(name); }
-      else if (name === "knownPaths") { knownPathsEpoch = -1; cleared.push(name); }
+      else if (name === "knownPaths") { knownPathsEpoch = -1; ledgerExtsEpoch = -1; cleared.push(name); }
       else if (name === "sessions") { sessionListCache = null; cleared.push(name); }
       else if (name === "registry") { regCache.clear(); regRawCache.clear(); cleared.push(name); }
       // ledger / titles are derived from the log or the host and have their own persistence; a
@@ -1161,6 +1305,8 @@ export function apply(ctx, config = {}) {
   let ledgersLoaded = false;
   let ledgerSaveTimer = null;
   let ledgerDirty = false;
+  /** Last failed projection write, surfaced through /api/config.degraded (P2-01). */
+  let ledgerPersistProblem = null;
 
   /**
    * Only the fields the panel and the fingerprint read; `uses` is deliberately dropped.
@@ -1198,8 +1344,9 @@ export function apply(ctx, config = {}) {
     if (ledgersLoaded) return;
     ledgersLoaded = true;
     try {
-      if (!existsSync(LEDGER_FILE)) return;
-      const parsed = JSON.parse(gunzipSync(readFileSync(LEDGER_FILE)).toString("utf8"));
+      const ledgerFile = ledgerCacheFile();
+      if (!existsSync(ledgerFile)) return;
+      const parsed = JSON.parse(gunzipSync(readFileSync(ledgerFile)).toString("utf8"));
       if (parsed?.version !== LEDGER_VERSION) return;
       // A file written by rules we no longer run is discarded wholesale: a partial trust would
       // mix old and new category labels inside one table, which is worse than a slow first build.
@@ -1221,13 +1368,18 @@ export function apply(ctx, config = {}) {
     ledgerSaveTimer = setTimeout(() => {
       ledgerSaveTimer = null;
       if (ledgerDirty !== true) return;
-      ledgerDirty = false;
+      const ledgerFile = ledgerCacheFile();
       try {
         const entries = [...cache.entries()]
           .filter(([, entry]) => typeof entry.stamp === "string")
           .sort((left, right) => (right[1].at ?? 0) - (left[1].at ?? 0))
           .slice(0, LEDGER_KEEP_MAX);
-        if (entries.length === 0) return;
+        if (entries.length === 0) {
+          // Nothing stamp-backed to write: that is a successful no-op, not a failure.
+          ledgerDirty = false;
+          ledgerPersistProblem = null;
+          return;
+        }
         const out = { version: LEDGER_VERSION, engine: ENGINE_FINGERPRINT, savedAt: Date.now(), entries: {} };
         for (const [id, entry] of entries) {
           out.entries[id] = {
@@ -1237,12 +1389,24 @@ export function apply(ctx, config = {}) {
             ledger: ledgerForDisk(entry.ledger),
           };
         }
-        mkdirSync(dirname(LEDGER_FILE), { recursive: true });
-        const tmp = LEDGER_FILE + ".tmp";
+        mkdirSync(dirname(ledgerFile), { recursive: true });
+        const tmp = ledgerFile + ".tmp";
         writeFileSync(tmp, gzipSync(Buffer.from(JSON.stringify(out), "utf8")));
-        renameSync(tmp, LEDGER_FILE);
-      } catch {
-        /* persisting ledgers is best effort */
+        renameSync(tmp, ledgerFile);
+        // P2-01: clear the dirty flag ONLY after the atomic rename succeeded. Clearing it before
+        // the try (the old code) lost the newest fold forever on a disk-full / permission error,
+        // and the next restart silently resumed from the stale stamp.
+        ledgerDirty = false;
+        ledgerPersistProblem = null;
+      } catch (error) {
+        // Keep the batch dirty so the next scheduled save retries it, and report the REAL failure
+        // through /api/config.degraded instead of swallowing it. The message never contains a
+        // credential: this is a filesystem error string only.
+        ledgerDirty = true;
+        ledgerPersistProblem = String(error?.message ?? error).slice(0, 300);
+        if (typeof ctx.logger?.warn === "function") {
+          ctx.logger.warn("[doc-ledger] ledger projection not persisted: " + ledgerPersistProblem);
+        }
       }
     }, LEDGER_SAVE_DELAY_MS);
     if (typeof ledgerSaveTimer.unref === "function") ledgerSaveTimer.unref();
@@ -1348,10 +1512,15 @@ export function apply(ctx, config = {}) {
       const preferredId = options.preferredId;
       const titles = options.titles ?? new Map();
       const logs = sessionLogIndex();
+      // P2-02: a replay failure must not silently remove a session from the panel. Record the
+      // REAL error (truncated, never a credential) against the session id; shapePayload carries
+      // it as `warnings` so the client can render a per-session error state.
+      const warnings = [];
       const ledgers = await mapPool(wanted, REPLAY_CONCURRENCY, async (record) => {
         try {
           return await replay(query, record, { fresh: record.id === preferredId, stamp: logs?.get(record.id) ?? null, floor: options.floor ?? 0 });
-        } catch {
+        } catch (error) {
+          warnings.push({ sessionId: record.id, reason: String(error?.message ?? error).slice(0, 300) });
           return null;
         }
       });
@@ -1379,7 +1548,7 @@ export function apply(ctx, config = {}) {
         });
       }
       sessions.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      return sessions;
+      return { sessions, warnings };
     }
 
     /**
@@ -1438,6 +1607,10 @@ export function apply(ctx, config = {}) {
         // Separate fingerprint for the data channel: a via-only change must not claim the whole
         // table changed (see snapshotRev) but must still be delivered so the badge can update.
         channelRev: channelRev(sessions),
+        // Contract v1.1: coarse displayed-size fingerprint. `rev` stays byte-agnostic so a
+        // `via` flip cannot re-render the table; this field drives row-tail size refresh only.
+        statRev: statRevOf(sessions),
+        warnings: Array.isArray(ctxInfo.warnings) ? ctxInfo.warnings : [],
         currentSessionId: preferred ? preferredId : (sessions[0]?.sessionId ?? null),
         sessions,
         partial: scope === "current" && preferred,
@@ -1516,7 +1689,12 @@ export function apply(ctx, config = {}) {
       loadLedgerCache();
       const query = ctx.get("sessionQuery");
       if (query === undefined) {
-        return { generatedAt: Date.now(), currentSessionId: null, sessions: [], partial: false, warning: "sessionQuery is unavailable in this profile" };
+        // Same shape as a normal snapshot (contract v1.1): no `warning` string the client cannot
+        // consume, but a `warnings[]` entry naming the unavailable session and the real reason.
+        return shapePayload([], {
+          preferred: false, preferredId: null, listedCount: 0, limit, scope, withDocuments: 0,
+          warnings: [{ sessionId: preferredId ?? "", reason: "sessionQuery is unavailable in this profile" }]
+        });
       }
       const preferred = preferredId !== null && preferredId !== undefined && preferredId !== "";
 
@@ -1561,7 +1739,8 @@ export function apply(ctx, config = {}) {
       }
       if (timing !== null) timing.titles = Date.now() - started - timing.listSessions;
 
-      const sessions = await foldSessions(query, wanted, { preferredId, titles, floor: options.floor ?? 0 });
+      const folded = await foldSessions(query, wanted, { preferredId, titles, floor: options.floor ?? 0 });
+      const sessions = folded.sessions;
       if (timing !== null) timing.replay = Date.now() - started - timing.listSessions - timing.titles;
       // Sessions that silently produce no rows (a session with no file activity at all) must not
       // be counted as "there is more to load": they can never appear, however often the user
@@ -1569,7 +1748,7 @@ export function apply(ctx, config = {}) {
       // the truncation notice is the page plus however many of the remaining records still have
       // documents — counted with the cheap "has any document" probe, not a full fold.
       const withDocuments = countSessionsWithDocuments(allRecords, sessions, preferredId);
-      const payload = shapePayload(sessions, { preferred, preferredId, listedCount, limit, scope, withDocuments });
+      const payload = shapePayload(sessions, { preferred, preferredId, listedCount, limit, scope, withDocuments, warnings: folded.warnings });
       if (timing !== null) payload.timings = Object.assign({}, timing, { total: Date.now() - started });
       saveLedgerCacheSoon();
       return payload;
@@ -1805,10 +1984,20 @@ export function apply(ctx, config = {}) {
   const fileIconPending = new Map();
   let fileIconPruned = false;
 
-  /** Strip a leading dot and sanity-check an extension so it cannot escape the cache dir. */
+  /**
+   * Strip a leading dot, sanity-check the shape, then require the extension to occur in a real
+   * ledger row (P3-02). Syntax alone used to let any same-origin request start a fresh PowerShell
+   * per novel extension and drop a probe file into %TEMP%; the ledger is the allowlist here too.
+   */
   function safeExt(value) {
     const ext = String(value ?? "").toLowerCase().replace(/^\.+/, "");
-    return /^[a-z0-9_+-]{1,16}$/.test(ext) ? ext : "";
+    if (!/^[a-z0-9_+-]{1,16}$/.test(ext)) return "";
+    knownPathSet();
+    if (ledgerExtsEpoch !== ledgerEpoch) {
+      ledgerExts = ledgerExtensions(knownPaths);
+      ledgerExtsEpoch = ledgerEpoch;
+    }
+    return ledgerExts.has(ext) ? ext : "";
   }
 
   function fileIconPath(ext) {
@@ -1930,12 +2119,15 @@ export function apply(ctx, config = {}) {
     });
   }
 
-  /** Resolve file icons for a set of extensions; missing ones share one PowerShell run. */
-  function resolveFileIcons(exts) {
+  /** One PowerShell process per batch, and batches run one at a time (P3-02 concurrency cap). */
+  const FILEICON_BATCH_MAX = 8;
+
+  /** Resolve file icons for a set of extensions; missing ones share bounded PowerShell runs. */
+  async function resolveFileIcons(exts) {
     pruneFileIcons();
     const result = new Map();
     const todo = [];
-    for (const raw of exts) {
+    for (const raw of Array.isArray(exts) ? exts : []) {
       const ext = safeExt(raw);
       if (ext === "") continue;
       if (fileIconCache.has(ext)) {
@@ -1944,7 +2136,7 @@ export function apply(ctx, config = {}) {
       }
       const pending = fileIconPending.get(ext);
       if (pending !== undefined) {
-        result.set(ext, pending);
+        result.set(ext, await pending);
         continue;
       }
       const file = fileIconPath(ext);
@@ -1955,20 +2147,23 @@ export function apply(ctx, config = {}) {
       }
       todo.push({ ext, file });
     }
-    if (todo.length === 0) return Promise.resolve(result);
-    const batch = runFileIconBatch(todo).then((ok) => {
-      for (const job of todo) {
-        const file = ok.has(job.ext) ? job.file : "";
-        fileIconCache.set(job.ext, file);
-        fileIconPending.delete(job.ext);
-        result.set(job.ext, file);
+    if (todo.length === 0) return result;
+    for (const jobs of batchItems(todo, FILEICON_BATCH_MAX)) {
+      const batch = runFileIconBatch(jobs).then((ok) => {
+        for (const job of jobs) {
+          const file = ok.has(job.ext) ? job.file : "";
+          fileIconCache.set(job.ext, file);
+          fileIconPending.delete(job.ext);
+          result.set(job.ext, file);
+        }
+        return result;
+      });
+      for (const job of jobs) {
+        fileIconPending.set(job.ext, batch.then((map) => map.get(job.ext) ?? ""));
       }
-      return result;
-    });
-    for (const job of todo) {
-      fileIconPending.set(job.ext, batch.then((map) => map.get(job.ext) ?? ""));
+      await batch;
     }
-    return batch;
+    return result;
   }
 
   /** Serve one extracted file icon, or 404 so the client draws its own fallback. */
@@ -2346,6 +2541,13 @@ export function apply(ctx, config = {}) {
       sendJson(res, 403, { ok: false, error: "只能打开台账里出现过的文件" });
       return;
     }
+    // P1-01: a UNC row is a legitimate ledger entry, but existsSync() on it blocks for the SMB
+    // timeout. Reject it before touching the filesystem, with the same unified body as /api/file.
+    const localProblem = nonLocalPathProblem(target);
+    if (localProblem !== "") {
+      sendJson(res, 400, { ok: false, error: localProblem, code: "UNVERIFIED_PATH" });
+      return;
+    }
     const fileExists = existsSync(target);
     if (!fileExists) {
       const parent = dirname(target);
@@ -2673,6 +2875,14 @@ export function apply(ctx, config = {}) {
       sendJson(res, 403, { ok: false, error: "只能预览台账里出现过的文件" });
       return;
     }
+    // Every continuation re-enters this handler, so the allowlist, the literal-row exclusion
+    // (isPreviewablePath) and this isLocalPath gate are all re-applied for EVERY offset segment.
+    // No segment can bypass the guard by carrying a different `offset` / `limit`.
+    const localProblem = nonLocalPathProblem(path);
+    if (localProblem !== "") {
+      sendJson(res, 400, { ok: false, error: localProblem, code: "UNVERIFIED_PATH" });
+      return;
+    }
     let stat;
     try {
       stat = statSync(path);
@@ -2684,48 +2894,56 @@ export function apply(ctx, config = {}) {
       sendJson(res, 400, { ok: false, error: "不是文件：" + path });
       return;
     }
-    // The preview is read-only and keyed by size+mtime, so a repeat open can be a 304.
-    const etag = '"' + stat.size + "-" + Math.round(stat.mtimeMs) + '"';
+    // Contract v1.1: offset/limit are optional and default to the 0.8.0 behaviour (offset 0,
+    // one 200 KB window). Invalid values fall back to those defaults instead of becoming a
+    // negative read offset or an unbounded allocation. The real file is read at `offset`.
+    const start = previewIntParam(url.searchParams.get("offset"), 0, 0, stat.size);
+    const wanted = previewIntParam(url.searchParams.get("limit"), MAX_PREVIEW_BYTES, 1, MAX_PREVIEW_BYTES);
+    const cap = Math.min(stat.size - start, wanted);
+    const etag = '"' + stat.size + "-" + Math.round(stat.mtimeMs) + "-" + start + "-" + cap + '"';
     if (String(res.req?.headers?.["if-none-match"] ?? "") === etag) {
       res.writeHead(304, { etag, "cache-control": "no-cache" });
       res.end();
       return;
     }
     try {
-      const cap = Math.min(stat.size, MAX_PREVIEW_BYTES);
       const buffer = Buffer.alloc(cap);
       let read = 0;
-      const fd = openSync(path, "r");
-      try {
-        // readSync may return fewer bytes than asked (network drives, files being
-        // rewritten); decoding the whole zero-filled buffer would append NULs.
-        read = readSync(fd, buffer, 0, cap, 0);
-      } finally {
-        closeSync(fd);
+      if (cap > 0) {
+        const fd = openSync(path, "r");
+        try {
+          // readSync may return fewer bytes than asked; decoding the whole zero-filled buffer
+          // would append NULs. The position argument is the REAL offset in the file.
+          read = readSync(fd, buffer, 0, cap, start);
+        } finally {
+          closeSync(fd);
+        }
       }
       const bytes = buffer.subarray(0, read < 0 ? 0 : read);
-      const truncated = stat.size > bytes.length;
+      const nextOffset = start + bytes.length;
+      const truncated = nextOffset < stat.size;
+      // `nextOffset` is emitted only while more content remains, per frozen contract v1.1.
+      const more = truncated ? { nextOffset, truncated } : { truncated };
       const decoded = decodePreview(bytes, { truncated });
       const headers = { etag, "cache-control": "no-cache" };
       if (BINARY_SNIFF.test(decoded.text.slice(0, 2048))) {
         sendJson(res, 200, {
           ok: true,
-          data: { text: "(二进制文件，未预览)", bytes: stat.size, truncated, binary: true, lines: 0, encoding: null, replacements: 0, mtime: stat.mtimeMs }
+          data: Object.assign({ text: "(二进制文件，未预览)", bytes: stat.size, binary: true, lines: 0, encoding: null, replacements: 0, mtime: stat.mtimeMs }, more)
         }, headers);
         return;
       }
       sendJson(res, 200, {
         ok: true,
-        data: {
+        data: Object.assign({
           text: decoded.text,
           bytes: stat.size,
           shown: bytes.length,
-          truncated,
           lines: countLines(decoded.text),
           encoding: decoded.encoding,
           replacements: decoded.replacements,
           mtime: stat.mtimeMs
-        }
+        }, more)
       }, headers);
     } catch (error) {
       sendJson(res, 500, { ok: false, error: "读取失败：" + (error instanceof Error ? error.message : String(error)) });
@@ -2823,7 +3041,12 @@ export function apply(ctx, config = {}) {
     }
     let listed;
     try {
-      listed = await query.listSessions();
+      // P2-04: reuse the shared 5 s listing (§4.1). A session-scoped drawer already knows its id
+      // and can use the log-index short path; only a missing log falls back to the shared walk.
+      // `bypass=false` keeps the usesCache stamp semantics untouched: a fresh ledger still goes
+      // through sessionLedgerWithUses() and its own size:mtime key.
+      const direct = session !== null && session !== "" ? recordForCurrent(session, sessionLogIndex()) : null;
+      listed = direct !== null ? [direct] : await listSessionsShared(query, false);
     } catch {
       sendJson(res, 500, { ok: false, error: "读取会话列表失败" });
       return;
@@ -2874,7 +3097,16 @@ export function apply(ctx, config = {}) {
         return;
       }
       // Newest activity first: the drawer shows the most recent session at the top.
-      const latest = (group) => (group.uses.length === 0 ? 0 : Math.max(...group.uses.map((use) => use.time ?? 0)));
+      // P3-01: spread would pass one argument per use; a >100k-event session throws RangeError
+      // and the drawer used to 500. A loop has no argument-count limit.
+      const latest = (group) => {
+        let newest = 0;
+        for (const use of group.uses) {
+          const time = use.time ?? 0;
+          if (time > newest) newest = time;
+        }
+        return newest;
+      };
       groups.sort((left, right) => latest(right) - latest(left));
     }
     const signature = JSON.stringify(groups.map((group) => [group.sessionId, group.uses.map((use) => [use.op, use.time, use.seq, use.turn])]));
@@ -2963,6 +3195,14 @@ export function apply(ctx, config = {}) {
     }
     if (process.platform !== "win32") {
       degraded.push({ code: "platform", detail: "This plugin is Windows-only; open-with, program icons and reveal use shell32/Explorer." });
+    }
+    // P2-01: persistence is best effort, but a failed atomic rename must be visible. The batch
+    // stays dirty and is retried on the next save; this entry disappears once a write succeeds.
+    if (ledgerPersistProblem !== null) {
+      degraded.push({
+        code: "ledgerPersistence",
+        detail: "台账落盘失败，最近一批结果仅保留在内存并将重试：" + ledgerPersistProblem
+      });
     }
     // What the guard actually saw. The desktop forwards its requests through the Electron main
     // process, which strips `host`/`origin`/`cookie`/`sec-fetch-site` before re-issuing them over

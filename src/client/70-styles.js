@@ -400,9 +400,9 @@
         // the sidebar. maxHeight keeps a 43-extension project from covering the whole list; the
         // scroll happens inside it.
         typePicker: Object.assign({ position: "absolute", zIndex: 78, left: "8px", right: "8px", padding: "8px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu }, scrollbarStyle(c)),
-        // outline:none is deliberate: the default focus ring on a text field inside a popover draws a
-        // heavy 2px box that reads as an error state. The overlay is opened by a click/keypress and
-        // the field is autofocused, so focus is already unambiguous; the border carries the state.
+        // outline:none suppresses the UA's heavy 2px box, which reads as an error state on a
+        // popover. P1-05: focus is now drawn by ringOn/ringOff in 120-frame-inner.js using the
+        // theme-derived S.focusRing, so the field has a visible focus state without that box.
         typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", fontFamily: "inherit", outline: "none" },
         typePickerHead: { display: "flex", alignItems: "center", gap: "6px", padding: "0 2px 5px", color: c.textFaint, fontSize: "10px" },
         typePickerGrid: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },

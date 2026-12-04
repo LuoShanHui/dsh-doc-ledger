@@ -37,7 +37,8 @@
       var modifiedSort = prefs.modifiedSort;
       var setModifiedSort = prefs.setModifiedSort;
       var splitWrites = prefs.splitWrites;
-      var setSplitWrites = prefs.setSplitWrites;
+      var splitOf = prefs.splitOf;
+      var toggleSplitOf = prefs.toggleSplitOf;
       var separate = prefs.separate;
       var setSeparate = prefs.setSeparate;
       // N6: scope now lives in the persisted preference hook (declared above). Every consumer
@@ -183,6 +184,25 @@
         document.addEventListener("keydown", onKey, true);
         return function () { document.removeEventListener("keydown", onKey, true); };
       }, [picker.open]);
+      // P2-06: a non-modal popover that only closes on Esc / Done / trigger stays open when the
+      // reader clicks the main search box or anywhere else in the panel. pointerdown (capture)
+      // is used so the close happens before a click on another control can be swallowed by the
+      // popover's own onClick stopPropagation. Both the popover and its trigger are excluded so
+      // clicking inside either keeps the current browsing state. The same closePicker() is used
+      // for every exit, so focus still returns to the trigger.
+      react.useEffect(function () {
+        if (picker.open !== true) return undefined;
+        var onPointerDown = function (event) {
+          var node = event.target;
+          var box = document.querySelector("[data-type-picker]");
+          var trigger = typeAddRef.current;
+          if (box !== null && typeof box.contains === "function" && box.contains(node)) return;
+          if (trigger !== null && typeof trigger.contains === "function" && trigger.contains(node)) return;
+          closePicker();
+        };
+        document.addEventListener("pointerdown", onPointerDown, true);
+        return function () { document.removeEventListener("pointerdown", onPointerDown, true); };
+      }, [picker.open]);
       // NOTE: "the overlay is browsing a family that no longer exists" is handled at render time,
       // not with an effect — the family list is derived later in this function, and an effect that
       // corrected the state after painting would flash an empty panel first.
@@ -192,9 +212,38 @@
       var sessionLimit = limitState[0];
       var setSessionLimit = limitState[1];
 
-      var cardOpenState = react.useState({});
-      var cardOpen = cardOpenState[0];
-      var setCardOpen = cardOpenState[1];
+      /**
+       * Per-card expand state, SCOPED BY VIEW.
+       *
+       * It used to be one `{ [sessionId]: boolean }` map shared by both scopes, so collapsing the
+       * current-session card made the same session's card collapsed in the all-sessions view too —
+       * and "expand all" over 40 cards then fed back into the current-session view. Measured:
+       * current card collapsed -> switch to 全部会话 -> that card came up collapsed, although the
+       * all-sessions view has its own documented default ("all sessions default collapsed", which
+       * is a property of THAT view).
+       *
+       * The two views are different browsing contexts with different defaults, so the map is now
+       * keyed by scope first: `{ current: {...}, all: {...} }`. A session id is only meaningful
+       * inside the scope that listed it, so nothing can leak across.
+       */
+      var cardOpenState = react.useState({ current: {}, all: {} });
+      var cardOpenAll = cardOpenState[0];
+      var setCardOpenRaw = cardOpenState[1];
+      var cardOpen = cardOpenAll[scope] || {};
+      /**
+       * Scope-aware setter: the updater receives and returns the map for the ACTIVE scope only, so
+       * a write in one view can never touch the other view's entries.
+       */
+      var setCardOpen = react.useCallback(function (updater) {
+        var target = scopeRef.current;
+        setCardOpenRaw(function (previous) {
+          var forScope = previous[target] || {};
+          var nextForScope = typeof updater === "function" ? updater(forScope) : updater;
+          var next = Object.assign({}, previous);
+          next[target] = nextForScope;
+          return next;
+        });
+      }, []);
 
       var sectionOpenState = react.useState({});
       var sectionOpen = sectionOpenState[0];
@@ -561,7 +610,14 @@
           notify(marked ? t("toast.favouriteAdded") : t("toast.favouriteRemoved"));
           return;
         }
-        if (action.kind === "note") { editNote(file); return; }
+        if (action.kind === "note") {
+          // Keep the row (the menu invoker) as the editor's focus target: the menu item itself is
+          // gone before the editor closes, so focusing it would be a silent no-op.
+          var invoker = menu !== null && menu !== undefined && menu.returnFocus
+            ? menu.returnFocus : document.activeElement;
+          editNote(file, invoker);
+          return;
+        }
         var mode = action.kind === "reveal" ? "reveal" : (action.kind === "choose" ? "choose" : "open");
         var suffix = action.app ? "&app=" + encodeURIComponent(action.app) : "";
         postJson("/api/open?mode=" + mode + "&path=" + encodeURIComponent(file.path) + suffix).then(function () {
@@ -792,23 +848,40 @@
         if (next === null || next === undefined) return;
         annotations.setNote(editor.file.path, next);
         notify(String(next).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
+        closeNote();
+      };
+
+      /**
+       * P2-05: every way out of the note editor goes through here.
+       *
+       * Before this, only the submit path restored focus; the scrim click, both Esc handlers and
+       * "cancel" all left focus on the node React was about to remove, so it fell to <body> and the
+       * next Tab restarted at the top of the panel. Reading returnFocus BEFORE close() matters:
+       * close() clears the editor object the focus node lives on.
+       */
+      var closeNote = function () {
+        var editor = noteEditor.editor;
         noteEditor.close();
+        if (editor !== null && editor.returnFocus !== null && typeof editor.returnFocus.focus === "function") {
+          try { editor.returnFocus.focus(); } catch (error) { /* the row may be gone after a refresh */ }
+        }
       };
 
       var commitNote = function (text) {
         var editor = noteEditor.editor;
         if (editor === null) return;
         annotations.setNote(editor.file.path, text);
-        noteEditor.close();
-        if (editor.returnFocus !== null && typeof editor.returnFocus.focus === "function") {
-          try { editor.returnFocus.focus(); } catch (error) { /* the row may be gone after a refresh */ }
-        }
+        closeNote();
         notify(String(text).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"));
       };
 
       /** Opening the note action now builds an in-panel editor, not a native prompt (U12). */
-      var editNote = function (file) {
-        noteEditor.open(file, noteOf(notes, file.path), document.activeElement);
+      var editNote = function (file, returnFocus) {
+        // The row menu's first item is focused when its action fires and is unmounted the same
+        // commit; the menu's returnFocus is the row that actually stays in the DOM. Prefer it.
+        var invoker = returnFocus !== null && returnFocus !== undefined
+          ? returnFocus : document.activeElement;
+        noteEditor.open(file, noteOf(notes, file.path), invoker);
       };
 
       // Auto-focus, with the iframe guard. Focus is deferred one tick so the row menu's own
@@ -824,7 +897,7 @@
             node.focus();
             if (document.activeElement !== node) throw new Error("focus blocked by host");
           } catch (error) {
-            noteEditor.close();
+            closeNote();
             legacyPromptNote(editor);
           }
         }, 0);
@@ -845,7 +918,7 @@
         var h = react.createElement;
         var NOTE_LIMIT = 200;
         var remaining = Math.max(0, NOTE_LIMIT - editor.value.length);
-        return h("div", { style: S.modal, onClick: function () { noteEditor.close(); } },
+        return h("div", { style: S.modal, onClick: function () { closeNote(); } },
           h("div", {
             style: S.modalBox,
             role: "dialog",
@@ -858,7 +931,7 @@
               if (event.key !== "Escape") return;
               event.preventDefault();
               event.stopPropagation();
-              noteEditor.close();
+              closeNote();
             }
           },
             h("div", { style: S.modalHead }, h("span", { style: S.cardTitle }, t("note.editorTitle"))),
@@ -876,7 +949,7 @@
                 if (event.key !== "Escape") return;
                 event.preventDefault();
                 event.stopPropagation();
-                noteEditor.close();
+                closeNote();
               }
             }),
             h("div", { style: S.modalMeta },
@@ -899,7 +972,7 @@
                   commitNote(editor.value);
                 }
               }, t("note.save")),
-              h("button", { type: "button", style: S.button, onClick: function () { noteEditor.close(); } }, t("note.cancel")),
+              h("button", { type: "button", style: S.button, onClick: function () { closeNote(); } }, t("note.cancel")),
               h("button", {
                 type: "button",
                 style: S.button,
@@ -1206,8 +1279,14 @@
         });
       }, []);
 
-      var toggleSplit = react.useCallback(function () {
-        setSplitWrites(function (previous) { return previous !== true; });
+      /**
+       * Split / merge is PER CARD. The old single callback flipped one panel-wide boolean, so
+       * clicking 拆开 on one session relabelled every card's button (measured: 3 cards, 1 click,
+       * 3 buttons changed) while only the clicked card's sections actually split. Each session is
+       * independent, so the card passes its own id.
+       */
+      var toggleSplit = react.useCallback(function (sessionId) {
+        toggleSplitOf(sessionId);
       }, []);
 
       // Filter mutations live in the hook (116-filter.js); the panel binds them for its chips.
@@ -1235,7 +1314,7 @@
         cardOpen: cardOpen,
         setCardOpen: setCardOpen,
         everyOpen: everyOpen,
-        measuredOn: [ready, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites, sessions.length]
+        measuredOn: [ready, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites && splitWrites.bySession, sessions.length]
       });
       var listRef = mounting.listRef;
       var mountedRef = mounting.mountedRef;
@@ -1275,6 +1354,11 @@
       },
         h("span", { style: S.summaryText },
           t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, modified: summary.modified || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
+          // P2-10: the numbers above come from writeBreakdown(sessions) over the FULL scope and
+          // deliberately do not follow the filter. 主理人裁决 2026-12-04: keep the statistic and
+          // say so, rather than making the summary agree with the filtered card heads (which
+          // would break the merged/split invariant fixed in P1-5).
+          t("summary.totalScope") +
           ((summary.used || 0) > 0 && (summary.created || 0) > 0 ? t("section.crossShort") : "") +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
           // U17: the "not auto-refreshed" note used to be appended here, but summaryText is a
@@ -1380,7 +1464,7 @@
           usedSort: usedSort,
           createdSort: createdSort,
           modifiedSort: modifiedSort,
-          splitWrites: splitWrites,
+          splitWrites: splitOf(session.sessionId),
           usedLabel: labelOf(USED_KEYS, usedSort),
           createdLabel: labelOf(CREATED_KEYS, createdSort),
           modifiedLabel: labelOf(MODIFIED_KEYS, modifiedSort),
@@ -1392,7 +1476,7 @@
           modifiedOpen: sections.modifiedOpen,
           onToggleCard: toggleCard,
           onToggleSection: toggleSection,
-          onToggleSplit: toggleSplit,
+          onToggleSplit: function () { toggleSplit(session.sessionId); },
           onSortMenu: rowHandlers.sortMenu,
           onToggleDir: rowHandlers.toggleDir,
           onOpen: rowHandlers.open,
@@ -1679,6 +1763,17 @@
       var viewChipDeadFlag = function (armed, count) {
         return armed !== true && count === 0 ? "1" : "0";
       };
+      /**
+       * P2-08: `aria-disabled="true"` on a 0-and-unarmed chip must say WHY in its accessible
+       * name, or a screen reader announces "unavailable" with no reason. Armed-and-empty keeps
+       * its own, more specific wording; every other state keeps the normal label.
+       */
+      var viewChipLabel = function (armed, count, normal, armedEmpty) {
+        if (viewChipDeadFlag(armed, count) === "1") {
+          return t("filter.chipDeadReason", { label: normal });
+        }
+        return armed === true && count === 0 ? armedEmpty : normal;
+      };
 
       // "Deleted only" rides at the end of the family row: it is a view over the whole list rather
       // than a type, but it belongs to the same "what am I looking at" question, and giving it a
@@ -1700,13 +1795,9 @@
         "aria-pressed": deletedArmed,
         // Only the armed-and-empty combination gets the longer wording; an armed toggle that
         // does have matches keeps its normal label, or the tooltip would claim an empty result
-        // while rows are on screen.
-        "aria-label": deletedArmed === true && deletedCount === 0
-          ? t("filter.missingArmedEmpty")
-          : t("filter.missingTitle"),
-        title: deletedArmed === true && deletedCount === 0
-          ? t("filter.missingArmedEmpty")
-          : t("filter.missingTitle"),
+        // while rows are on screen. A dead (0 and unarmed) chip explains its disabled state.
+        "aria-label": viewChipLabel(deletedArmed, deletedCount, t("filter.missingTitle"), t("filter.missingArmedEmpty")),
+        title: viewChipLabel(deletedArmed, deletedCount, t("filter.missingTitle"), t("filter.missingArmedEmpty")),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
@@ -1734,8 +1825,8 @@
         "data-chip-dead": viewChipDeadFlag(inferredArmed, inferredCount),
         "aria-disabled": viewChipDeadAttr(inferredArmed, inferredCount),
         "aria-pressed": inferredArmed,
-        "aria-label": inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
-        title: inferredArmed === true && inferredCount === 0 ? t("filter.inferredEmpty") : t("filter.inferredTitle"),
+        "aria-label": viewChipLabel(inferredArmed, inferredCount, t("filter.inferredTitle"), t("filter.inferredEmpty")),
+        title: viewChipLabel(inferredArmed, inferredCount, t("filter.inferredTitle"), t("filter.inferredEmpty")),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
@@ -1759,8 +1850,8 @@
         "aria-disabled": viewChipDeadAttr(favouriteArmed, favouriteCount),
         "aria-pressed": favouriteArmed,
         "data-favourite-toggle": "1",
-        "aria-label": favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
-        title: favouriteArmed === true && favouriteCount === 0 ? t("filter.favouriteEmpty") : t("filter.favouriteTitle"),
+        "aria-label": viewChipLabel(favouriteArmed, favouriteCount, t("filter.favouriteTitle"), t("filter.favouriteEmpty")),
+        title: viewChipLabel(favouriteArmed, favouriteCount, t("filter.favouriteTitle"), t("filter.favouriteEmpty")),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
@@ -2040,6 +2131,11 @@
           "data-picker-search": "1",
           value: picker.search,
           autoFocus: true,
+          // P1-05: S.typePickerSearch deliberately suppresses the UA outline (it reads as an
+          // error box on a popover), but it had no replacement — Tab back into the field left
+          // no visible focus at all. ringOn/ringOff write the theme-derived focus ring.
+          onFocus: ringOn,
+          onBlur: ringOff,
           onChange: function (event) {
             var value = event.target.value;
             setPicker(function (previous) { return { open: true, panel: previous.panel, search: value }; });

@@ -391,7 +391,14 @@
       var maxHeight = Math.max(120, bounds.h - top - 8);
       var item = function (entry, index) {
         if (entry.sep === true) return h("div", { key: "sep" + index, style: S.menuSep });
-        if (entry.labelOnly === true) return h("div", { key: "lbl" + index, style: S.menuLabel }, entry.label);
+        // A labelOnly row is still a real explanation the reader can see; pass through the
+        // diagnostics a menu model attached to it so a headless check can tell the disabled
+        // "preview unavailable" explanation apart from a genuine menuitem.
+        if (entry.labelOnly === true) return h("div", {
+          key: "lbl" + index,
+          style: S.menuLabel,
+          "data-preview-guessed": entry["data-preview-guessed"]
+        }, entry.label);
         return h("div", {
           key: "item" + index,
           style: S.menuItem,
@@ -404,7 +411,12 @@
           onClick: function (event) {
             event.stopPropagation();
             props.onPick(entry.action);
-          }
+          },
+          // P1-04: an item that only answers the mouse is a keyboard dead end — Shift+F10 opened
+          // the menu but Enter/Space selected nothing. onActivate is the same helper the preview
+          // dropdown already uses; it stops propagation so the menu container does not re-handle
+          // the key. act() closes the menu and the Menu effect returns focus to the trigger.
+          onKeyDown: onActivate(function () { props.onPick(entry.action); })
         },
           entry.iconLabel ? h(AppIcon, { label: entry.iconLabel, exe: entry.iconExe }) : null,
           h("span", { style: { flex: 1 } }, entry.label),
@@ -439,7 +451,11 @@
             event.stopPropagation();
             if (typeof props.onClose === "function") props.onClose();
           } else if (event.key === "Tab") {
+            // P1-04: the old handler swallowed Tab with no exit, so a keyboard reader could not
+            // leave the menu except by Esc. WAI-ARIA menu pattern: Tab/Shift+Tab closes the menu;
+            // the effect cleanup above hands focus back to the trigger (the row / "⋯" button).
             event.preventDefault();
+            if (typeof props.onClose === "function") props.onClose();
           }
         }
       },

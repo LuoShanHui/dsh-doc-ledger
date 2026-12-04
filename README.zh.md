@@ -176,7 +176,7 @@
    ——`CLIENT_LOG_MAX` 从来只限制写盘，不限制接收。
 
 插件路由**不经过** GUI 的登录态（宿主只保护 `/`），上面四条就是它自己的全部防线。
-`tools/route-check.mjs` 用 51 项断言（含 rebinding 矩阵与「请求头缺失 / 畸形」矩阵）在 CI 里守着它们；
+`tools/route-check.mjs` 用 59 项断言（含 rebinding 矩阵、「请求头缺失 / 畸形」矩阵、UNC 路由防护与分页续读）在 CI 里守着它们；
 断言数由 `tools/docs-consistency-check.mjs` 从实际输出派生，摆在这里的数字不可能再单独漂移。
 
 ## 已知限制
@@ -195,7 +195,7 @@
   （关闭快照复用；QA 实测窗口从 24 s 回到 16 s，代价是放弃本轮省下的 CPU 与 `statSync`）。
   右键菜单里的「重新检查存在状态」会发 `force=1`，**同时清掉这层 stat 缓存**并立即重查
   （0.7.0 修的一致性问题）。
-- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（412 个 key），跟随宿主的界面语言；数据本身
+- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（418 个 key），跟随宿主的界面语言；数据本身
   （会话标题、文件名、路径、程序名）按原样显示、不翻译。实现与校验见 [`docs/i18n.md`](docs/i18n.md)。
 - **shell 产生的文件不算创建**：PTC 程序里用 `git diff > x.diff`、PowerShell 重定向、解压等命令写出的文件，
   没有路径参数可抓，只会因为后续被读而出现在「使用过」。要覆盖得让运行时把 Shell 的文件写入也报上来。
@@ -208,7 +208,7 @@
 - **混编文件按行猜编码**：GB18030 与 UTF-8 在字节层面并不总是能区分，逐行取「替换字符更少」的那种是启发式——
   一个 UTF-8 文件里若恰好有一行只剩单个坏字节，那一行可能被读成看起来正常、实际不对的汉字；
   真正解不出的字节会如实标在提示行里，需要绝对准确时用「打开」交给编辑器。
-- **「快速查看」弹窗只给前 200 KB**：再大也只读这么多（避免把几百兆的文件读进内存），完整内容靠「侧边栏」或「打开」。
+- **「快速查看」每段最多读 200 KB**：避免把几百兆文件一次读进内存；宿主已支持 `offset`/`limit` 分段续读（契约 v1.1 的 `nextOffset`/`truncated`，每段都重过安全门），面板按实现提供续读动作；原文视图仍靠「侧边栏」或「打开」。
   弹窗顶部写明「原文视图 · 非宿主渲染 · 最多 200 KB」——它和宿主渲染视图是两个入口，行为差异不再靠猜。
 - **宿主文档预览依赖 `openResource`**：没有这个方法的 DSH 版本会自动退回弹窗；宿主预览自己的解码策略没有在本仓库里验证，
   所以 GB18030 之类的文件想读准原文时仍建议用「快速查看」。
@@ -521,9 +521,9 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 
 | 路径 | 返回 |
 |---|---|
-| `GET /doc-ledger/api/all?scope=current&session=<id>` | 只回这个会话：`{ ok, data: { generatedAt, rev, currentSessionId, sessions[], partial, totalSessions, truncated, maxSessions } }` |
+| `GET /doc-ledger/api/all?scope=current&session=<id>` | 只回这个会话：`{ ok, data: { generatedAt, rev, channelRev, statRev, warnings[], currentSessionId, sessions[], partial, totalSessions, truncated, maxSessions } }`；契约 v1.1 的 `warnings[{sessionId,reason}]` 记录真实回放失败，`statRev` 只反映行尾文件大小，与 `rev` 解耦 |
 | `GET /doc-ledger/api/all?scope=all[&limit=120]` | 全部会话（默认 40 条）；`limit` 提高条数上限（≤300），`force=1` 绕过 9 秒快照缓存（TTL + 数据版本），`timing=1` 附带分段耗时 |
-| `GET /doc-ledger/api/file?path=` | `{ ok, text, bytes, shown, truncated, lines, encoding, replacements, mtime }`；缺参数 400，不在台账里 403，文件不存在 404，读取失败 500；正文上限 200 KB，超出时置 `truncated` 并只返回 `shown` 字节；有 `ETag`，未改动时回 304 |
+| `GET /doc-ledger/api/file?path=[&offset=&limit=]` | `{ ok, data:{ text, bytes, shown, truncated, nextOffset?, lines, encoding, replacements, mtime } }`；缺参数 400，不在台账里 403，UNC / 网络路径 400 `UNVERIFIED_PATH`，文件不存在 404，读取失败 500；每段最多 200 KB，仍有内容时置 `truncated` 并给 `nextOffset`（最后一省略），每段都重新过台账白名单 / literal 行排除 / `isLocalPath`；有 `ETag`，未改动时回 304 |
 | `GET /doc-ledger/api/openwith?path=` | `{ ok, data: { ext, apps: [{label, exe, isDefault, icon}], default } }`；不在台账里 403 |
 | `POST /doc-ledger/api/open?mode=open|reveal|choose&path=[&app=]` | 启动结果；`app` 必须在该扩展名的枚举结果里；GET 一律 405，不在台账里 403 |
 | `GET /doc-ledger/icon?path=<exe>` | 该程序的 32×32 PNG 图标（缓存在 `~/.dsh/doc-ledger-icons/`，只接受「打开方式」枚举过的程序） |
@@ -748,12 +748,12 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 
 0.7.0 / 0.8.0 新增的自动化验证（不依赖真机）：
 
-- **无头 UI 回归**（`npm run check:ui`，18 条）：类型选择器（token / 弹层钻取 / 清除入口）无隐形筛选、主题只剩两项且切换不丢行、
+- **无头 UI 回归**（`npm run check:ui`，19 条）：类型选择器（token / 弹层钻取 / 清除入口）无隐形筛选、主题只剩两项且切换不丢行、
   能力缺席时降级提示可见且预览回落弹窗、排序菜单 6 项与拆分视图、点行恰好 1 次 `openResource` /
   Shift+回车只开弹窗、英文无裸 key、每张卡只有一个行 Tab 停靠点、数据通道标记、
   语法示例点击后回填搜索框且点 × 仍清空、全部会话提示可见且 scope 跨挂载记忆、
   操作记录抽屉的两种作用域、收藏 → 标记 → chip → 条件条闭环；CI 里是硬门禁（advisory 观察期已结束）。
-- **操作记录路由回归**（`tools/file-uses-check.mjs`，14 项）：真实 handler + 真实 HTTP server，
+- **操作记录路由回归**（`tools/file-uses-check.mjs`，16 项）：真实 handler + 真实 HTTP server，
   钉住会话归属校验、跨会话聚合顺序、逐次字段白名单、ETag 304 与冷进程 404。
 - **文档一致性**（`tools/docs-consistency-check.mjs`）：断言总数由实际运行各支脚本派生，README 的
   逐支拆分数必须与之逐项相等；i18n key 数、CI 矩阵、防线数、主题数同理。
@@ -830,27 +830,28 @@ tools/build-client.mjs      确定性拼接 src/client/*.js -> client.js（--che
 tools/i18n-check.mjs        i18n 完整性回归：键集合 / 引用 / 占位符 / 复数覆盖
 tools/i18n-extract.mjs      抽取残留的硬编码中文串，生成 docs/i18n-strings.md
 tools/report.mjs     静态报告生成器（复用同一引擎）
-tools/ledger-scan-check.mjs    引擎回归：19 项（16 个 PTC 场景 + file:// URI 解析 + Windows 大小写同一性）
+tools/ledger-scan-check.mjs    引擎回归：20 项（16 个 PTC 场景 + file:// URI 解析 + Windows 大小写同一性）
 tools/preview-decode-check.mjs 解码回归：13 个编码场景（含 latin1 误判与半个 UTF-8 尾部的鬼影汉字）
 tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合成台账（npm run harness）
-tools/route-check.mjs          宿主路由与安全回归：51 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
-tools/file-uses-check.mjs      操作记录路由回归：15 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404、预览白名单的 literal 边界）
+tools/route-check.mjs          宿主路由与安全回归：59 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
+tools/file-uses-check.mjs      操作记录路由回归：16 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404、预览白名单的 literal 边界）
 tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分 + 网络路径 stat 守卫：19 项
 tools/perf-check.mjs           运行时性能不变量：统一 20 s stat TTL + 批量 LRU 与回退反向断言、快照 TTL 旋钮 + 数据版本、memo 依赖、并发与页大小钳制、会话列表复用 + scope=current 短路、响应体单次编码、行载荷瘦身契约：8 项
 tools/verify.mjs                单一串行验证门禁（npm run verify）：把 check:ui / acceptance:auto 分到 8897 / 8898 两个 DOC_LEDGER_UI_PORT
-tools/client-core-check.mjs    客户端纯函数回归：107 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
+tools/release-gate.mjs         显式发布状态门禁（npm run release:gate）：git tag + npm registry 真值核对四份文档，支持 --self-test，不并入 npm test
+tools/client-core-check.mjs    客户端纯函数回归：114 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
 tools/theme-check.mjs          主题工厂回归：14 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token、N1 滚动条颜色、N3 hover 颜色、N4 抽屉手柄取自主题）
 tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳，按分区选择；文件大小后缀）
 tools/readme-check.mjs         双语 README 一致性：小节、互链、锚点、图片存在性、语言前缀、npm files 覆盖
 tools/acceptance-auto.mjs     发布门禁 A 层：跑四个门禁并打印可勾选的 PASS 表（npm run acceptance:auto）
 tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18n key 数、CI 矩阵、防线数、版本 / os / 主题数全部从单一真源派生
-tools/harness/headless-check.mjs 无头 UI 回归：18 条用户可见契约（npm run check:ui，CI 硬门禁，失败重试一次）
+tools/harness/headless-check.mjs 无头 UI 回归：19 条用户可见契约（npm run check:ui，CI 硬门禁，失败重试一次）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
 tools/registry-check.mjs       市场条目：图标路径真实存在、awesome 列表要位图
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十五支检查（引擎 19 + 解码 13 + 路由/安全 51 + 操作记录 15 + 缓存 19 + 性能 8 + 客户端 114 + 主题 14 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 20 = **330 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 412 个 key。
+`npm test` 依次跑十五支检查（引擎 20 + 解码 13 + 路由/安全 59 + 操作记录 16 + 缓存 19 + 性能 8 + 客户端 114 + 主题 14 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 20 = **340 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 418 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 `npm run verify` 是本地的**单一验证门禁**：严格按 `npm run check`（全量 `node --check` 语法扫描）→

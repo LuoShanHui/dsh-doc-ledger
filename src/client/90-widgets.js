@@ -255,9 +255,14 @@
         "data-dl-hover-row": "1",
         role: "button",
         "aria-label": file.name + (missing ? t("row.missingSuffix") : "") + t("row.ariaSuffix"),
-        onFocus: function () {
+        onFocus: function (event) {
+          // P1-03: roving tabindex leaves exactly one Tab stop per card, but without a focus
+          // ring the reader cannot tell WHICH of ~900 rows it stopped on (WCAG 2.4.7 / A).
+          // ringOn writes the theme-derived S.focusRing to box-shadow; no colour literal here.
+          ringOn(event);
           if (typeof props.onFocusIndex === "function") props.onFocusIndex(props.index);
         },
+        onBlur: ringOff,
         onClick: open,
         onKeyDown: function (event) {
           if (event.key === "Enter" || event.key === " ") {

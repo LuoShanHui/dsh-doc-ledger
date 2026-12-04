@@ -7,7 +7,7 @@
  *   node tools/ledger-scan-check.mjs
  */
 import assert from "node:assert/strict";
-import { buildLedger, resolvePath, scanProgram } from "../lib/ledger.js";
+import { buildLedger, createLedger, finalize, resolvePath, scanProgram } from "../lib/ledger.js";
 
 const cwd = "E:\\work";
 const session = { type: "session", id: "s1", cwd, createdAt: 1_700_000_000_000 };
@@ -374,6 +374,26 @@ if (fs.existsSync(p)) { fs.readFileSync(p, "utf8"); }
   assert.equal(created.created, "inferred");
   assert.equal(ledger.files.find((entry) => entry.name === "Old.java").writes, 1, "IDE 删除是写类操作");
   cases.push("read_image / IDE 写工具不再漏记");
+}
+
+{
+  // P3-01: one file with more uses than the engine's spread-argument limit used to throw
+  // RangeError in finalize(), which dropped the whole session (and, via P2-02's old swallow,
+  // left the panel showing "no documents"). 200k uses is above V8's ~125k argument ceiling.
+  const COUNT = 200000;
+  const state = createLedger({ id: "s-huge", cwd: "E:\\work", createdAt: 1000 });
+  const uses = Array.from({ length: COUNT }, (_, i) => ({
+    kind: "read", op: "read", time: i + 1, seq: i, turn: 1, via: "dispatch"
+  }));
+  state.files.set("e:\\work\\huge.md", {
+    path: "E:\\work\\huge.md", aliases: [], uses, firstSeenAt: 1, lastSeenAt: COUNT
+  });
+  const ledger = finalize(state, { stat: null });
+  assert.equal(ledger.files.length, 1);
+  assert.equal(ledger.files[0].reads, COUNT);
+  assert.equal(ledger.files[0].firstUsedAt, 1);
+  assert.equal(ledger.files[0].lastUsedAt, COUNT);
+  cases.push("P3-01：20 万次 uses 不走 Math.max(...arr)，引擎不再抛 RangeError");
 }
 
 console.log("ok - " + cases.length + " checks");

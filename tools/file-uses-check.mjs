@@ -14,6 +14,9 @@
  */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { apply, ledgerPathGate } from "../index.js";
 
 const SESSION_ALPHA = "s-alpha";
@@ -240,6 +243,53 @@ check("跨会话：单会话作用域不返回另一会话的记录", async () =
   assert.equal(r.json.data.groups.length, 1, "指定 session 时只看这一会话");
   assert.equal(r.json.data.groups[0].sessionId, SESSION_BETA);
   assert.equal(r.json.data.groups[0].uses.length, 1);
+});
+
+check("P2-04：file-uses 复用共享会话列表，session 作用域优先 log-index 短路且 usesCache 语义不变", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-uses-share-"));
+  const SHORT_ID = "s-short";
+  const logDir = join(scratch, ".dsh", "sessions", "proj", SHORT_ID);
+  mkdirSync(logDir, { recursive: true });
+  writeFileSync(join(logDir, "session.v4.jsonl.zstd"), "fixture-log", "utf8");
+  const previousUser = process.env.USERPROFILE;
+  const previousHome = process.env.HOME;
+  process.env.USERPROFILE = scratch;
+  process.env.HOME = scratch;
+  let listCalls = 0;
+  let replayCalls = 0;
+  const base = sessionQuery();
+  const counting = {
+    async listSessions() {
+      listCalls += 1;
+      return [...await base.listSessions(), { header: { id: SHORT_ID, createdAt: 900, cwd: "C:\\work\\demo-workspace" }, live: false }];
+    },
+    async readSession(id) {
+      replayCalls += 1;
+      if (id === SHORT_ID) return alphaEvents();
+      return base.readSession(id);
+    }
+  };
+  let local;
+  try {
+    local = await start(counting);
+    // Two path-only drawer openings share ONE directory walk (the 339 ms cost measured in QA).
+    await local.call("path=" + SHARED_PATH);
+    await local.call("path=" + SHARED_PATH);
+    assert.equal(listCalls, 1, "路径聚合查询必须复用 5 s 共享列表，实际调用 " + listCalls + " 次");
+    // A session whose log is on disk must not walk the listing at all.
+    const short = await local.call("session=" + SHORT_ID + "&path=" + ALPHA_PATH);
+    assert.equal(short.status, 200);
+    assert.equal(listCalls, 1, "有日志可索引时指定会话不得再调用 listSessions()");
+    assert.equal(short.json.data.groups[0].sessionId, SHORT_ID);
+    const replaysAfterFirst = replayCalls;
+    await local.call("session=" + SHORT_ID + "&path=" + ALPHA_PATH);
+    assert.equal(replayCalls, replaysAfterFirst, "usesCache / ledger cache 命中时不得重复回放同一 stamp");
+  } finally {
+    if (local !== undefined) local.close();
+    if (previousUser === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousUser;
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
 
 check("预览白名单只收有实证的通道：literal 猜测不进去（/api/file 的防线）", () => {

@@ -14,7 +14,7 @@
 1. **Host 必须是回环字面量**（`127.0.0.1` / `localhost` / `[::1]`）。这是 DNS rebinding 的主防线：
    把 `Origin` 和请求自带的 `Host` 相比毫无意义，攻击页面把自己的域名解析到 `127.0.0.1` 后，
    两项都由它决定。修复前实测过 rebinding 页面用 `/api/file` 读到台账文档的完整正文、
-   用 `/icon` 拉起 PowerShell；**当时**这次修复把 `route-check` 从 14 项扩到 23 项（现在是 35 项，见下方）。
+   用 `/icon` 拉起 PowerShell；**当时**这次修复把 `route-check` 从 14 项扩到 23 项（现在是 59 项，见下方）。
 2. **同源校验**：`Sec-Fetch-Site` 是 `cross-site`/`same-site`、`Origin`/`Referer` 指向别的站点、
    `Origin: null`、或 `Origin` 端口与 `Host` 不一致的请求一律 403。请求完全不带这些头时按
    「非浏览器客户端」放行——桌面版正是这个形态：宿主 `forwardWebRequest` 会剥掉 `host` / `origin` /
@@ -31,6 +31,11 @@
    `literal` 行保留 `/api/open` / `/api/openwith`（启动程序是用户动作，不是读文件），面板的预览入口对它置灰并说明原因。
    两档都做小写归一（Windows 语义），且拒绝文案与「台账外路径」完全一致，不构成探测信号。
    判定是导出的纯函数 `ledgerPathGate()`，由 `file-uses-check` 与 `route-check` 各钉一道。
+   **UNC / 网络路径单独设防（P1-01）**：台账里合法的 `\\host\share\x.md` 在 `/api/file`（含每个
+   `offset` 续读段）与 `/api/open` 入口先经 `isLocalPath()`；不能同步 stat 的路径统一回
+   `400 { ok:false, code:"UNVERIFIED_PATH", error:"…未验证…" }`，不再触发 20 秒 SMB 超时冻住宿主。
+   `/fileicon` 也只接受台账中真实出现过的扩展名（`ledgerExtensions()`），并把 PowerShell 提取
+   限制为每批最多 8 个、批次串行，避免任意同源请求反复拉起进程。
    `/api/file-uses` 更严格一层：它没有「不在台账」这条独立分支，而是**要求该路径出现在所请求会话
    自己的台账里**——`knownPaths` 是全会话合集，仅靠它会让 session=A 查到只被 B 动过的文件历史；
    会话作用域下两种「不知道」（路径不存在 / 不属于该会话）返回同一个 403，按路径查询在冷进程里
@@ -45,7 +50,7 @@
 
 ## 这些防线由什么守着
 
-`tools/route-check.mjs` 用 **51 项断言**在 CI 里守着它们：回环 Host、rebinding 矩阵、同源 /
+`tools/route-check.mjs` 用 **59 项断言**在 CI 里守着它们：回环 Host、rebinding 矩阵、同源 /
 Fetch Metadata / Origin / Referer 的「头缺失与畸形」矩阵、白名单先于 stat、不暴露路径存在性、
 POST-only、400/404/405，以及 `/api/config` 只报告进程真正能证明的能力。
 

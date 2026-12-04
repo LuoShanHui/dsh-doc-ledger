@@ -63,24 +63,81 @@
       var loadPreviewBody = function (file, token) {
         getJson("/api/file?path=" + encodeURIComponent(file.path), { cache: "default" }).then(function (payload) {
           if (previewToken.current !== token) return;
+          // P2-09: `nextOffset` / `truncated` are contract-v1.1 fields from a REAL file read.
+          // `shown` on the first response is the host's page size; keep it so every continuation
+          // asks for the same honest limit instead of inventing one here.
+          var nextOffset = typeof payload.nextOffset === "number" ? payload.nextOffset : undefined;
+          var truncated = payload.truncated === true;
           setPreview({
             file: file,
             path: file.path,
             name: file.name,
             status: "ok",
             text: payload.text,
-            truncated: payload.truncated === true,
+            truncated: truncated,
+            nextOffset: nextOffset,
+            pageSize: typeof payload.shown === "number" && payload.shown > 0 ? payload.shown : undefined,
+            // How much of the file has actually been read. nextOffset is the byte position after
+            // the chunk, which is the honest "已读" number; the last chunk has no nextOffset.
+            shown: nextOffset !== undefined ? nextOffset : (truncated ? payload.shown : payload.bytes),
             bytes: payload.bytes,
-            shown: payload.shown,
             lines: payload.lines,
             encoding: payload.encoding,
             replacements: payload.replacements,
             binary: payload.binary === true,
+            loadingMore: false,
+            moreError: "",
             loadedAt: Date.now()
           });
         }).catch(function (error) {
           if (previewToken.current !== token) return;
           setPreview({ file: file, path: file.path, name: file.name, status: "error", text: String((error && error.message) || error) });
+        });
+      };
+
+      /**
+       * P2-09: append the next real chunk instead of telling the reader to use another entry
+       * point. The host re-runs the same previewable gate (ledger whitelist + literal exclusion)
+       * on every offset, so a continuation can never smuggle bytes the first page refused.
+       * `token` is deliberately NOT bumped: this is the same dialog, same file, same request
+       * series; a newer openPreview() still invalidates it through previewToken.current.
+       */
+      var continuePreview = function () {
+        var current = previewRef.current;
+        if (current === null || current.status !== "ok" || current.truncated !== true) return;
+        if (typeof current.nextOffset !== "number") return;
+        if (current.loadingMore === true) return;
+        var token = previewToken.current;
+        setPreview(Object.assign({}, current, { loadingMore: true, moreError: "" }));
+        var url = "/api/file?path=" + encodeURIComponent(current.path)
+          + "&offset=" + encodeURIComponent(String(current.nextOffset))
+          + (typeof current.pageSize === "number" ? "&limit=" + encodeURIComponent(String(current.pageSize)) : "");
+        getJson(url, { cache: "default" }).then(function (payload) {
+          if (previewToken.current !== token) return;
+          var latest = previewRef.current;
+          if (latest === null || latest.path !== current.path) return;
+          var nextOffset = typeof payload.nextOffset === "number" ? payload.nextOffset : undefined;
+          var truncated = payload.truncated === true;
+          setPreview(Object.assign({}, latest, {
+            status: "ok",
+            text: (latest.text || "") + (payload.text || ""),
+            truncated: truncated,
+            nextOffset: nextOffset,
+            shown: nextOffset !== undefined ? nextOffset : (truncated ? (latest.shown || 0) : payload.bytes),
+            lines: (latest.lines || 0) + (payload.lines || 0),
+            replacements: (latest.replacements || 0) + (payload.replacements || 0),
+            loadingMore: false,
+            moreError: "",
+            loadedAt: Date.now()
+          }));
+        }).catch(function (error) {
+          if (previewToken.current !== token) return;
+          var latest = previewRef.current;
+          if (latest === null) return;
+          setPreview(Object.assign({}, latest, {
+            loadingMore: false,
+            moreError: String((error && error.message) || error)
+          }));
         });
       };
 
@@ -170,6 +227,32 @@
         }
         var previewNotice = notices.length === 0 ? null : h("div", { style: S.modalWarn }, notices.join(t("ui.sep")));
 
+        // P2-09: the truncation notice is a real control, not prose. It consumes the host's
+        // `nextOffset` and appends the next chunk to the same <pre>; the progress numbers come
+        // from the bytes actually read, never from a canned value. Data attributes make the
+        // progression assertable without parsing prose.
+        var canContinue = binary !== true && preview.truncated === true
+          && typeof preview.nextOffset === "number";
+        var continueRow = canContinue === true ? h("div", {
+          style: S.modalWarn,
+          "data-preview-progress": "1",
+          "data-shown": String(preview.shown || 0),
+          "data-total": String(preview.bytes || 0),
+          "data-next-offset": String(preview.nextOffset)
+        },
+          h("button", {
+            type: "button",
+            style: Object.assign({}, S.noticeRetry, { flex: "0 0 auto" }),
+            "data-preview-continue": "1",
+            disabled: preview.loadingMore === true,
+            "aria-busy": preview.loadingMore === true,
+            onClick: function (event) { event.stopPropagation(); continuePreview(); }
+          }, preview.loadingMore === true ? t("preview.continuing") : t("preview.continueRead"))
+        ) : null;
+        var moreErrorRow = typeof preview.moreError === "string" && preview.moreError !== ""
+          ? h("div", { style: S.modalWarn, "data-preview-more-error": "1" }, preview.moreError)
+          : null;
+
         return h("div", { style: S.modal, onClick: function () { setPreview(null); } },
           h("div", {
             ref: modalRef,
@@ -212,6 +295,11 @@
                   h("button", {
                     style: S.splitArrow,
                     title: t("preview.chooseOther"),
+                    // P2-07: "▾" alone is not an accessible name, and the open/closed state was
+                    // invisible to a screen reader. Same three attributes the sort button has.
+                    "aria-label": t("preview.chooseOther"),
+                    "aria-haspopup": "menu",
+                    "aria-expanded": previewMenu === true,
                     onClick: function (event) { event.stopPropagation(); setPreviewMenu(!previewMenu); }
                   }, "\u25be"),
                   previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
@@ -283,6 +371,8 @@
             }, binary === true ? t("preview.binaryHint") : t("preview.modeHint")),
             previewMeta,
             previewNotice,
+            continueRow,
+            moreErrorRow,
             binary === true
               ? h("div", { style: S.modalWarn, "data-binary-body": "1" },
                 preview.status === "loading" ? t("preview.loading") : t("preview.binaryBody"))

@@ -12,11 +12,15 @@
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { apply, recordOriginSample } from "../index.js";
+import { gzipSync } from "node:zlib";
+import {
+  apply, recordOriginSample, LEDGER_VERSION, ENGINE_FINGERPRINT,
+  ledgerExtensions, batchItems, ORIGIN_SAMPLE_SEEN_MAX, statRevOf, previewIntParam
+} from "../index.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const PNG = join(root, "docs", "overview.png");
@@ -129,6 +133,93 @@ function callRaw(host, path, headers = {}) {
 const cases = [];
 function check(name, body) {
   cases.push([name, body]);
+}
+
+/**
+ * A temporary host with a REAL ledger projection on disk.
+ *
+ * `DOC_LEDGER_CACHE_FILE` redirects the projection per call and USERPROFILE/HOME redirect the
+ * session-log index, so these cases exercise the actual handlers (not a stubbed predicate) while
+ * leaving the developer's `~/.dsh` untouched. The fixture contains one ordinary local document,
+ * one UNC document with exact evidence, and one literal-only guess.
+ */
+const FIXTURE_SESSION = "s-fixture";
+async function withLedgerFixture(body, makeQuery) {
+  const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-fixture-"));
+  const cacheFile = join(scratch, "ledgers.json.gz");
+  const localFile = join(scratch, "fixture.txt");
+  const uncPath = "\\\\nas\\share\\doc.md";
+  const literalFile = join(scratch, "guess.ini");
+  const content = Array.from({ length: 40 }, (_, i) => "line-" + String(i).padStart(2, "0") + "-abcdefgh\n").join("");
+  writeFileSync(localFile, content, "utf8");
+  writeFileSync(literalFile, "guess\n", "utf8");
+  const logDir = join(scratch, ".dsh", "sessions", "proj", FIXTURE_SESSION);
+  mkdirSync(logDir, { recursive: true });
+  const logFile = join(logDir, "session.v4.jsonl.zstd");
+  writeFileSync(logFile, "fixture-log", "utf8");
+  const stamp = statSync(logFile).size + ":" + Math.round(statSync(logFile).mtimeMs);
+  const row = (path, via) => ({
+    name: path.split(/[\\/]/).pop(), rel: "fixture.txt", category: "doc",
+    reads: 1, writes: 0, via, createdAt: null, updatedAt: null,
+    firstUsedAt: 1000, lastUsedAt: 1001, created: null
+  });
+  const fixture = {
+    version: LEDGER_VERSION, engine: ENGINE_FINGERPRINT, savedAt: Date.now(),
+    entries: {
+      [FIXTURE_SESSION]: {
+        stamp, engine: ENGINE_FINGERPRINT, fingerprint: "fixture",
+        ledger: {
+          sessionId: FIXTURE_SESSION, createdAt: 1000, cwd: scratch, agentPreset: null,
+          counts: { files: 3, used: 3, created: 0, confirmed: 0, modified: 0, reads: 3, writes: 0 },
+          files: [
+            Object.assign({ path: localFile }, row(localFile, "dispatch")),
+            Object.assign({ path: uncPath }, row(uncPath, "dispatch")),
+            Object.assign({ path: literalFile }, row(literalFile, "literal"))
+          ]
+        }
+      }
+    }
+  };
+  writeFileSync(cacheFile, gzipSync(Buffer.from(JSON.stringify(fixture), "utf8")));
+  const previous = {
+    user: process.env.USERPROFILE, home: process.env.HOME, cache: process.env.DOC_LEDGER_CACHE_FILE
+  };
+  process.env.USERPROFILE = scratch;
+  process.env.HOME = scratch;
+  process.env.DOC_LEDGER_CACHE_FILE = cacheFile;
+  const registrations = [];
+  const ctx = {
+    effect: (fn) => {
+      const dispose = fn();
+      return typeof dispose === "function" ? dispose : () => {};
+    },
+    get: (key) => (key === "sessionQuery" && typeof makeQuery === "function" ? makeQuery() : undefined),
+    webServer: { register: (spec) => { registrations.push(spec); return () => {}; } },
+    logger: { info() {}, warn() {}, error() {} }
+  };
+  apply(ctx, { debug: false });
+  const server = createServer((req, res) => registrations[0].handler(req, res));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + server.address().port + "/doc-ledger";
+  const callFixture = async (path, init = {}) => {
+    const response = await fetch(base + path, init);
+    const body = await response.text();
+    let json = null;
+    try { json = JSON.parse(body); } catch { json = null; }
+    return { status: response.status, json, body };
+  };
+  try {
+    return await body({ scratch, cacheFile, localFile, literalFile, uncPath, content, stamp, call: callFixture });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries({
+      USERPROFILE: previous.user, HOME: previous.home, DOC_LEDGER_CACHE_FILE: previous.cache
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 check("同源 /api/all 返回 200 且带 sessions[]", async () => {
@@ -723,6 +814,303 @@ check("/api/all 复用序列化后的响应体（gzip / 明文各编码一次）
   // A client that does not accept gzip must never receive a gzip body.
   const plainC = await fetch(base + "/api/all?scope=all", { headers: { "sec-fetch-site": "same-origin", "accept-encoding": "identity" } });
   assert.equal(plainC.headers.get("content-encoding"), null, "不接受 gzip 的客户端不得拿到 gzip 响应体");
+});
+
+// --- contract v1.1 / P1-01 / P2-01~04 / P3-02~03 ------------------------------
+check("P1-01：台账里的 UNC 行在预览 / 打开两条路由都返回统一的「未验证」错误体", async () => {
+  await withLedgerFixture(async ({ uncPath, localFile, call }) => {
+    const preview = await call("/api/file?path=" + encodeURIComponent(uncPath) + "&offset=0");
+    assert.equal(preview.status, 400, "UNC 预览不得触发同步 statSync（历史实测 20 s 冻宿主）");
+    assert.equal(preview.json.ok, false);
+    assert.equal(preview.json.code, "UNVERIFIED_PATH");
+    assert.match(preview.json.error, /未验证/);
+    const open = await call("/api/open?mode=open&path=" + encodeURIComponent(uncPath), { method: "POST" });
+    assert.equal(open.status, 400, "UNC 打开不得触发 existsSync");
+    assert.equal(open.json.ok, false);
+    assert.equal(open.json.code, preview.json.code, "两条路由必须是同一个错误码");
+    assert.equal(open.json.error, preview.json.error, "两条路由必须是同一句可渲染文案");
+    // A local row from the same ledger still previews: the guard is targeted, not a blanket deny.
+    const local = await call("/api/file?path=" + encodeURIComponent(localFile));
+    assert.equal(local.status, 200, "本地台账行必须仍可预览");
+    assert.ok(local.json.data.text.startsWith("line-00"));
+  });
+});
+
+check("P2-09：/api/file 的 offset/limit 真实续读，每段重新过白名单且默认行为不变", async () => {
+  await withLedgerFixture(async ({ localFile, literalFile, uncPath, content, call }) => {
+    // 0.8.0 default: whole small file, no nextOffset field at all.
+    const whole = await call("/api/file?path=" + encodeURIComponent(localFile));
+    assert.equal(whole.status, 200);
+    assert.equal(whole.json.data.text, content);
+    assert.equal(whole.json.data.truncated, false);
+    assert.equal("nextOffset" in whole.json.data, false, "无更多内容时 nextOffset 必须省略");
+    // Real continuation: every segment is a new request through the same guarded handler.
+    let offset = 0;
+    let assembled = "";
+    let segments = 0;
+    while (true) {
+      const r = await call("/api/file?path=" + encodeURIComponent(localFile) + "&offset=" + offset + "&limit=64");
+      assert.equal(r.status, 200);
+      const data = r.json.data;
+      assert.equal(data.bytes, Buffer.byteLength(content), "bytes 始终是文件总大小");
+      assembled += data.text;
+      segments += 1;
+      if (data.truncated !== true) {
+        assert.equal("nextOffset" in data, false, "最后一段不得给 nextOffset");
+        break;
+      }
+      assert.ok(data.nextOffset > offset, "nextOffset 必须前进：" + data.nextOffset);
+      assert.equal(data.nextOffset, offset + Buffer.byteLength(data.text), "nextOffset 等于真实读取字节的结束位置");
+      offset = data.nextOffset;
+      assert.ok(segments < 100, "续读不能死循环");
+    }
+    assert.ok(segments > 1, "小文件也要按 limit 分成多段，否则没有测到真实偏移");
+    assert.equal(assembled, content, "所有段拼起来必须逐字节等于原文件");
+    // Guard re-entry on every segment: literal-only and UNC paths stay rejected at an offset.
+    const literal = await call("/api/file?path=" + encodeURIComponent(literalFile) + "&offset=1&limit=8");
+    assert.equal(literal.status, 403, "literal 猜测路径的续读段仍须被台账白名单拒绝");
+    const unc = await call("/api/file?path=" + encodeURIComponent(uncPath) + "&offset=1&limit=8");
+    assert.equal(unc.status, 400);
+    assert.equal(unc.json.code, "UNVERIFIED_PATH");
+    // Invalid parameters must not become a negative offset / unbounded allocation.
+    const invalid = await call("/api/file?path=" + encodeURIComponent(localFile) + "&offset=-5&limit=abc");
+    assert.equal(invalid.status, 200);
+    assert.equal(invalid.json.data.text, content, "非法 offset/limit 回落到 0.8.0 默认窗口");
+    const beyond = await call("/api/file?path=" + encodeURIComponent(localFile) + "&offset=999999&limit=8");
+    assert.equal(beyond.status, 200);
+    assert.equal(beyond.json.data.text, "");
+    assert.equal(beyond.json.data.truncated, false);
+  });
+});
+
+check("P2-03：外部改写文件大小后 statRev 变化，而 rev 不因字节变化而抖动", async () => {
+  await withLedgerFixture(async ({ localFile, call }) => {
+    const first = await call("/api/all?scope=current&session=" + FIXTURE_SESSION + "&force=1");
+    assert.equal(first.status, 200);
+    const before = first.json.data;
+    const session = before.sessions.find((entry) => entry.sessionId === FIXTURE_SESSION);
+    assert.ok(session !== undefined, "当前会话必须出现在快照里");
+    const row = session.files.find((file) => file.path === localFile);
+    assert.ok(row !== undefined && Number.isInteger(row.bytes), "行尾必须带真实磁盘大小");
+    assert.equal(typeof before.statRev, "number", "契约 v1.1 的 statRev 必须是 number");
+    assert.notEqual(
+      statRevOf([{ files: [{ path: "C:\\a.md", bytes: 1 }] }]),
+      statRevOf([{ files: [{ path: "C:\\a.md", bytes: 2 }] }]),
+      "statRevOf 必须把字节大小差异哈希进去"
+    );
+    writeFileSync(localFile, Buffer.concat([Buffer.from(row ? "EXTRA-DATA\n" : "")]), { flag: "a" });
+    const second = await call("/api/all?scope=current&session=" + FIXTURE_SESSION + "&force=1");
+    assert.equal(second.status, 200);
+    const after = second.json.data;
+    assert.notEqual(after.statRev, before.statRev, "文件大小变化必须让 statRev 变化");
+    assert.equal(after.rev, before.rev, "rev 刻意不含 bytes，不能因为一次外部改写而重渲染整表");
+    assert.equal(after.warnings.length, 0);
+  }, () => ({
+    async listSessions() { return [{ header: { id: FIXTURE_SESSION, createdAt: 1000, cwd: "C:\\fixture" }, live: false }]; },
+    async readSession() { return [{ type: "session", time: 1000, seq: 0, data: { cwd: "C:\\fixture" } }]; }
+  }));
+});
+
+check("P2-02：回放失败写入 warnings[sessionId,reason]，降级响应字段同构", async () => {
+  const degraded = await call("/api/all?scope=all&force=1");
+  assert.equal(degraded.status, 200);
+  const payload = degraded.json.data;
+  for (const key of ["rev", "channelRev", "statRev", "sessions", "warnings", "partial", "totalSessions", "listedSessions", "truncated", "maxSessions"]) {
+    assert.ok(Object.prototype.hasOwnProperty.call(payload, key), "降级响应也必须带 " + key + "（同构字段）");
+  }
+  assert.ok(Array.isArray(payload.warnings) && payload.warnings.length === 1);
+  assert.equal(payload.warnings[0].sessionId, "");
+  assert.match(payload.warnings[0].reason, /sessionQuery/);
+
+  const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-warning-"));
+  const previousHome = process.env.USERPROFILE;
+  const previousCache = process.env.DOC_LEDGER_CACHE_FILE;
+  process.env.USERPROFILE = scratch;
+  process.env.HOME = scratch;
+  process.env.DOC_LEDGER_CACHE_FILE = join(scratch, "empty-cache.json.gz");
+  const registrations = [];
+  const query = {
+    async listSessions() {
+      return [
+        { header: { id: "s-broken", createdAt: 2000, cwd: "C:\\fixture" }, live: false },
+        { header: { id: "s-ok", createdAt: 1000, cwd: "C:\\fixture" } , live: false }
+      ];
+    },
+    async readSession(id) {
+      if (id === "s-broken") throw new Error("upstream zstd decode failed");
+      return [
+        { type: "session", time: 1000, seq: 0, data: { cwd: "C:\\fixture" } },
+        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: "C:\\fixture\\ok.md" }), callId: "c1", turn: 1 } }
+      ];
+    }
+  };
+  try {
+    const ctx = {
+      effect: (fn) => { const d = fn(); return typeof d === "function" ? d : () => {}; },
+      get: (key) => (key === "sessionQuery" ? query : undefined),
+      webServer: { register: (spec) => { registrations.push(spec); return () => {}; } },
+      logger: { info() {}, warn() {}, error() {} }
+    };
+    apply(ctx, { debug: false });
+    const server2 = createServer((req, res) => registrations[0].handler(req, res));
+    await new Promise((resolve) => server2.listen(0, "127.0.0.1", resolve));
+    try {
+      const response = await fetch("http://127.0.0.1:" + server2.address().port + "/doc-ledger/api/all?scope=all&force=1");
+      const body = await response.json();
+      assert.equal(response.status, 200);
+      assert.ok(Array.isArray(body.data.warnings));
+      const warning = body.data.warnings.find((entry) => entry.sessionId === "s-broken");
+      assert.ok(warning !== undefined, "失败会话不得静默消失");
+      assert.equal(warning.reason, "upstream zstd decode failed", "原因必须来自真实失败而不是恒真文案");
+      assert.ok(body.data.sessions.some((entry) => entry.sessionId === "s-ok"), "成功会话照常返回");
+      assert.ok(!body.data.sessions.some((entry) => entry.sessionId === "s-broken"));
+    } finally {
+      await new Promise((resolve) => server2.close(resolve));
+    }
+  } finally {
+    if (previousHome === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousHome;
+    if (previousCache === undefined) delete process.env.DOC_LEDGER_CACHE_FILE; else process.env.DOC_LEDGER_CACHE_FILE = previousCache;
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+check("P2-01：落盘失败后脏标记保留并经 /api/config.degraded 暴露，成功后自动清除", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-persist-"));
+  const badTarget = join(scratch, "as-a-directory");
+  mkdirSync(badTarget, { recursive: true }); // renameSync(tmp, dir) must fail on Windows
+  const goodTarget = join(scratch, "ledgers.json.gz");
+  // Replay needs a real log stamp so the cache entry is stamp-backed (and therefore saveable).
+  const logDir = join(scratch, ".dsh", "sessions", "proj", FIXTURE_SESSION);
+  mkdirSync(logDir, { recursive: true });
+  writeFileSync(join(logDir, "session.v4.jsonl.zstd"), "fixture-log", "utf8");
+  const previousCache = process.env.DOC_LEDGER_CACHE_FILE;
+  const previousHome = process.env.USERPROFILE;
+  const previousHomeUnix = process.env.HOME;
+  process.env.DOC_LEDGER_CACHE_FILE = badTarget;
+  process.env.USERPROFILE = scratch;
+  process.env.HOME = scratch;
+  const registrations = [];
+  const query = {
+    async listSessions() { return [{ header: { id: FIXTURE_SESSION, createdAt: 1000, cwd: "C:\\fixture" }, live: false }]; },
+    async readSession() {
+      return [
+        { type: "session", time: 1000, seq: 0, data: { cwd: "C:\\fixture" } },
+        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: "C:\\fixture\\dirty.md" }), callId: "c1", turn: 1 } }
+      ];
+    }
+  };
+  const ctx = {
+    effect: (fn) => { const d = fn(); return typeof d === "function" ? d : () => {}; },
+    get: (key) => (key === "sessionQuery" ? query : undefined),
+    webServer: { register: (spec) => { registrations.push(spec); return () => {}; } },
+    logger: { info() {}, warn() {}, error() {} }
+  };
+  apply(ctx, { debug: false });
+  const server2 = createServer((req, res) => registrations[0].handler(req, res));
+  await new Promise((resolve) => server2.listen(0, "127.0.0.1", resolve));
+  const base2 = "http://127.0.0.1:" + server2.address().port + "/doc-ledger";
+  try {
+    // A real replay marks the batch dirty; the debounced save then hits the failing rename.
+    await fetch(base2 + "/api/all?scope=all&force=1").then((r) => r.json());
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    const failed = await fetch(base2 + "/api/config").then((r) => r.json());
+    const entry = failed.data.degraded.find((item) => item.code === "ledgerPersistence");
+    assert.ok(entry !== undefined, "落盘失败必须出现在 /api/config.degraded，实际 " + JSON.stringify(failed.data.degraded));
+    assert.ok(entry.detail.length > 10 && !entry.detail.includes("undefined"));
+    // The dirty batch is retried by the next scheduled save once the target is writable again.
+    process.env.DOC_LEDGER_CACHE_FILE = goodTarget;
+    await fetch(base2 + "/api/all?scope=all&force=1").then((r) => r.json());
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    assert.ok(existsSync(goodTarget), "恢复可写后必须真正写出投影文件（脏标记未被清掉）");
+    const recovered = await fetch(base2 + "/api/config").then((r) => r.json());
+    assert.equal(recovered.data.degraded.some((item) => item.code === "ledgerPersistence"), false, "成功后 degraded 原因必须消失");
+  } finally {
+    await new Promise((resolve) => server2.close(resolve));
+    if (previousCache === undefined) delete process.env.DOC_LEDGER_CACHE_FILE;
+    else process.env.DOC_LEDGER_CACHE_FILE = previousCache;
+    if (previousHome === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousHome;
+    if (previousHomeUnix === undefined) delete process.env.HOME; else process.env.HOME = previousHomeUnix;
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+check("P3-02：/fileicon 只接受台账中出现过的扩展名，批次受上限约束", async () => {
+  await withLedgerFixture(async ({ call }) => {
+    const foreign = await call("/fileicon?ext=zzznotalledger");
+    assert.equal(foreign.status, 400, "台账里没有的扩展名不得启动 PowerShell");
+    assert.match(foreign.json.error, /ext/, "必须明确告诉客户端这个扩展名不被接受");
+    const malformed = await call("/fileicon?ext=" + encodeURIComponent("../evil"));
+    assert.equal(malformed.status, 400);
+  });
+  const exts = ledgerExtensions([
+    "C:\\work\\a.MD", "C:\\work\\b.txt", "C:\\work\\dockerfile", "C:\\work\\archive.tar.gz", "C:\\work\\noext", null
+  ]);
+  assert.deepEqual([...exts].sort(), ["gz", "md", "txt"]);
+  const batches = batchItems(Array.from({ length: 21 }, (_, i) => i), 8);
+  assert.deepEqual(batches.map((batch) => batch.length), [8, 8, 5], "图标提取必须分批，不能一次拉起 21 个进程");
+  assert.deepEqual(batchItems([], 8), []);
+});
+
+check("P3-03：origin 采样去重集合自身有上限（磁盘样本仍只留最近 5 条）", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "doc-ledger-seen-bound-"));
+  try {
+    const seen = new Set();
+    for (let i = 0; i < ORIGIN_SAMPLE_SEEN_MAX + 40; i += 1) {
+      recordOriginSample({ method: "GET", headers: { host: "evil" + i + ".test", origin: "http://evil" + i + ".test" } }, "Host: evil" + i, { dir, seen });
+    }
+    assert.ok(seen.size <= ORIGIN_SAMPLE_SEEN_MAX, "进程内 Set 不得单调增长，实际 " + seen.size);
+    assert.ok(seen.size > 0);
+    const document = JSON.parse(readFileSync(join(dir, "doc-ledger-origin-sample.json"), "utf8"));
+    assert.equal(document.samples.length, 5, "磁盘样本上限保持 5 条");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+check("P3-04 / B1：Config schema、组合包清单与 clamp / patch 一致", async () => {
+  const { Config, CONFIG_SCHEMA_FIELDS, buildConfigSchema } = await import("../index.js");
+  assert.ok(Config !== null && Config !== undefined, "必须导出 Config");
+  const expected = {
+    maxSessions: 40, replayConcurrency: 4, snapshotTtlMs: 9000, debug: false, basePath: "/doc-ledger"
+  };
+  assert.deepEqual(Object.keys(CONFIG_SCHEMA_FIELDS).sort(), Object.keys(expected).sort());
+  for (const [name, value] of Object.entries(expected)) {
+    assert.equal(CONFIG_SCHEMA_FIELDS[name].default, value, name + " 的 schema 默认值必须与 clamp 一致");
+  }
+  const calls = [];
+  const stubSchema = {
+    object: (fields) => ({ type: "object", fields }),
+    number: () => chain("number"), boolean: () => chain("boolean"), string: () => chain("string")
+  };
+  function chain(type) {
+    const node = {
+      default(value) { calls.push([type, "default", value]); return node; },
+      min(value) { calls.push([type, "min", value]); return node; },
+      max(value) { calls.push([type, "max", value]); return node; }
+    };
+    return node;
+  }
+  const shaped = buildConfigSchema(stubSchema);
+  assert.equal(shaped.type, "object");
+  assert.equal(Object.keys(shaped.fields).length, 5, "宿主提供 Schema 时必须走真实的 Schema.object 路径");
+  assert.ok(calls.some((call) => call[0] === "number" && call[1] === "max" && call[2] === 300));
+  assert.ok(calls.some((call) => call[0] === "boolean" && call[1] === "default" && call[2] === false));
+  const patch = readFileSync(join(root, "cordis.patch.yml"), "utf8");
+  for (const name of Object.keys(expected)) assert.match(patch, new RegExp(name + ":"), "patch 必须列出可调项 " + name);
+  // B1: the install manifest must actually participate in dsh's compatibility gate.
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  assert.equal(manifest.engines.dsh, ">=0.2.0-rc.1 <0.3.0-0");
+  assert.equal(manifest.dsh.compatibility.dsh, manifest.engines.dsh, "面板展示区间必须从 engines 派生");
+  assert.ok(Array.isArray(manifest.dsh.client.inject) && manifest.dsh.client.inject.includes("react"),
+    "client 工厂只 require('react')，inject 必须如实声明");
+  assert.deepEqual(manifest.dsh.client.external, [], "没有其它外部模块");
+  assert.equal(manifest.dsh.bundle.patch, "./cordis.patch.yml");
+  for (const file of ["index.js", "client.js", "cordis.patch.yml", "tools/release-gate.mjs"]) {
+    assert.ok(manifest.files.some((entry) => entry === file || entry === "tools/*.mjs" || entry === file.replace(/\..*$/, "")),
+      "files 必须覆盖 " + file);
+  }
+  assert.equal(previewIntParam("-5", 0, 0, 100), 0);
+  assert.equal(previewIntParam("999", 0, 0, 100), 100);
 });
 
 check("未知路由回 404", async () => {

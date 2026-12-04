@@ -36,7 +36,7 @@ the issue ids (#n / Oxx) are quoted per item.
 
 ## Verification
 
-- `npm test`: **330 assertions across 15 check scripts** (0.7.0 was 221 / 13), including the new
+- `npm test`: **340 assertions across 15 check scripts** (0.7.0 was 221 / 13), including the new
   operation-history route suite, the favourites / notes assertions and four runtime-performance
   invariants; `npm run verify` is the single serial gate that re-runs every automated check.
 - **The two view toggles now judge symmetrically**: `deletedPasses` ignored `inferredOnly` while `inferredPasses` honoured `deletedOnly`, so with "inferred only" armed the deleted chip advertised 2 rows and delivered 1. Each chip now ignores only its own term.

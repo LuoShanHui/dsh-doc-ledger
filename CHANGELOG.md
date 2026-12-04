@@ -17,6 +17,28 @@
 **差异化版本：把引擎里早就算出来的数据交到用户手上（逐次操作时间轴、数据通道外显、跨会话归属、收藏 / 备注）。**
 对应评审报告 `dsh-doc-ledger-optimization-review-2026-11-20.md`（内部评审记录，不随 npm 包分发）的 0.8.0 清单（⑦ ⑨）。
 
+### 修复契约 v1.1（2026-12-04，主理人冻结；本段不宣称发布）
+
+依据 `dsh-doc-ledger-修复基线-契约v1.1-2026-12-04.md` 与 `dsh-doc-ledger-功能与现存问题分析-2026-12-04.md`，
+后端完成 P1-01、P2-01~04、P2-09 宿主侧、P3-01~04、B1、A3，前端并行完成交互条目；代码与本文件的
+发布状态口径互不替代——tag / npm 既成事实的文档终态切换仍需用户授权（A1/A2）。
+
+- **契约增量（全部向后兼容、可选字段）**：`/api/all` 新增 `warnings[{sessionId,reason}]`（会话回放失败 /
+  超时 / 损坏不再静默消失）与 `statRev`（外部文件大小变化的粗粒度指纹，与 `rev` 解耦）；
+  `/api/file` 新增可选 `offset`/`limit` 与 `nextOffset`/`truncated`，每一续读段都重新过台账白名单、
+  literal 行排除与 `isLocalPath`；无更多内容时省略 `nextOffset`。降级响应与正常响应同构。
+- **安全 / 稳定性**：`handleFile` 与 `handleOpen` 入口先用 `isLocalPath()` 拦下 UNC / 网络路径，返回统一
+  `UNVERIFIED_PATH` 错误体，杜绝历史实测 20 秒 SMB 超时冻宿主；`/fileicon` 只接受台账中真实出现过
+  的扩展名并限制批次与并发；`originSampleSeen` 去重集合设上限；`Math.max(...arr)` 换成循环，避免
+  大会话栈溢出。
+- **持久化与配置**：台账投影仅在原子 rename 成功后清脏标记，失败保留脏标记并经 `/api/config.degraded`
+  暴露 `ledgerPersistence`、成功后自动消失；`/api/file-uses` 复用共享会话列表与 log-index 短路，
+  保持 usesCache stamp 语义；导出 `Config`（宿主 Schemastery，无新依赖）并在 `cordis.patch.yml`
+  列出全部五个可调项；`package.json` 补 `engines.dsh` 与 `dsh.client.inject/external`。
+- **门禁**：新增显式 `tools/release-gate.mjs`（`npm run release:gate`，不并入 `npm test`），以 git tag
+  与 npm registry 为真值核对四份文档状态，失败给可操作指引；`--self-test` 覆盖一致 / 不一致 /
+  真值不可观测三类分支。新增断言分别落在 `route-check`、`file-uses-check`、`ledger-scan-check`。
+
 ### Added
 
 - **桌面版链路支持：方案 B′（真机实测后的正确机制）**：2026-11-23 真机只读验证推翻了此前「桌面版是
@@ -184,13 +206,25 @@
   另一处是截断在半个三字节 UTF-8 字符处（`E4 BD`）会解成「浣」：不完整尾部的裁剪以前只在调用方已标记
   `truncated` 时执行，而正常文本文件不可能结束在半个序列中间，所以改成无条件裁剪。
 - **`check:ui` 清理竞态会把全绿运行报成失败（P2）**：`headless-check` 的 `finally` 直接
-  `rmSync(profile)`，而 Windows 在进程退出后仍会短暂持有目录句柄，于是第 18 条契约全过、
+  `rmSync(profile)`，而 Windows 在进程退出后仍会短暂持有目录句柄，于是当时**全部**测试项全过、
   随后清理抛 EPERM，异常穿透 `finally` 把退出码改成 1。单跑 `check:ui` 通常赢得竞态，
   `verify`（在 5 个门禁之后才启动浏览器）通常输掉——同一份代码红绿取决于怎么调用。
   现在清理是尽力而为：短暂重试后放弃，且只吞 EPERM / EACCES / EBUSY / ENOTEMPTY，
   清理问题不得被当成 UI 回归上报。
   修完清理后又暴露同一个竞态的第二处：`existsSync(DevToolsActivePort)` 之后紧跟 `readFileSync`
   会撞上浏览器仍在写该文件（EBUSY）。现在以「能完整读出两行」作为轮询条件，不再以「文件存在」为准。
+- **「拆开 / 合并」与卡片展开的作用域错误（P1，用户实测反馈）**：两个独立的状态越界问题。
+  1. **`splitWrites` 是全局单布尔**：点任意一张卡的「拆开」会让**每一张卡**的分区都拆开——
+     更明显的是按钮文字，实测 3 张卡点 1 次、3 个按钮全部变成「合并」，而实际上只有被点的那张
+     真的拆开了。会话之间是独立的，所以改成按 `sessionId` 键控（与 `cardOpen` 同构），
+     旧版布尔偏好迁移为「未单独设置过的会话的默认值」，升级不会重置读者的选择。
+  2. **`cardOpen` 被两个视图共用一张 map**：收起当前会话的卡片后切到「全部会话」，同一个会话的
+     卡片会带着收起的旧状态出现（反之亦然）；「全部展开」40 张卡也会回灌到当前会话视图。
+     两个视图是不同的浏览上下文、默认值也不同，所以状态改为按 scope 分开（`{current, all}`），
+     写入只作用于当前 scope。
+  断言：`check:ui` 新增第 19 条契约「拆开/合并与卡片展开按会话/按视图独立，互不影响」——
+  点一张卡的拆开，要求**只有这一张**变；收起当前会话，要求全部会话视图**一张都不展开**，
+  且切回当前会话仍记得是收起的。
 - **「创建 / 修改」合并态冒充「创建」（P1，用户实测反馈）**：合并分区实际是
   「创建 **或** 修改」的并集（`createdAt || writes > 0`），卡片头却用「· 创建 N」计数——
   于是点「拆开」这个纯视图开关，同一个会话的「创建」从 14 变成 12，2 个文件凭空换了归属；

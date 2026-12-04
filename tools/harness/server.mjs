@@ -200,6 +200,29 @@ const SESSIONS = [
 
 const ALL_FILES = SESSIONS.flatMap((s) => s.files);
 
+/**
+ * A deterministic, multi-page body for /api/file (P2-09 continuation).
+ *
+ * The harness used to answer one canned 200 KB string with `truncated:true` and no `nextOffset`,
+ * which is exactly why a fake "load more" button could pass a UI check: there was no second page
+ * to ask for. This body is generated once per file and sliced on REAL byte offsets, so a
+ * continuation that omits `offset` returns the same page again and cannot grow the preview.
+ * The lines are ASCII (apart from the header) so byte offsets stay on character boundaries.
+ */
+const PREVIEW_LIMIT = 204800; // 200 KB, the host's documented default page size.
+const previewBodies = new Map();
+function previewBodyFor(file) {
+  if (previewBodies.has(file.path)) return previewBodies.get(file.path);
+  const ascii = (value) => String(value).replace(/[^\x20-\x7e]/g, "?");
+  const lines = ["# " + ascii(file.name), "", "## " + ascii(file.path)];
+  for (let i = 1; i <= 9000; i += 1) {
+    lines.push(String(i).padStart(5, "0") + " | " + "0123456789".repeat(5));
+  }
+  const text = lines.join("\n");
+  previewBodies.set(file.path, text);
+  return text;
+}
+
 function json(res, status, payload) {
   const body = Buffer.from(JSON.stringify(payload), "utf8");
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": String(body.length) });
@@ -272,17 +295,39 @@ const server = createServer((req, res) => {
   if (path === "/doc-ledger/api/file") {
     const wanted = url.searchParams.get("path") ?? "";
     const hit = ALL_FILES.find((f) => f.path === wanted);
-    if (hit === undefined || hit.exists === false) {
+    // P1-02 / P1-4: the harness used to answer 200 for ANY ledger path, which is precisely why
+    // the literal-row dead preview entry stayed green in CI while production answered 403.
+    // Replicate the production previewable gate here: ledger whitelist + literal exclusion,
+    // re-checked on EVERY page so a continuation cannot bypass it.
+    if (hit === undefined || hit.via === "literal") {
+      return json(res, 403, { ok: false, error: "台账白名单不允许预览：" + wanted });
+    }
+    if (hit.exists === false) {
       return json(res, 404, { ok: false, error: "文件已不存在：" + wanted });
     }
-    return json(res, 200, {
-      ok: true,
-      data: {
-        text: "# 订单服务重构说明\n\n## 目标\n- 把下单与取消的状态迁移收敛到 OrderDraft。\n- 保留原有接口，不改调用方。\n\n## 验证\n- 单测覆盖创建、取消、重复取消三条路径。\n",
-        bytes: 1288291, shown: 204800, truncated: true, lines: 412,
-        encoding: "utf-8+gb18030", replacements: 3, mtime: NOW
-      }
-    });
+    const rawOffset = Number(url.searchParams.get("offset"));
+    const rawLimit = Number(url.searchParams.get("limit"));
+    const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(Math.floor(rawLimit), PREVIEW_LIMIT) : PREVIEW_LIMIT;
+    const body = Buffer.from(previewBodyFor(hit), "utf8");
+    const start = Math.min(offset, body.length);
+    const end = Math.min(start + limit, body.length);
+    const text = body.slice(start, end).toString("utf8");
+    const truncated = end < body.length;
+    const data = {
+      text: text,
+      bytes: body.length,
+      shown: end - start,
+      truncated: truncated,
+      lines: (text.match(/\n/g) || []).length,
+      encoding: "utf-8+gb18030",
+      replacements: 0,
+      mtime: NOW
+    };
+    // Contract v1.1: no nextOffset once there is nothing left to read.
+    if (truncated === true) data.nextOffset = end;
+    return json(res, 200, { ok: true, data: data });
   }
   if (path === "/doc-ledger/api/openwith") {
     return json(res, 200, {
