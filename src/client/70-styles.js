@@ -377,6 +377,38 @@
         rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", font: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
         tagMissing: { padding: "0 4px", borderRadius: "3px", background: c.dangerSoft, color: c.danger, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         filterBar: { display: "flex", alignItems: "center", gap: "4px", padding: "4px 8px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap" },
+        // --- P2 type picker --------------------------------------------------------------
+        //
+        // The type filter is the one condition with a SECOND level, and it used to spend two
+        // always-visible rows on that fact (families + extensions, up to 102px). The picker moves
+        // the browsing into an overlay: the bar keeps only what is armed, and the list underneath
+        // never moves. These are deliberately separate keys from typeChip so the popover can be
+        // restyled without touching the bar.
+        typeBarRow: { display: "flex", alignItems: "center", gap: "6px", width: "100%", minWidth: 0, flexWrap: "wrap" },
+        // Separates the type tokens from the view toggles without spending a word on it. aria-hidden
+        // because the two role=group containers already name themselves; a visible "视图" label at
+        // 380px cost the row its single line and added nothing a reader could not already hear.
+        filterGroupDivider: { width: "1px", height: "16px", flex: "0 0 auto", background: c.border, opacity: 0.7 },
+        typeToken: { display: "inline-flex", alignItems: "center", height: "24px", maxWidth: "100%", padding: "0 2px 0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap", font: "inherit" },
+        // The breadcrumb half of a narrowed token (the part after the arrow): present but secondary,
+        // so a whole family and a narrowed family are one shape with two readings, not two chips.
+        typeTokenSub: { color: c.accent, opacity: 0.85, fontWeight: 600 },
+        typeTokenRemove: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "4px", border: "none", borderRadius: "999px", background: "transparent", color: "inherit", fontSize: "11px", lineHeight: "18px", cursor: "pointer", font: "inherit", padding: 0 },
+        typeAddBtn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
+        typeAddBtnOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
+        // The overlay lives inside the panel root (which is position:relative), so it cannot escape
+        // the sidebar. maxHeight keeps a 43-extension project from covering the whole list; the
+        // scroll happens inside it.
+        typePicker: Object.assign({ position: "absolute", zIndex: 78, left: "8px", right: "8px", padding: "8px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu }, scrollbarStyle(c)),
+        // outline:none is deliberate: the default focus ring on a text field inside a popover draws a
+        // heavy 2px box that reads as an error state. The overlay is opened by a click/keypress and
+        // the field is autofocused, so focus is already unambiguous; the border carries the state.
+        typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", font: "inherit", outline: "none" },
+        typePickerHead: { display: "flex", alignItems: "center", gap: "6px", padding: "0 2px 5px", color: c.textFaint, fontSize: "10px" },
+        typePickerGrid: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },
+        typePickerFoot: { display: "flex", alignItems: "center", gap: "6px", marginTop: "8px", paddingTop: "7px", borderTop: "1px solid " + c.borderSoft },
+        typePickerBack: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", font: "inherit" },
+        typePickerNote: { color: c.textFaint, fontSize: "10px", marginLeft: "auto" },
         // Level 2 refines level 1, so it is drawn as a nested row instead of a second peer filter
         // row: a left rail plus an indent ties it to the family above it. Without that, two
         // wrapping rows look like two independent filter bars.

@@ -1224,11 +1224,15 @@ check("deriveViewState: 筛选条与扩展名行各自回答一个问题", () =>
   assert.equal(f("deriveViewState")({ scope: "current", familyCount: 3 }).showFilterBar, true);
   assert.equal(f("deriveViewState")({ scope: "all", separate: false, familyCount: 1 }).showFilterBar, false);
   assert.equal(f("deriveViewState")({ scope: "all", separate: true, familyCount: 1 }).showFilterBar, true, "分开成卡片时筛选条是唯一的收窄入口");
-  // extRow: only when a selection exists (so an active condition cannot be invisible) or advanced.
+  // extRow: only when a selection exists, so an active condition can never be invisible.
+  //
+  // The former "advanced mode always expands it" term is gone along with the mode itself: browsing
+  // full extension lists is the picker overlay's job now, and an overlay is not a layout state. The
+  // invariant that still has to hold is the one that protects the reader — a ticked family or
+  // extension can never be hidden.
   assert.equal(f("deriveViewState")({ familyCount: 9 }).showExtRow, false, "数据里有很多家族不等于读者勾了家族");
   assert.equal(f("deriveViewState")({ familyCount: 9, selectedFamilyCount: 1 }).showExtRow, true);
   assert.equal(f("deriveViewState")({ familyCount: 1, extSelectionCount: 1 }).showExtRow, true, "已选扩展名必须可见");
-  assert.equal(f("deriveViewState")({ filterMode: "advanced", familyCount: 1 }).showExtRow, true, "高级态总是展开");
 });
 
 check("deriveViewState: 卡片默认开合与空态说明都由 scope / 筛选决定", () => {

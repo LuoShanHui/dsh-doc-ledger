@@ -483,9 +483,29 @@ window.__ModuleLoader__.load({
       // P1-② A family that is only partly ticked (its extensions are) is still in the filter; the
       // chip says which part. The tooltip spells out what clicking it would do.
       "filter.familySubTitle": "{family}：只筛了 {exts}（点一下改为整个{family}）",
+      // P2 type picker
+      "filter.add": "＋ 添加类型",
+      "filter.addClose": "收起类型",
+      "filter.addTitle": "打开类型选择器：12 类文件按固定顺序列出，选中一类可就地看到它的扩展名",
+      "filter.tokenRemove": "移除「{name}」条件",
+      "filter.tokenRows": "{n} 个文件",
+      "filter.pickerTitle": "选择文件类型",
+      "filter.pickerSearch": "搜索类型或扩展名…",
+      "filter.pickerHeadFamilies": "{n} 类文件 · 选中一类可继续细分",
+      "filter.pickerHeadExtensions": "「{family}」的扩展名 · 选一个即只筛它",
+      "filter.pickerFamilyTitle": "{family} · {n} 个文件（点开看扩展名）",
+      "filter.pickerAllTitle": "改为整个「{family}」",
+      "filter.pickerAllFamilies": "整个家族",
+      "filter.pickerBack": "返回所有类型",
+      "filter.pickerDone": "完成",
+      "filter.pickerNoMatch": "没有匹配的类型",
+      "filter.tokenRows_one": "{n} 个文件",
+      "filter.tokenRows_other": "{n} 个文件",
+      "filter.pickerHeadFamilies_one": "{n} 类文件 · 选中一类可继续细分",
+      "filter.pickerHeadFamilies_other": "{n} 类文件 · 选中一类可继续细分",
+      "filter.pickerFamilyTitle_one": "{family} · {n} 个文件（点开看扩展名）",
+      "filter.pickerFamilyTitle_other": "{family} · {n} 个文件（点开看扩展名）",
       "filter.noExt": "无扩展名",
-      "filter.extPick": "扩展名",
-      "filter.extLevel": "细分",
       "filter.moreExts": "还有 {n} 个扩展名",
       "filter.moreExts_one": "还有 {n} 个扩展名",
       "filter.moreExts_other": "还有 {n} 个扩展名",
@@ -581,9 +601,6 @@ window.__ModuleLoader__.load({
       "section.loadingRows": "… {n} 行（滚动到附近时构建）",
       "section.loadingRows_one": "… {n} 行（滚动到附近时构建）",
       "section.loadingRows_other": "… {n} 行（滚动到附近时构建）",
-      "filter.modeSwitchSimple": "更多筛选",
-      "filter.modeSwitchAdvanced": "收起筛选",
-      "filter.modeTitle": "切换简单 / 高级筛选：简单态只显示类型与「已删除 / 仅推断」，选中的扩展名会就地展开",
       "export.metaHeader": "# 文档台账导出 · {scope} · {time}",
       "export.metaFilters": "# 筛选：{filters}",
       "export.metaCoverage": "# 覆盖说明：台账基于工具调用推断；shell 重定向 / 解压 / 无路径参数的写入可能未收录。",
@@ -903,9 +920,28 @@ window.__ModuleLoader__.load({
       "filter.typePick": "Type",
       "filter.noTypes": "No types to pick",
       "filter.familySubTitle": "{family}: narrowed to {exts} (click for all of {family})",
+      "filter.add": "+ Add type",
+      "filter.addClose": "Hide types",
+      "filter.addTitle": "Open the type picker: the 12 families in a fixed order, and a family opens its extensions in place",
+      "filter.tokenRemove": "Remove the {name} condition",
+      "filter.tokenRows": "{n} files",
+      "filter.pickerTitle": "Pick file types",
+      "filter.pickerSearch": "Search a type or extension…",
+      "filter.pickerHeadFamilies": "{n} families · open one to narrow it",
+      "filter.pickerHeadExtensions": "Extensions of {family} · pick one to filter by it",
+      "filter.pickerFamilyTitle": "{family} · {n} files (open for extensions)",
+      "filter.pickerAllTitle": "Switch to all of {family}",
+      "filter.pickerAllFamilies": "Whole family",
+      "filter.pickerBack": "All types",
+      "filter.pickerDone": "Done",
+      "filter.pickerNoMatch": "No matching type",
+      "filter.tokenRows_one": "{n} file",
+      "filter.tokenRows_other": "{n} files",
+      "filter.pickerHeadFamilies_one": "{n} family · open one to narrow it",
+      "filter.pickerHeadFamilies_other": "{n} families · open one to narrow it",
+      "filter.pickerFamilyTitle_one": "{family} · {n} file (open for extensions)",
+      "filter.pickerFamilyTitle_other": "{family} · {n} files (open for extensions)",
       "filter.noExt": "(none)",
-      "filter.extPick": "Extensions",
-      "filter.extLevel": "Narrow",
       "filter.moreExts": "{n} more extensions",
       "filter.moreExts_one": "{n} more extension",
       "filter.moreExts_other": "{n} more extensions",
@@ -1000,9 +1036,6 @@ window.__ModuleLoader__.load({
       "section.loadingRows": "… {n} rows (built when scrolled nearby)",
       "section.loadingRows_one": "… {n} row (built when scrolled nearby)",
       "section.loadingRows_other": "… {n} rows (built when scrolled nearby)",
-      "filter.modeSwitchSimple": "More filters",
-      "filter.modeSwitchAdvanced": "Fewer filters",
-      "filter.modeTitle": "Switch simple / advanced filtering: simple shows the type chips and the active conditions, and expands extensions in place",
       "export.metaHeader": "# Doc ledger export · {scope} · {time}",
       "export.metaFilters": "# Filters: {filters}",
       "export.metaCoverage": "# Coverage: this ledger is inferred from tool calls; shell redirection, archives and writes without a path argument may be missing.",
@@ -1807,6 +1840,38 @@ window.__ModuleLoader__.load({
         rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", font: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
         tagMissing: { padding: "0 4px", borderRadius: "3px", background: c.dangerSoft, color: c.danger, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         filterBar: { display: "flex", alignItems: "center", gap: "4px", padding: "4px 8px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap" },
+        // --- P2 type picker --------------------------------------------------------------
+        //
+        // The type filter is the one condition with a SECOND level, and it used to spend two
+        // always-visible rows on that fact (families + extensions, up to 102px). The picker moves
+        // the browsing into an overlay: the bar keeps only what is armed, and the list underneath
+        // never moves. These are deliberately separate keys from typeChip so the popover can be
+        // restyled without touching the bar.
+        typeBarRow: { display: "flex", alignItems: "center", gap: "6px", width: "100%", minWidth: 0, flexWrap: "wrap" },
+        // Separates the type tokens from the view toggles without spending a word on it. aria-hidden
+        // because the two role=group containers already name themselves; a visible "视图" label at
+        // 380px cost the row its single line and added nothing a reader could not already hear.
+        filterGroupDivider: { width: "1px", height: "16px", flex: "0 0 auto", background: c.border, opacity: 0.7 },
+        typeToken: { display: "inline-flex", alignItems: "center", height: "24px", maxWidth: "100%", padding: "0 2px 0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap", font: "inherit" },
+        // The breadcrumb half of a narrowed token (the part after the arrow): present but secondary,
+        // so a whole family and a narrowed family are one shape with two readings, not two chips.
+        typeTokenSub: { color: c.accent, opacity: 0.85, fontWeight: 600 },
+        typeTokenRemove: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "4px", border: "none", borderRadius: "999px", background: "transparent", color: "inherit", fontSize: "11px", lineHeight: "18px", cursor: "pointer", font: "inherit", padding: 0 },
+        typeAddBtn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
+        typeAddBtnOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
+        // The overlay lives inside the panel root (which is position:relative), so it cannot escape
+        // the sidebar. maxHeight keeps a 43-extension project from covering the whole list; the
+        // scroll happens inside it.
+        typePicker: Object.assign({ position: "absolute", zIndex: 78, left: "8px", right: "8px", padding: "8px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu }, scrollbarStyle(c)),
+        // outline:none is deliberate: the default focus ring on a text field inside a popover draws a
+        // heavy 2px box that reads as an error state. The overlay is opened by a click/keypress and
+        // the field is autofocused, so focus is already unambiguous; the border carries the state.
+        typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", font: "inherit", outline: "none" },
+        typePickerHead: { display: "flex", alignItems: "center", gap: "6px", padding: "0 2px 5px", color: c.textFaint, fontSize: "10px" },
+        typePickerGrid: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },
+        typePickerFoot: { display: "flex", alignItems: "center", gap: "6px", marginTop: "8px", paddingTop: "7px", borderTop: "1px solid " + c.borderSoft },
+        typePickerBack: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", font: "inherit" },
+        typePickerNote: { color: c.textFaint, fontSize: "10px", marginLeft: "auto" },
         // Level 2 refines level 1, so it is drawn as a nested row instead of a second peer filter
         // row: a left rail plus an indent ties it to the family above it. Without that, two
         // wrapping rows look like two independent filter bars.
@@ -2235,7 +2300,7 @@ window.__ModuleLoader__.load({
       var selectedFamilyCount = Number(source.selectedFamilyCount) || 0;
       var filterActive = source.filterActive === true;
       var extSelectionCount = Number(source.extSelectionCount) || 0;
-      var advanced = source.filterMode === "advanced";
+
       var theme = typeof source.theme === "string" && source.theme !== "" ? source.theme : "card";
 
       // Precedence matters and is user-visible: the toolbar label must name the reason that is
@@ -2250,9 +2315,10 @@ window.__ModuleLoader__.load({
       // The filter bar stays mounted whenever there is more than one family to choose between, or
       // when the all-sessions view is split into cards (where the bar is the only way to narrow).
       var showFilterBar = familyCount >= 2 || (scope === "all" && separate === true);
-      // The extension row appears only when it can say something: a selection exists (so an active
-      // condition cannot be invisible) or advanced mode asked for the full model.
-      var showExtRow = advanced === true || selectedFamilyCount > 0 || extSelectionCount > 0;
+      // The extension row appears only when it can say something: a selection exists, so an active
+      // condition can never become invisible. (The former "advanced mode" term is gone: browsing
+      // full extension lists is now the picker overlay's job, which is not a layout state at all.)
+      var showExtRow = selectedFamilyCount > 0 || extSelectionCount > 0;
 
       return Object.freeze({
         scope: scope,
@@ -5000,6 +5066,16 @@ window.__ModuleLoader__.load({
         removeType: function (family, ext) { apply(withoutType(typeFilter, family, ext)); },
         /** Clear both levels — the same reset the "clear filters" action uses for types. */
         clearTypes: function () { apply(typeFilterOf(null, null)); },
+        /** Drop one family AND every extension ticked under it. */
+        clearFamily: function (family) {
+          var families = {};
+          familiesOf(typeFilter).forEach(function (key) { if (key !== family) families[key] = true; });
+          var exts = {};
+          Object.keys(typeFilter.exts || {}).forEach(function (key) {
+            if (key !== family) exts[key] = Object.assign({}, typeFilter.exts[key]);
+          });
+          apply(typeFilterOf(families, exts));
+        },
         /** Clear the three view toggles (used by "clear filters"). */
         clearViews: function () {
           deletedState[1](false);
@@ -5793,7 +5869,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-12-03 18:04";
+      var BUILD_TAG = "2026-12-04 09:27";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -5844,16 +5920,37 @@ window.__ModuleLoader__.load({
       var notes = annotations.notes;
       // "Only favourites" is a view term too; the hook owns it alongside the other two.
 
-      // The simple/advanced filter switch (#4's low-risk subset). Simple is the default: one row of
-      // families plus, at the end of that row, the "clear" action whenever anything is active.
-      // Extensions expand in place only while a selection needs them, so no active condition can
-      // become invisible — the defect class the whole panel was rebuilt for in 0.6.0.
-      var filterModeState = react.useState(function () {
-        return loadPref("filterMode", "simple") === "advanced" ? "advanced" : "simple";
-      });
-      var filterMode = filterModeState[0];
-      var setFilterMode = filterModeState[1];
-      react.useEffect(function () { savePref("filterMode", filterMode); }, [filterMode]);
+      // P2: the type picker overlay's own state. Three values, all transient — "which tab/level am
+      // I browsing" is a gesture, not a preference, so it resets whenever the overlay closes.
+      //
+      //   open      whether the overlay is mounted
+      //   panel     null = the 12-family grid, a family key = that family's extensions
+      //   search    the filter inside the overlay
+      //
+      // The old simple/advanced switch is GONE: it existed to decide whether the extension row was
+      // shown, and the overlay answers that question structurally (one level at a time) instead of
+      // with a mode the reader has to keep in their head.
+      var pickerState = react.useState({ open: false, panel: null, search: "" });
+      var picker = pickerState[0];
+      var setPicker = pickerState[1];
+      // The overlay is positioned under the bar, so it needs the bar's geometry. A ref, not a
+      // hard-coded offset: the bar's height changes with the theme and with how many rows are armed.
+      var filterBarRef = react.useRef(null);
+      // Closing on Escape is the expected way out of an overlay; the handler is registered only
+      // while it is open, so it cannot swallow keys elsewhere in the panel.
+      react.useEffect(function () {
+        if (picker.open !== true) return undefined;
+        var onKey = function (event) {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          setPicker({ open: false, panel: null, search: "" });
+        };
+        document.addEventListener("keydown", onKey, true);
+        return function () { document.removeEventListener("keydown", onKey, true); };
+      }, [picker.open]);
+      // NOTE: "the overlay is browsing a family that no longer exists" is handled at render time,
+      // not with an effect — the family list is derived later in this function, and an effect that
+      // corrected the state after painting would flash an empty panel first.
 
       // "Load earlier" asks the host for more sessions than the default page size.
       var limitState = react.useState(function () { return Number(loadPref("sessionLimit", 0)) || 0; });
@@ -6728,7 +6825,6 @@ window.__ModuleLoader__.load({
         selectedFamilyCount: families.length,
         filterActive: filterActive,
         extSelectionCount: selectedExts.length,
-        filterMode: filterMode,
         theme: theme
       });
 
@@ -6876,6 +6972,7 @@ window.__ModuleLoader__.load({
       var pickExtension = filters.pickExtension;
       var removeType = filters.removeType;
       var clearTypes = filters.clearTypes;
+      var clearFamily = filters.clearFamily;
 
       /** Widen the all-sessions page and refetch it, keeping the current scroll target. */
       var loadEarlier = function (currentMax) {
@@ -7225,23 +7322,29 @@ window.__ModuleLoader__.load({
       // This replaced a pop-up tree. The pop-up kept the toolbar still, but it also hid the
       // second level behind a click and made the whole feature look like a single dropdown;
       // three flat rows show the state continuously and cost no extra interaction.
-      var familyRow = [];
-      // P1-② A family narrowed to some of its extensions is still IN the filter, and the chip has to
-      // say so. It used to render fully un-pressed ("code is off") while "code/java" sat pressed on
-      // the row below — the row that names the family contradicted the row that narrows it, and the
-      // silent swap from "all of code" to "code/java" had no visual trace.
+      // --- P2: armed tokens, not a permanent chip grid ------------------------------
       //
-      // The chip now reads "代码 ▸ java": one token that spells out both levels and their nesting.
-      // Clicking it still means "give me all of this family" (an explicit widening), which the
-      // breadcrumb announces in advance — the "▸ java" half is exactly what the click removes.
+      // The bar used to carry EVERY family as a chip, always. Two rows and up to 102px of vertical
+      // space were spent on a control most readers touch once and then forget, and the list below
+      // paid for it. What the bar has to answer instantly is "what is narrowing me right now" — that
+      // is a list of armed tokens, and it is usually empty.
+      //
+      // Browsing (all 12 families, then one family's extensions) moved into an overlay opened by
+      // "+ 添加类型". The overlay floats: opening it must not move the first file row, which is the
+      // whole point of not drawing the grid inline.
       var subExtsOf = function (key) {
         return selectedExts.filter(function (pair) { return pair.family === key; })
           .map(function (pair) { return pair.ext === "" ? t("filter.noExt") : pair.ext; });
       };
+      var typeBarRow = [];
       typeTree.forEach(function (family) {
         var wholeFamily = typeFilter.families[family.key] === true;
         var subExts = wholeFamily === true ? [] : subExtsOf(family.key);
         var participates = wholeFamily === true || subExts.length > 0;
+        // ONLY armed conditions are tokens. This is the whole change: an unarmed family is not a
+        // control in the bar any more — it lives in the picker. A bar that lists every family is a
+        // bar that spends height on things the reader did not choose.
+        if (participates !== true) return;
         // The number has to describe the state the chip is IN, not the family it belongs to. A
         // breadcrumb reading "doc ▸ md 6" while the list holds 5 is the same lie T1 was about, one
         // level down: with a subset ticked the count is the union of those extensions' census rows.
@@ -7252,62 +7355,72 @@ window.__ModuleLoader__.load({
             return tickedBuckets[entry.ext] === true ? total + (entry.count || 0) : total;
           }, 0);
         }
-        var label = categoryLabel(family.key) + (subExts.length > 0 ? "\u00a0\u25b8\u00a0" + subExts.join(" / ") : "");
-        // O9: "0 rows AND not armed" is not an action — say so without moving it. An armed chip is
-        // always live (pressing it is how you disarm it), and a chip with rows is live because it
-        // narrows to something. The style is the only difference: same slot, same aria-pressed, so
-        // the row never reflows and assistive tech still reads a toggle, not a missing control.
-        var dead = participates !== true && family.count === 0;
-        familyRow.push(h("button", {
-          key: "tf:" + family.key,
-          type: "button",
-          style: participates === true ? S.typeChipOn : (dead === true ? S.typeChipDead : S.typeChip),
-          "data-dl-hover-chip": participates === true ? "on" : "off",
+        // An armed token: the family name, and — when narrowed — a breadcrumb half naming the
+        // extensions, then an × that clears the condition. One shape for both states; "code" and
+        // "code ▸ java" differ by a suffix, not by being different widgets.
+        var labelNode = subExts.length > 0
+          ? h("span", null,
+            h("span", null, categoryLabel(family.key)),
+            h("span", { style: S.typeTokenSub }, "\u00a0\u25b8\u00a0" + subExts.join(" / ")))
+          : h("span", null, categoryLabel(family.key));
+        typeBarRow.push(h("span", {
+          key: "tt:" + family.key,
+          style: S.typeToken,
+          "data-type-token": family.key,
           "data-family-sub": subExts.length > 0 ? "1" : "0",
-          "data-chip-dead": dead === true ? "1" : "0",
-          "aria-disabled": dead === true ? "true" : null,
-          "aria-pressed": participates,
           title: subExts.length > 0
             ? t("filter.familySubTitle", { family: categoryLabel(family.key), exts: subExts.join(t("condition.sep")) })
-            : categoryLabel(family.key) + " \u00b7 " + family.count,
-          onFocus: ringOn,
-          onBlur: ringOff,
-          onClick: function (event) {
-            event.stopPropagation();
-            // A dead chip is a no-op, not a filter that empties the list. It is not `disabled`
-            // because a disabled button is not focusable, which would silently shorten the Tab
-            // order as the data changes.
-            if (dead === true) return;
-            pickFamily(family.key);
-          }
+            : categoryLabel(family.key) + " \u00b7 " + t("filter.tokenRows", { n: shownCount })
         },
-          h("span", null, label),
-          h("span", { style: participates === true ? S.chipCountOn : S.chipCount }, String(shownCount))
+          labelNode,
+          // The number describes the state the token is IN: with a subset armed it is the sum of
+          // those extensions, never the whole family. A token reading 6 beside a list of 5 is the
+          // exact dishonesty this rework started from.
+          h("span", { style: Object.assign({}, S.chipCountOn, { margin: "0 4px 0 5px" }) }, String(shownCount)),
+          h("button", {
+            type: "button",
+            style: S.typeTokenRemove,
+            "aria-label": t("filter.tokenRemove", { name: categoryLabel(family.key) }),
+            title: t("filter.tokenRemove", { name: categoryLabel(family.key) }),
+            onFocus: ringOn,
+            onBlur: ringOff,
+            onClick: function (event) {
+              event.stopPropagation();
+              // Clearing a narrowed token clears its extensions too: "remove this condition" must
+              // not leave a narrower one behind (the same rule withoutType/clearTypes holds).
+              if (subExts.length > 0) { clearFamily(family.key); return; }
+              pickFamily(family.key);
+            }
+          }, "\u00d7")
         ));
       });
-      // U8: a caption marks where the remembered "筛选条件" end and the transient "视图状态"
-      // begin, so a reopened panel is no longer ambiguous about which chips survive a reload.
-      familyRow.push(h("span", {
-        key: "tf:viewLabel",
-        style: S.viewGroupLabel,
-        "data-view-group": "1",
-        title: t("filter.viewGroupTitle")
-      }, t("filter.viewGroupLabel")));
-      // U8: the explicit "记住视图" switch. Off (default) keeps the 0.6.0 transient behaviour;
-      // on persists the three toggles below and the search text across panel opens.
-      familyRow.push(h("button", {
-        key: "tf:remember",
+      // "+ 添加类型": the only way into the overlay, and the only thing in this row when nothing is
+      // armed. aria-haspopup/aria-expanded so the overlay is announced as such, not as a plain button.
+      typeBarRow.push(h("button", {
+        key: "tt:add",
         type: "button",
-        style: rememberViews === true ? S.typeChipOn : S.typeChip,
-        "data-dl-hover-chip": rememberViews === true ? "on" : "off",
-        "aria-pressed": rememberViews === true,
-        "data-remember-views": "1",
-        title: t("filter.rememberTitle"),
+        style: picker.open === true ? S.typeAddBtnOn : S.typeAddBtn,
+        "data-type-add": "1",
+        "aria-haspopup": "dialog",
+        "aria-expanded": picker.open === true,
+        title: t("filter.addTitle"),
         onFocus: ringOn,
         onBlur: ringOff,
-        onClick: function (event) { event.stopPropagation(); toggleRemember(); }
-      }, t("filter.remember")));
-
+        onClick: function (event) {
+          event.stopPropagation();
+          setPicker(function (previous) {
+            if (previous.open === true) return { open: false, panel: null, search: "" };
+            return { open: true, panel: null, search: "" };
+          });
+        }
+      }, picker.open === true ? t("filter.addClose") : t("filter.add")));
+      // P2: the three view toggles move to their own row and their own role=group. They answer a
+      // different question than the type tokens ("which slice am I looking at" vs "what kind of
+      // file"), have a different lifetime (transient by default vs remembered), and used to be
+      // announced inside the "type" group — so a screen reader read "类型" and then eleven buttons,
+      // five of which were not types. The "记住视图" preference leaves this row entirely and lives in
+      // the picker footer: it is set once a year, and it was taking the scarcest space in the panel.
+      var viewRow = [];
       // O9 extended to the three view toggles: "0 rows and not armed" is not an action here either.
       // It looked identical to a usable toggle, so the reader pressed it to find out and got an empty
       // list. An ARMED toggle keeps the live style at 0 — pressing it is how you turn it off.
@@ -7332,7 +7445,7 @@ window.__ModuleLoader__.load({
       // as soon as a type filter left no deleted rows.
       var deletedArmed = deletedOnly === true;
       var deletedCount = visible.deleted;
-      familyRow.push(h("button", {
+      viewRow.push(h("button", {
         key: "tf:deleted",
         type: "button",
         style: viewChipStyle(deletedArmed, deletedCount),
@@ -7368,7 +7481,7 @@ window.__ModuleLoader__.load({
       // "Inferred only" rides beside "deleted": both are views over the whole list rather than
       // types, and both keep their tint from their own state, never from the count.
       var inferredArmed = inferredOnly === true;
-      familyRow.push(h("button", {
+      viewRow.push(h("button", {
         key: "tf:inferred",
         type: "button",
         style: viewChipStyle(inferredArmed, inferredCount),
@@ -7392,7 +7505,7 @@ window.__ModuleLoader__.load({
       // "Favourites only" (#13) rides beside the other two view toggles. It is a view, not a type,
       // and it reads its tint from its own state exactly like the other two.
       var favouriteArmed = favouriteOnly === true;
-      familyRow.push(h("button", {
+      viewRow.push(h("button", {
         key: "tf:favourite",
         type: "button",
         style: viewChipStyle(favouriteArmed, favouriteCount),
@@ -7414,27 +7527,10 @@ window.__ModuleLoader__.load({
         h("span", null, t("filter.favourite")),
         h("span", { style: favouriteArmed === true ? S.chipCountOn : S.chipCount }, String(favouriteCount))
       ));
-
-      // The simple/advanced switch lives at the end of row 1: that row is the one control that can
-      // never be hidden by the state it switches, so the toggle itself cannot disappear.
-      var filterModeAdvanced = filterMode === "advanced";
-      familyRow.push(h("button", {
-        key: "tf:mode",
-        type: "button",
-        style: filterModeAdvanced ? S.typeChipOn : S.typeChip,
-        "data-dl-hover-chip": filterModeAdvanced ? "on" : "off",
-        "aria-pressed": filterModeAdvanced,
-        "data-filter-mode": filterMode,
-        title: t("filter.modeTitle"),
-        onFocus: ringOn,
-        onBlur: ringOff,
-        onClick: function (event) {
-          event.stopPropagation();
-          setFilterMode(filterModeAdvanced ? "simple" : "advanced");
-        }
-      }, filterModeAdvanced ? t("filter.modeSwitchAdvanced") : t("filter.modeSwitchSimple")));
-
-      // Row 2 shows the extensions of whichever families are ticked on row 1 — ticking a family is
+      // (The simple/advanced switch is gone. It existed only to decide whether the extension row was
+      // shown, and the overlay answers that structurally: it shows one level at a time. Keeping a
+      // mode the reader has to track, to control a row they can no longer see, would be pure
+      // overhead. `filterMode` is no longer read anywhere in the render tree.)
       // what asks for its breakdown. The two levels stay mutually exclusive, but that is enforced
       // on click (`withExtensionToggled` un-ticks the family) rather than by hiding the row: hiding
       // it made a selected family look like a dead end and put the extensions out of reach entirely.
@@ -7560,24 +7656,189 @@ window.__ModuleLoader__.load({
         );
       };
 
-      // Simple mode shows row 2 only when a selection makes it meaningful (a ticked family or a
-      // ticked extension), so an active extension filter can never become invisible. Advanced mode
-      // keeps the full three-row model.
-      var extRowVisible = extRow.length > 0 && view.showExtRow;
-      // P0-④ The "no types to pick" copy was unreachable: the row always carries the view toggles
-      // and the mode switch, so `familyRow.length === 0` never held and the whole-row replacement
-      // could never render. The honest shape is a leading hint INSIDE the row — the type list is
-      // empty, but the view switches still belong there and must stay reachable (a reader may be
-      // looking at zero rows precisely because a view term is armed).
+      // P2: the bar keeps ONE line in the common case — the armed tokens (often none) plus the
+      // "+ 添加类型" entry — and the view toggles get their own row. Everything that used to need
+      // vertical space to browse (12 families, up to 8 extensions, the mode switch) moved into the
+      // overlay below, which floats and therefore never pushes the file list down.
       if (typeTree.length === 0) {
-        familyRow.unshift(h("span", { key: "tf:none", style: S.typeEmptyInline, "data-type-empty": "1" }, t("filter.noTypes")));
+        typeBarRow.unshift(h("span", { key: "tt:none", style: S.typeEmptyInline, "data-type-empty": "1" }, t("filter.noTypes")));
       }
       var filterBar = h("div", {
+        ref: filterBarRef,
         style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }),
-        "data-filter-mode": filterMode
+        "data-filter-bar": "1"
       },
-        filterRow("type", t("sort.type"), t("filter.typePick"), familyRow),
-        extRowVisible ? filterRow("ext", t("filter.extLevel"), t("filter.extPick"), extRow) : null
+        // ONE row, two groups. Type tokens and the view toggles answer different questions, so they
+        // keep separate role=group containers (a screen reader names each), but they share a line:
+        // at rest that line is "类型 ＋添加类型 · 视图 已删除 仅推断 收藏" and it costs 24px, where the
+        // old model cost 56px for the same information.
+        //
+        // The labels are inline spans inside the row rather than a fixed first column: with a shared
+        // grid the row would be as wide as the longest label, and "视图" alone would indent every
+        // token by the width of "类型".
+        h("div", { style: S.typeBarRow },
+          h("div", { style: S.typeRowChips, role: "group", "aria-label": t("filter.typePick") }, typeBarRow),
+          // A hairline, not the word "视图". At 380px the two labels were what pushed the row into
+          // a second line, and neither made anything clearer: the group's accessible name already
+          // says "视图", and the only control in the type half says "添加类型" in full. The rule
+          // marks the boundary visually; the two role=group containers carry it semantically.
+          viewRow.length === 0 ? null : h("span", { style: S.filterGroupDivider, "data-view-group": "1", title: t("filter.viewGroupTitle"), "aria-hidden": "true" }),
+          viewRow.length === 0 ? null : h("div", { style: S.typeRowChips, role: "group", "aria-label": t("filter.viewGroupLabel") }, viewRow)
+        )
+      );
+
+      /**
+       * The type picker overlay (P2).
+       *
+       * Two levels in one container, one at a time: the 12-family grid, or the extensions of the
+       * family the reader just opened. That is the whole reason the old two-row model existed, and
+       * an overlay answers it without spending any height on the panel — "which extensions does
+       * Markdown have" is a question you ask once, while "what is filtering me" is asked constantly.
+       *
+       * Level state is `picker.panel`; when the family it names is no longer in the census the
+       * render falls back to the grid (derived, not corrected in an effect, so there is no flash).
+       */
+      var pickerPanelFamily = picker.panel;
+      if (pickerPanelFamily !== null) {
+        var stillThere = typeTree.some(function (entry) { return entry.key === pickerPanelFamily; });
+        if (stillThere !== true) pickerPanelFamily = null;
+      }
+      // The term the reader typed, matched against both the family label and its extension names, so
+      // "yml" finds the config family and "java" finds the code family — the two ways people look.
+      var pickerTerm = String(picker.search || "").trim().toLowerCase();
+      var matchesTerm = function (text) { return pickerTerm === "" || String(text).toLowerCase().indexOf(pickerTerm) >= 0; };
+      var pickerFamilyChips = [];
+      typeTree.forEach(function (family) {
+        var label = categoryLabel(family.key);
+        var hitExtensions = (family.exts || []).filter(function (entry) {
+          return matchesTerm(entry.ext === "" ? t("filter.noExt") : entry.ext);
+        }).length;
+        if (matchesTerm(label) !== true && hitExtensions === 0) return;
+        var armed = typeFilter.families[family.key] === true || subExtsOf(family.key).length > 0;
+        pickerFamilyChips.push(h("button", {
+          key: "pk:" + family.key,
+          type: "button",
+          style: armed === true ? S.typeChipOn : S.typeChip,
+          "data-picker-family": family.key,
+          "aria-pressed": armed,
+          title: t("filter.pickerFamilyTitle", { family: label, n: family.count }),
+          onClick: function (event) {
+            event.stopPropagation();
+            setPicker(function (previous) { return { open: true, panel: family.key, search: previous.search }; });
+          }
+        },
+          h("span", null, label),
+          h("span", { style: armed === true ? S.chipCountOn : S.chipCount }, String(family.count)),
+          h("span", { style: S.typeTokenSub }, "\u203a")
+        ));
+      });
+      var pickerExtChips = [];
+      if (pickerPanelFamily !== null) {
+        var panelFamily = typeTree.filter(function (entry) { return entry.key === pickerPanelFamily; })[0];
+        var wholeFamilyArmed = typeFilter.families[pickerPanelFamily] === true;
+        // "All of this family" is a real choice at this level: without it the only way back from
+        // "code/java" to "code" would be to leave the overlay and click the token in the bar.
+        pickerExtChips.push(h("button", {
+          key: "pk:all",
+          type: "button",
+          style: wholeFamilyArmed === true ? S.typeChipOn : S.typeChip,
+          "data-picker-family-all": pickerPanelFamily,
+          "aria-pressed": wholeFamilyArmed,
+          title: t("filter.pickerAllTitle", { family: categoryLabel(pickerPanelFamily) }),
+          onClick: function (event) { event.stopPropagation(); pickFamily(pickerPanelFamily); }
+        }, t("filter.pickerAllFamilies")));
+        (panelFamily && panelFamily.exts ? panelFamily.exts : []).forEach(function (entry) {
+          var name = entry.ext === "" ? t("filter.noExt") : entry.ext;
+          if (matchesTerm(name) !== true) return;
+          var bucket = typeFilter.exts[pickerPanelFamily] || {};
+          var on = bucket[entry.ext] === true;
+          pickerExtChips.push(h("button", {
+            key: "pke:" + entry.ext,
+            type: "button",
+            style: on ? S.typeExtChipOn : S.typeExtChip,
+            "data-picker-ext": entry.ext,
+            "aria-pressed": on,
+            title: categoryLabel(pickerPanelFamily) + " \u00b7 " + name + " \u00b7 " + entry.count,
+            onClick: function (event) { event.stopPropagation(); pickExtension(pickerPanelFamily, entry.ext); }
+          },
+            h("span", null, name),
+            h("span", { style: on ? S.chipCountOn : S.chipCount }, String(entry.count))
+          ));
+        });
+      }
+      // Where the overlay sits: right under the filter bar, so it reads as "opened from that row".
+      // Measured from the render tree rather than guessed, because the bar's height depends on the
+      // theme (compact vs card) and on how many rows are armed.
+      var pickerTop = 0;
+      if (picker.open === true) {
+        var barNode = filterBarRef.current;
+        var rootNode = barNode !== null && barNode !== undefined ? barNode.offsetParent : null;
+        pickerTop = barNode !== null && barNode !== undefined && rootNode !== null
+          ? barNode.offsetTop + barNode.offsetHeight + 4
+          : 120;
+      }
+      var pickerNode = picker.open !== true ? null : h("div", {
+        style: Object.assign({}, S.typePicker, { top: pickerTop + "px" }),
+        role: "dialog",
+        "aria-label": t("filter.pickerTitle"),
+        "aria-modal": "false",
+        "data-type-picker": "1",
+        onClick: function (event) { event.stopPropagation(); }
+      },
+        h("input", {
+          type: "search",
+          style: S.typePickerSearch,
+          placeholder: t("filter.pickerSearch"),
+          "aria-label": t("filter.pickerSearch"),
+          "data-picker-search": "1",
+          value: picker.search,
+          autoFocus: true,
+          onChange: function (event) {
+            var value = event.target.value;
+            setPicker(function (previous) { return { open: true, panel: previous.panel, search: value }; });
+          }
+        }),
+        h("div", { style: S.typePickerHead },
+          pickerPanelFamily === null
+            ? t("filter.pickerHeadFamilies", { n: typeTree.length })
+            : t("filter.pickerHeadExtensions", { family: categoryLabel(pickerPanelFamily) })
+        ),
+        h("div", { style: S.typePickerGrid },
+          pickerPanelFamily === null ? pickerFamilyChips : pickerExtChips,
+          (pickerPanelFamily === null ? pickerFamilyChips.length : pickerExtChips.length) === 0
+            ? h("span", { style: S.typeEmptyInline, "data-picker-empty": "1" }, t("filter.pickerNoMatch"))
+            : null
+        ),
+        h("div", { style: S.typePickerFoot },
+          pickerPanelFamily === null ? null : h("button", {
+            type: "button",
+            style: S.typePickerBack,
+            "data-picker-back": "1",
+            onClick: function (event) {
+              event.stopPropagation();
+              setPicker(function (previous) { return { open: true, panel: null, search: previous.search }; });
+            }
+          }, "\u2039 " + t("filter.pickerBack")),
+          // "记住视图" lives here: it is a preference about reopening the panel, not a filter, and it
+          // was taking one of the two most contended slots in the bar.
+          h("button", {
+            type: "button",
+            style: rememberViews === true ? S.typeAddBtnOn : S.typeAddBtn,
+            "data-remember-views": "1",
+            "aria-pressed": rememberViews === true,
+            title: t("filter.rememberTitle"),
+            onClick: function (event) { event.stopPropagation(); toggleRemember(); }
+          }, t("filter.remember")),
+          h("button", {
+            type: "button",
+            style: S.typePickerBack,
+            "data-picker-close": "1",
+            onClick: function (event) {
+              event.stopPropagation();
+              setPicker({ open: false, panel: null, search: "" });
+            }
+          }, t("filter.pickerDone"))
+        )
       );
 
       /**
@@ -7755,6 +8016,9 @@ window.__ModuleLoader__.load({
         coverageLine,
         notice,
         filterBar,
+        // Rendered as a sibling of the bar rather than inside it: it is absolutely positioned
+        // within the panel root, and being outside the bar keeps the bar's own child indexes stable.
+        pickerNode,
         conditionBar,
         h("div", { ref: listRef, style: S.list, onScroll: onListScroll, "data-dl-scroll": "1" }, body),
         h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),

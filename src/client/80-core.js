@@ -162,7 +162,7 @@
       var selectedFamilyCount = Number(source.selectedFamilyCount) || 0;
       var filterActive = source.filterActive === true;
       var extSelectionCount = Number(source.extSelectionCount) || 0;
-      var advanced = source.filterMode === "advanced";
+
       var theme = typeof source.theme === "string" && source.theme !== "" ? source.theme : "card";
 
       // Precedence matters and is user-visible: the toolbar label must name the reason that is
@@ -177,9 +177,10 @@
       // The filter bar stays mounted whenever there is more than one family to choose between, or
       // when the all-sessions view is split into cards (where the bar is the only way to narrow).
       var showFilterBar = familyCount >= 2 || (scope === "all" && separate === true);
-      // The extension row appears only when it can say something: a selection exists (so an active
-      // condition cannot be invisible) or advanced mode asked for the full model.
-      var showExtRow = advanced === true || selectedFamilyCount > 0 || extSelectionCount > 0;
+      // The extension row appears only when it can say something: a selection exists, so an active
+      // condition can never become invisible. (The former "advanced mode" term is gone: browsing
+      // full extension lists is now the picker overlay's job, which is not a layout state at all.)
+      var showExtRow = selectedFamilyCount > 0 || extSelectionCount > 0;
 
       return Object.freeze({
         scope: scope,

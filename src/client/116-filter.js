@@ -127,6 +127,16 @@
         removeType: function (family, ext) { apply(withoutType(typeFilter, family, ext)); },
         /** Clear both levels — the same reset the "clear filters" action uses for types. */
         clearTypes: function () { apply(typeFilterOf(null, null)); },
+        /** Drop one family AND every extension ticked under it. */
+        clearFamily: function (family) {
+          var families = {};
+          familiesOf(typeFilter).forEach(function (key) { if (key !== family) families[key] = true; });
+          var exts = {};
+          Object.keys(typeFilter.exts || {}).forEach(function (key) {
+            if (key !== family) exts[key] = Object.assign({}, typeFilter.exts[key]);
+          });
+          apply(typeFilterOf(families, exts));
+        },
         /** Clear the three view toggles (used by "clear filters"). */
         clearViews: function () {
           deletedState[1](false);

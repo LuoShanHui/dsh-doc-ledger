@@ -243,28 +243,40 @@ async function main() {
     console.log("browser: " + browserPath);
     console.log("harness: " + BASE);
 
-    // 1. Simple/advanced filter model: the default must not hide an active condition.
-    await check("筛选：默认简单态，高级态与清除入口可达，取消后没有隐形筛选", async () => {
+    // 1. The type picker (P2): the bar is a list of ARMED tokens, browsing happens in an overlay,
+    // and — the whole point — opening the overlay must not move the list underneath it.
+    await check("类型选择器：空态只有入口，弹层钻取到扩展名，打开弹层不推动列表", async () => {
       await navigate("");
-      const initial = await evaluate('({ mode: window.__h.q("[data-filter-mode]").getAttribute("data-filter-mode"), groups: window.__h.q("[data-filter-mode]").querySelectorAll("[role=group]").length })');
-      assert(initial.mode === "simple", "默认筛选态应为 simple，实际 " + initial.mode);
-      assert(initial.groups === 1, "简单态刚开始只应有类型这一行，实际 " + initial.groups);
-      await evaluate('window.__h.click(window.__h.btn("更多筛选")); true');
-      await waitFor('window.__h.q("[data-filter-mode]").getAttribute("data-filter-mode") === "advanced"', "advanced filter mode");
-      const advanced = await evaluate('window.__h.q("[data-filter-mode]").querySelectorAll("[role=group]").length');
-      assert(advanced >= 2, "高级态应展开扩展名行，实际行数 " + advanced);
-      await evaluate('window.__h.click(window.__h.btn("收起筛选")); true');
-      await waitFor('window.__h.q("[data-filter-mode]").getAttribute("data-filter-mode") === "simple"', "simple filter mode");
+      const resting = await evaluate('({ tokens: window.__h.all("[data-type-token]").length, add: Boolean(window.__h.btn("添加类型")), firstRowY: window.__h.all("[data-row-index]")[0].getBoundingClientRect().top })');
+      assert(resting.tokens === 0, "无筛选时类型行不应有任何 token，实际 " + resting.tokens);
+      assert(resting.add === true, "类型行必须有一个进入选择器的入口");
+      // Opening the overlay must not reflow the list: it floats over it.
+      await evaluate('window.__h.click(window.__h.btn("添加类型")); true');
+      await waitFor('document.querySelector("[data-type-picker]") !== null', "the type picker overlay");
+      const opened = await evaluate('({ firstRowY: window.__h.all("[data-row-index]")[0].getBoundingClientRect().top, families: document.querySelectorAll("[data-picker-family]").length })');
+      assert(Math.abs(opened.firstRowY - resting.firstRowY) < 2,
+        "打开弹层不能推动列表：首行 y 从 " + resting.firstRowY + " 变成 " + opened.firstRowY);
+      assert(opened.families >= 2, "弹层必须列出所有类型家族，实际 " + opened.families);
+      // Drill into one family and take the whole thing.
       await evaluate('window.__h.click(window.__h.btn("代码")); true');
-      await waitFor('window.__h.q("[data-filter-mode]").querySelectorAll("[role=group]").length >= 2', "the extension row for the ticked family");
-      const active = await evaluate('({ clear: Boolean(window.__h.btn("清除筛选")), rows: window.__h.all("[data-row-index]").length, pressed: window.__h.btn("代码").getAttribute("aria-pressed") })');
-      assert(active.clear === true, "简单态下筛选生效时必须能看到清除入口（否则就是隐形筛选）");
-      assert(active.rows > 0, "勾选代码后列表不应变成空态");
-      assert(active.pressed === "true", "类型 chip 必须反映选中状态");
+      await waitFor('document.querySelector("[data-picker-family-all]") !== null', "the family level of the picker");
+      await evaluate('window.__h.click(document.querySelector("[data-picker-family-all]")); true');
+      await waitFor('window.__h.all("[data-type-token]").length === 1', "the armed token in the bar");
+      const armed = await evaluate('({ tokens: window.__h.all("[data-type-token]").length, clear: Boolean(window.__h.btn("清除筛选")), rows: window.__h.all("[data-row-index]").length })');
+      assert(armed.tokens === 1, "按下整个家族后应有一颗 token，实际 " + armed.tokens);
+      assert(armed.clear === true, "筛选生效时必须能看到清除入口（否则就是隐形筛选）");
+      assert(armed.rows > 0, "勾选代码后列表不应变成空态");
+      // Narrow it to one extension: the token becomes a breadcrumb and the count must follow the
+      // narrower state, not the family (the "says 6, opens 5" defect this rework started from).
+      await evaluate('window.__h.click(window.__h.all("[data-picker-ext]")[0]); true');
+      await waitFor('document.querySelector("[data-type-token][data-family-sub=\\"1\\"]") !== null', "the narrowed breadcrumb token");
+      const narrowed = await evaluate('(function () { var token = document.querySelector("[data-type-token]"); var files = document.querySelector("[data-filtered-files]"); return { label: token.innerText, files: Number(files.getAttribute("data-filtered-files")) }; })()');
+      assert(narrowed.label.indexOf("\u25b8") >= 0, "细分后的 token 必须显示层级（A ▸ B），实际 " + narrowed.label);
+      assert(narrowed.files > 0, "细分后列表不应变成空态");
+      // Clearing resets both levels and the bar returns to just the entry.
       await evaluate('window.__h.click(window.__h.btn("清除筛选")); true');
-      await waitFor('window.__h.q("[data-filter-mode]").querySelectorAll("[role=group]").length === 1', "the filter area to collapse after clearing");
-      const cleared = await evaluate('({ pressed: window.__h.btn("代码").getAttribute("aria-pressed"), rows: window.__h.all("[data-row-index]").length })');
-      assert(cleared.pressed === "false", "清除后类型 chip 必须复位");
+      await waitFor('window.__h.all("[data-type-token]").length === 0', "the bar to return to its empty state");
+      const cleared = await evaluate('({ rows: window.__h.all("[data-row-index]").length })');
       assert(cleared.rows > 0, "清除后列表必须恢复");
     });
 
