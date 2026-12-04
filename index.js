@@ -146,6 +146,91 @@ export function replayConcurrencyFromConfig(value) {
   return parsed;
 }
 
+/**
+ * The two path allowlists derived from a set of ledgers.
+ *
+ * `known` answers "did any ledger mention this path" and gates `/api/open` / `/api/openwith`;
+ * `previewable` answers "do we have EVIDENCE this is a document of the session" and gates
+ * `/api/file`. They used to be the same set, and QA (2026-12-04) measured the consequence:
+ * `GET /api/file?path=C:\Windows\win.ini` returned 200 with the file body, because `win.ini` had
+ * appeared as a bare string somewhere and the `literal` channel — 29% of real rows, pure
+ * pattern-matching — had turned it into a document row.
+ *
+ * `via` is a file-level confidence tier: the WORST channel that touched the row. So a row is
+ * previewable when its worst channel is not `literal`, i.e. it has at least one exact (dispatch)
+ * or program-text (code) use behind it.
+ *
+ * Pure and exported so `tools/file-uses-check.mjs` can pin both halves without a live host.
+ *
+ * @param {Array<{files?: Array<{path?: string, via?: string}>}>} ledgers folded ledgers
+ * @returns {{ known: Set<string>, previewable: Set<string> }} lower-cased path sets
+ */
+export function ledgerPathGate(ledgers) {
+  const known = new Set();
+  const previewable = new Set();
+  for (const ledger of Array.isArray(ledgers) ? ledgers : []) {
+    for (const file of ledger?.files ?? []) {
+      if (typeof file?.path !== "string" || file.path === "") continue;
+      const key = file.path.toLowerCase();
+      known.add(key);
+      if (file.via !== "literal") previewable.add(key);
+    }
+  }
+  return { known, previewable };
+}
+
+/**
+ * How long a `listSessions()` result may be reused.
+ *
+ * `scope=current` was measured at 346 ms, of which `listSessions()` was **339 ms (98%)** while the
+ * replay it was actually asked for took 4 ms. The listing is not a document read: it is the host's
+ * directory walk over `~/.dsh/sessions`, and on this machine it lists 94 sessions to answer a
+ * question about ONE of them.
+ *
+ * Two independent reductions, because they fail differently:
+ *   1. `scope=current` + a known id no longer needs the full listing at all — the record can be
+ *      synthesized from the id itself and the log index (see `recordForCurrent`), falling back to
+ *      the listing only when that session has no log on disk;
+ *   2. every caller that *does* need the listing shares it for a few seconds, so the panel's 8 s
+ *      silent poll pays for it roughly once per period instead of once per request.
+ *
+ * The cache holds no data the client acts on beyond ids/headers, so a few seconds of staleness
+ * cannot misreport a document; `force=1` / `timing=1` bypass it, and the list is invalidated
+ * whenever a ledger changes (see the `sessions` cache in CACHE_GRAPH).
+ */
+const SESSION_LIST_TTL_MS = 5000;
+
+/** Page size when the client asks for nothing (`config.maxSessions` overrides it). */
+const MAX_SESSIONS_DEFAULT = 40;
+/** Hard upper bound for one page; `/api/all?limit=` clamps to the same number. */
+const MAX_SESSIONS_MAX = 300;
+
+/**
+ * Clamp `config.maxSessions` to an integer in 1..300, falling back to 40.
+ *
+ * The other two runtime knobs (`snapshotTtlMs`, `replayConcurrency`) have been pure clamped
+ * functions pinned by `perf-check` for two releases; this one was a bare
+ * `Number(config.maxSessions ?? 40)`, and every way of getting it wrong was silent:
+ *
+ *   maxSessions: 0        -> panel looks like an empty ledger (0 sessions)
+ *   maxSessions: -5       -> 88 sessions on a 93-session install (`slice(0, -5)` semantics)
+ *   maxSessions: NaN      -> 0, silently emptying the panel
+ *   maxSessions: 10000    -> 93 (the intent "show everything" is really "bypass the 300 cap")
+ *
+ * Pure and exported so `tools/perf-check.mjs` can pin the boundaries without starting a host.
+ *
+ * @param {unknown} value raw config value (may be a string from YAML)
+ * @returns {number} the effective page size, always an integer in 1..300, 40 for anything invalid
+ */
+export function maxSessionsFromConfig(value) {
+  if (typeof value === "boolean" || typeof value === "object") return MAX_SESSIONS_DEFAULT;
+  if (value === undefined || value === null || value === "") return MAX_SESSIONS_DEFAULT;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return MAX_SESSIONS_DEFAULT;
+  if (parsed < 1 || parsed > MAX_SESSIONS_MAX) return MAX_SESSIONS_DEFAULT;
+  return parsed;
+}
+
 /** Session titles barely change; re-reading them is the slowest part of a full snapshot. */
 const TITLE_TTL_MS = 30 * 60 * 1000;
 /** A live session can be renamed at any moment, so its title is re-read sooner. */
@@ -160,8 +245,12 @@ const TITLE_FILE = join(homedir(), ".dsh", "doc-ledger-titles.json");
  * it serves is current (unlike a snapshot of the previous response).
  */
 const LEDGER_FILE = join(homedir(), ".dsh", "doc-ledger-ledgers.json.gz");
-/** Bumped when the persisted *shape* changes, so an old file is ignored instead of half-read. */
-const LEDGER_VERSION = 4;
+/**
+ * Bumped when the persisted *shape* changes, so an old file is ignored instead of half-read.
+ * Exported so route-check can write a fixture cache that this exact build will accept — a
+ * hard-coded number in the test would silently stop exercising the path after a bump.
+ */
+export const LEDGER_VERSION = 5;
 /**
  * Bumped whenever the ledger *meaning* changes (scanner rules, how `created` is decided, the
  * category table): cached ledgers carry it, so an upgraded plugin re-derives instead of
@@ -171,8 +260,14 @@ const LEDGER_VERSION = 4;
  * classifier landed without touching it, so every already-cached ledger kept its pre-0.5
  * labels — `.sql` still under `data`, `.gitignore` still under `other`, 113 of 1 760 live rows
  * (6.4%) showing the wrong filter chip. `ENGINE_FINGERPRINT` below makes forgetting harmless.
+ *
+ * 5 (0.8.0 QA): the map key became the case-folded Windows identity (`identityKey`), so a
+ * document is one row even when its spellings differ. Cached rows produced by rule 4 hold the
+ * old split-per-spelling shape and `created` verdicts that trusted it, so they must be rediscarded
+ * — the source digest would move on its own, but the meaning changed too and this number is the
+ * one a human reads.
  */
-export const LEDGER_ENGINE = 4;
+export const LEDGER_ENGINE = 5;
 
 /**
  * The classifier tables, as a readable literal rather than by importing `lib/ledger.js`.
@@ -234,14 +329,26 @@ const LEDGER_SAVE_DELAY_MS = 1500;
 const OPENWITH_TTL_MS = 10 * 60 * 1000;
 
 /**
- * The per-file fields the panel renders. `uses` alone is ~30% of the payload and
- * nothing on the client reads it, so it never leaves the host.
+ * The per-file fields the panel renders.
+ *
+ * `uses` alone is ~30% of the payload and nothing on the client reads it, so it never leaves the
+ * host. Three more fields were dropped for the same reason on 2026-12-04, after measuring the real
+ * ledger (83 sessions / 3 167 rows / 1 559 457 B):
+ *
+ *   name      -6.1% raw, -11.6% gzip   derived from `path` (the client already had `baseOf`)
+ *   rel      -17.0% raw, -12.8% gzip   derived from `path` + the session's `cwd`
+ *   sessionId  -12.0% raw,  -2.5% gzip  the session object above the row already carries it
+ *
+ * Together: **-38.8% raw / -28.5% gzip**, close to the review's 25-35% estimate, and it survives
+ * gzip because these are short repeated strings that the compressor was already deduplicating only
+ * partially. `category` is deliberately KEPT: it is decided by a ~200-entry classifier table
+ * (extension map + whole-filename map + dotfile rule) and re-implementing that in the client would
+ * be a second source of truth for the exact fact the ledger chip shows — the trade the category
+ * table's own header warns about.
  */
 function slimFile(file, stat) {
-  return {
-    name: file.name,
+  const out = {
     path: file.path,
-    rel: file.rel,
     category: file.category,
     reads: file.reads,
     writes: file.writes,
@@ -253,16 +360,17 @@ function slimFile(file, stat) {
     // Data channel: dispatch (exact tool call) / code (program-text scan) / literal (path guess).
     // The panel marks the heuristic ones so a reader can tell which rows are inferred.
     via: file.via,
-    // The id travels with the row so search can match it: a reader who copies a session id from
-    // the session menu (or from a log) had no way to find that session again, because the
-    // matcher only saw the file's own fields and the title.
-    sessionId: file.sessionId || "",
     exists: stat === undefined ? (file.exists ?? null) : stat.exists,
     // Current size on disk, or null when the file is gone. Part of the payload rather than
     // of the cached ledger: a file that grows does not change the log, so a cached size would
     // be wrong the moment the next write lands.
     bytes: stat === undefined ? (file.bytes ?? null) : stat.bytes
   };
+  // Only present when the session used more than one spelling of the same Windows path (the
+  // engine folds those into one row). Emitting an empty array for every row would cost bytes on
+  // the 3 000-row payload for a shape almost no row has.
+  if (Array.isArray(file.aliases) && file.aliases.length > 0) out.aliases = file.aliases;
+  return out;
 }
 
 /**
@@ -315,9 +423,38 @@ export function ledgerReusable(hit, options = {}) {
  */
 export const CACHE_SOURCES = Object.freeze(["logStamp", "engineFingerprint", "disk", "hostTitle", "registryHive", "shellIcon"]);
 
+/**
+ * The listing cache's entry point, exported for the boundary assertions.
+ *
+ * `listSessions()` is the host's directory walk and it was 98% of a `scope=current` request.
+ * "Fresh enough" is not a guess here: a page of session *headers* only decides which ids to offer,
+ * and every document in them still comes from a replay of that session's own log. So a few
+ * seconds of staleness cannot misreport a document — the worst case is a session that was created
+ * three seconds ago showing up on the next poll.
+ *
+ * Exported so `tools/perf-check.mjs` can pin both directions (hit inside the window, miss outside
+ * it) without starting a host.
+ *
+ * @param {{at: number, listed: Array}|undefined} hit current cache entry
+ * @param {number} now current clock
+ * @param {number} [ttl] reuse window in ms
+ * @returns {boolean} true when `hit.listed` may be served instead of calling the host
+ */
+export function sessionListReusable(hit, now, ttl = SESSION_LIST_TTL_MS) {
+  if (hit === undefined || hit === null) return false;
+  if (!Array.isArray(hit.listed)) return false;
+  if (!Number.isFinite(hit.at) || !Number.isFinite(now)) return false;
+  const window = Number.isFinite(ttl) && ttl > 0 ? ttl : SESSION_LIST_TTL_MS;
+  const age = now - hit.at;
+  return age >= 0 && age < window;
+}
+
 export const CACHE_GRAPH = Object.freeze({
   ledger: { medium: "memory+disk", derivedFrom: ["logStamp", "engineFingerprint"], clearedBy: ["engine", "log"] },
   knownPaths: { medium: "memory", derivedFrom: ["ledger"], clearedBy: ["engine", "log"] },
+  // The host's session listing, shared across requests for a few seconds (see
+  // SESSION_LIST_TTL_MS). It is derived from the log directory itself, so a log change invalidates it.
+  sessions: { medium: "memory", derivedFrom: ["logStamp"], clearedBy: ["log"] },
   exists: { medium: "memory", derivedFrom: ["disk"], clearedBy: ["disk"] },
   titles: { medium: "memory+disk", derivedFrom: ["hostTitle"], clearedBy: ["titles"] },
   snapshot: { medium: "memory", derivedFrom: ["ledger", "exists", "titles"], clearedBy: ["engine", "log", "disk", "titles"] },
@@ -556,7 +693,8 @@ export function cleanObsoleteFiles(dir) {
   }
 
 export function apply(ctx, config = {}) {
-  const maxSessions = Number(config.maxSessions ?? 40);
+  // Validated like the other two knobs: 0 / -5 / NaN used to empty or truncate the panel silently.
+  const maxSessions = maxSessionsFromConfig(config.maxSessions);
   // The client bundle hard-codes the same path (`var BASE = "/doc-ledger"` in 00-head.js), so a
   // configurable base path could only ever half-work: the host would serve one prefix while the
   // panel called another. Rather than advertise a setting that breaks the panel, the value is
@@ -638,26 +776,58 @@ export function apply(ctx, config = {}) {
    * panel, so anything else — C:\\Windows\\win.ini included — is not this plugin's business.
    * Windows paths compare case-insensitively.
    */
+  /**
+   * One shared `listSessions()` result: `{ at, listed }`, or null.
+   *
+   * Declared next to the other caches so the invalidation graph stays readable, and cleared by
+   * `invalidate("log")`. `force=1` / `timing=1` bypass it through `invalidate("disk")`… which does
+   * NOT clear it, so `handleAll` passes `fresh` explicitly instead — a refresh must not be served
+   * the very listing it is trying to replace.
+   */
+  let sessionListCache = null;
   let ledgerEpoch = 0;
   let knownPaths = new Set();
+  /** Subset of `knownPaths` backed by exact evidence (dispatch / code), not a bare guess. */
+  let previewPaths = new Set();
   let knownPathsEpoch = -1;
 
+  /**
+   * Two allowlists, because the two questions are not the same.
+   *
+   * `knownPaths` answers "did any ledger mention this path" and gates `/api/open` / `/api/openwith`
+   * (launching a program on a file the session demonstrably talked about is a user action).
+   * `previewPaths` answers "do we have *evidence* this is a document of this session", and it is
+   * what `/api/file` reads from.
+   *
+   * The gap was measured: `GET /api/file?path=C:\Windows\win.ini` returned 200 and the file body,
+   * because `win.ini` had appeared as a bare string in some session and the `literal` channel had
+   * guessed it was a document. That channel is 29% of all rows on this machine and is pure
+   * pattern-matching, so "the ledger mentions it" is not evidence a reader may read arbitrary
+   * files through the preview route. `dispatch` (a real tool call) and `code` (a program that
+   * names the path next to an fs/tool call) stay previewable; a `literal`-only row keeps
+   * "open with" and loses "preview", and the panel greys the preview entry for it.
+   */
   function knownPathSet() {
     loadLedgerCache();
     if (knownPathsEpoch === ledgerEpoch) return knownPaths;
-    const paths = new Set();
-    for (const entry of cache.values()) {
-      for (const file of entry?.ledger?.files ?? []) {
-        if (typeof file?.path === "string" && file.path !== "") paths.add(file.path.toLowerCase());
-      }
-    }
-    knownPaths = paths;
+    const gate = ledgerPathGate([...cache.values()].map((entry) => entry?.ledger));
+    knownPaths = gate.known;
+    previewPaths = gate.previewable;
     knownPathsEpoch = ledgerEpoch;
     return knownPaths;
   }
 
   function isKnownPath(path) {
-    return typeof path === "string" && path !== "" && knownPathSet().has(path.toLowerCase());
+    if (typeof path !== "string" || path === "") return false;
+    knownPathSet();
+    return knownPaths.has(path.toLowerCase());
+  }
+
+  /** True when the path is in a ledger AND is not a bare `literal` guess (preview gate). */
+  function isPreviewablePath(path) {
+    if (typeof path !== "string" || path === "") return false;
+    knownPathSet();
+    return previewPaths.has(path.toLowerCase());
   }
 
   function readEvents(read) {
@@ -784,6 +954,7 @@ export function apply(ctx, config = {}) {
       else if (name === "snapshot") { snapshotCache.clear(); cleared.push(name); }
       else if (name === "uses") { usesCache.clear(); cleared.push(name); }
       else if (name === "knownPaths") { knownPathsEpoch = -1; cleared.push(name); }
+      else if (name === "sessions") { sessionListCache = null; cleared.push(name); }
       else if (name === "registry") { regCache.clear(); regRawCache.clear(); cleared.push(name); }
       // ledger / titles are derived from the log or the host and have their own persistence; a
       // blanket clear would throw away work the next request has to redo, so they are only
@@ -1016,6 +1187,9 @@ export function apply(ctx, config = {}) {
         lastUsedAt: file.lastUsedAt ?? null,
         created: file.created ?? null,
         via: file.via ?? null,
+        // Windows case folding collapses spellings into one row; the aliases must survive the
+        // disk round-trip or a restart would silently drop them again.
+        aliases: Array.isArray(file.aliases) && file.aliases.length > 0 ? file.aliases : undefined,
       })),
     };
   }
@@ -1198,12 +1372,10 @@ export function apply(ctx, config = {}) {
           live: record.live,
           parentSessionId: record.parentSession,
           counts: ledger.counts,
-          // The session id is stamped onto every row here: a file object comes from the ledger
-          // engine and does not know which session it belongs to, but search needs it.
-          files: ledger.files.map((file) => slimFile(
-            Object.assign({}, file, { sessionId: ledger.sessionId || record.id }),
-            statOf(file.path)
-          )),
+          // The session id is NOT stamped onto every row: the session object carries it, and
+          // dropping it from 3 167 rows saved 12% of the raw payload (see slimFile). The client
+          // re-attaches it when it needs a row-level id (the merged view already did).
+          files: ledger.files.map((file) => slimFile(file, statOf(file.path))),
         });
       }
       sessions.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -1229,7 +1401,9 @@ export function apply(ctx, config = {}) {
         else if (session.sessionId === preferredId) withFiles.add(session.sessionId);
       }
       let unknown = 0;
-      for (const record of allRecords) {
+      // The scope=current short path never reads the listing, so there is nothing to probe here:
+      // the page already contains the one session that exists in this response.
+      for (const record of allRecords ?? []) {
         if (withFiles.has(record.id)) continue;
         const hit = cache.get(record.id);
         if (hit === undefined) {
@@ -1274,20 +1448,93 @@ export function apply(ctx, config = {}) {
       };
     }
 
+    /**
+     * The host's session listing, shared for `SESSION_LIST_TTL_MS`.
+     *
+     * `bypass` is for `force=1` / `timing=1`: a deliberate refresh must not be answered by the
+     * listing it is trying to replace. Everything else shares one walk, because the panel polls
+     * every 8 s and each poll otherwise paid the full 339 ms directory walk for the same 94 ids.
+     */
+    async function listSessionsShared(query, bypass) {
+      const now = Date.now();
+      if (bypass !== true && sessionListReusable(sessionListCache, now)) return sessionListCache.listed;
+      const listed = await query.listSessions();
+      sessionListCache = { at: Date.now(), listed: Array.isArray(listed) ? listed : [] };
+      return sessionListCache.listed;
+    }
+
+    /**
+     * The record for ONE session, built without walking the session directory.
+     *
+     * This is the `scope=current` short path. The full listing exists to answer "which sessions are
+     * there, and in what order" — a question the current-session view does not ask: it already
+     * knows the id, and it needs only that session's header and cwd, both of which are in the log
+     * it is about to replay anyway. Measured cost of the walk it replaces: 339 ms of a 346 ms
+     * request (`timing=1` on a real host, 2026-12-04 QA).
+     *
+     * Returns null when the claim cannot be honoured, so the caller falls back to the listing:
+     *   - the id is unknown to this process AND has no log on disk (a bogus / deleted id);
+     *   - the log index is unavailable (unexpected layout) — then "does it exist" is unanswerable.
+     *
+     * `live` is false here: a session whose log the host can read but whose header it did not
+     * describe is by definition not being streamed to us, and the replay below refreshes it anyway
+     * if it is.
+     */
+    function recordForCurrent(preferredId, logs) {
+      if (typeof preferredId !== "string" || preferredId === "") return null;
+      if (logs === null || logs === undefined) return null;
+      const cached = cache.get(preferredId);
+      const hasLog = logs.has(preferredId);
+      // A session this process has replayed but whose log vanished is still worth showing: its
+      // documents are known. Anything else needs a log on disk to be more than a guess.
+      if (!hasLog && cached === undefined) return null;
+      const known = cached?.ledger;
+      return {
+        header: {
+          id: preferredId,
+          createdAt: known?.createdAt ?? null,
+          cwd: known?.cwd ?? "",
+          agentPreset: known?.agentPreset ?? null,
+        },
+        id: preferredId,
+        createdAt: known?.createdAt ?? null,
+        cwd: known?.cwd ?? "",
+        agentPreset: known?.agentPreset ?? null,
+        live: false,
+        parentSession: null,
+      };
+    }
+
     /** Every session with at least one document, newest first. */
     async function snapshot(preferredId, options = {}) {
       const scope = options.scope === "current" ? "current" : "all";
       const requestedLimit = Number(options.limit);
       const limit = requestedLimit > 0 ? Math.min(300, Math.max(1, Math.floor(requestedLimit))) : maxSessions;
       const timing = options.timing === true ? {} : null;
+      const bypassList = options.bypassList === true;
       const started = Date.now();
       loadLedgerCache();
       const query = ctx.get("sessionQuery");
       if (query === undefined) {
         return { generatedAt: Date.now(), currentSessionId: null, sessions: [], partial: false, warning: "sessionQuery is unavailable in this profile" };
       }
-      const listed = await query.listSessions();
-      const listedCount = Array.isArray(listed) ? listed.length : 0;
+      const preferred = preferredId !== null && preferredId !== undefined && preferredId !== "";
+
+      // scope=current does NOT need the listing: it already knows the id, and the record can be
+      // synthesized from the log index (see recordForCurrent). The full directory walk used to run
+      // before this branch and was 98% of the request (measured 339 / 346 ms, 2026-12-04).
+      let allRecords = null;
+      let baseRecords = null;
+      let listedCount = null;
+      if (scope === "current" && preferred) {
+        const record = recordForCurrent(preferredId, sessionLogIndex());
+        if (record !== null) baseRecords = [record];
+      }
+      if (baseRecords === null) {
+        const listed = await listSessionsShared(query, bypassList);
+        listedCount = Array.isArray(listed) ? listed.length : 0;
+        allRecords = normalizeRecords(listed, 0);
+      }
       if (timing !== null) timing.listSessions = Date.now() - started;
 
       // One session asked for: pick it out of the FULL listing, before the page slice.
@@ -1298,11 +1545,11 @@ export function apply(ctx, config = {}) {
       // under "all sessions". Reproduced with a real id that sits at position 35 of 63 while the
       // default limit is 40 and six empty sessions ahead of it are dropped — it fell off the page
       // and `scope=current` filtered an array that no longer contained it.
-      const preferred = preferredId !== null && preferredId !== undefined && preferredId !== "";
-      const allRecords = normalizeRecords(listed, 0);
-      const records = scope === "current" && preferred
-        ? allRecords.filter((record) => record.id === preferredId)
-        : allRecords.slice(0, limit);
+      const records = baseRecords !== null
+        ? baseRecords
+        : scope === "current" && preferred
+          ? allRecords.filter((record) => record.id === preferredId)
+          : allRecords.slice(0, limit);
       const wanted = records;
       const ids = wanted.map((record) => record.id);
       const liveIds = new Set(wanted.filter((record) => record.live === true).map((record) => record.id));
@@ -2173,6 +2420,15 @@ export function apply(ctx, config = {}) {
   /** Client diagnostics are opt-in (config.debug) and the log is capped at 1 MB. */
   const CLIENT_LOG = join(homedir(), ".dsh", "doc-ledger-client.log");
   const CLIENT_LOG_MAX = 1024 * 1024;
+  /**
+   * Hard cap on ONE `/api/_clienterror` request body.
+   *
+   * `CLIENT_LOG_MAX` bounds the file, not the request: the accumulator used to concatenate
+   * `req.on("data")` chunks with no limit, so an unbounded POST was an in-memory DoS against the
+   * host from any same-origin page. 64 KB is ~16x what the handler writes (it slices to 4 KB) and
+   * far below anything that could matter to the process heap.
+   */
+  const CLIENT_REPORT_MAX_BYTES = 64 * 1024;
 
   function appendCapped(file, line) {
     try {
@@ -2197,20 +2453,60 @@ export function apply(ctx, config = {}) {
     sendJson(res, 200, { ok: true });
   }
 
-  function sendJson(res, status, payload, extra) {
-    const json = Buffer.from(JSON.stringify(payload), "utf8");
+  /**
+   * Serialized bodies, keyed by the payload object they were built from.
+   *
+   * Why this exists, measured (2026-12-04): the panel's 8 s silent poll is served from
+   * `snapshotCache`, and that hit was reported as "13 ms, free" — but producing the response
+   * still re-serialized a 1.4 MB payload (`JSON.stringify` + `Buffer.from`: **4.3 ms**) and
+   * re-gzipped it (**4.0 ms**) on EVERY hit. So the documented cheap path was ~8 ms of pure CPU
+   * per poll, and the bigger the ledger the worse the multiple.
+   *
+   * A `WeakMap` keyed on the payload object needs no invalidation logic at all: `snapshotCache`
+   * returns the SAME object for a hit, so the entry is found; a fresh fold builds a new object, so
+   * the entry is built once and the old one is collected with its payload. Encoding is part of the
+   * key because a gzip body must never be handed to a client that did not ask for it.
+   */
+  const bodyCache = new WeakMap();
+
+  /**
+   * Serialize (once per payload object + encoding) and write.
+   *
+   * `cacheKey` participates in the WeakMap only when it is an object, which is how `/api/all`
+   * opts in: its payloads are the ones big enough for the encode to matter, and the ones the
+   * snapshot cache actually re-serves.
+   */
+  function sendJson(res, status, payload, extra, cacheKey) {
     const headers = Object.assign(
       { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "accept-encoding" },
       extra ?? {}
     );
-    const accept = String(res.req?.headers?.["accept-encoding"] ?? "");
-    if (json.length > 1024 && accept.includes("gzip")) {
-      res.writeHead(status, Object.assign({}, headers, { "content-encoding": "gzip" }));
-      res.end(gzipSync(json));
+    const wantsGzip = String(res.req?.headers?.["accept-encoding"] ?? "").includes("gzip");
+    const cached = typeof cacheKey === "object" && cacheKey !== null ? bodyCache.get(cacheKey) : undefined;
+    // A body under 1 KB is cheaper to send than to compress, and it is definitely not worth a
+    // cache slot; that threshold is the same one the negotiation branch always used.
+    if (cached !== undefined && (cached.plain.length > 1024 || cached.gzip === null)) {
+      if (cached.gzip !== null && wantsGzip) {
+        res.writeHead(status, Object.assign({}, headers, { "content-encoding": "gzip" }));
+        res.end(cached.gzip);
+        return;
+      }
+      res.writeHead(status, Object.assign({}, headers, { "content-length": String(cached.plain.length) }));
+      res.end(cached.plain);
       return;
     }
-    res.writeHead(status, Object.assign({}, headers, { "content-length": String(json.length) }));
-    res.end(json);
+    const plain = Buffer.from(JSON.stringify(payload), "utf8");
+    // Gzip is built once and reused: a client that does not ask for it must not pay for it, but
+    // the poll that DOES ask would otherwise rebuild the same bytes every 8 s.
+    const gzip = plain.length > 1024 ? gzipSync(plain) : null;
+    if (typeof cacheKey === "object" && cacheKey !== null) bodyCache.set(cacheKey, { plain, gzip });
+    if (gzip !== null && wantsGzip) {
+      res.writeHead(status, Object.assign({}, headers, { "content-encoding": "gzip" }));
+      res.end(gzip);
+      return;
+    }
+    res.writeHead(status, Object.assign({}, headers, { "content-length": String(plain.length) }));
+    res.end(plain);
   }
 
   /**
@@ -2342,10 +2638,14 @@ export function apply(ctx, config = {}) {
       if (data === null) {
         // Only a silent poll gets the floor; 刷新 (force=1) and diagnostics (timing=1) replay.
         const floor = force || timing ? 0 : LIVE_REPLAY_FLOOR_MS;
-        data = await snapshot(session, { scope, timing, limit, floor });
+        // A deliberate refresh (force=1 / timing=1) must not be served the session listing it is
+        // trying to replace, so it bypasses the shared 5 s cache (see listSessionsShared).
+        data = await snapshot(session, { scope, timing, limit, floor, bypassList: force || timing });
         if (!timing) rememberSnapshot(key, data);
       }
-      sendJson(res, 200, { ok: true, data });
+      // `data` doubles as the body-cache key: on a snapshot hit it is the same object, which is
+      // exactly when re-serializing and re-gzipping 1.4 MB would otherwise happen again.
+      sendJson(res, 200, { ok: true, data }, undefined, data);
     } catch (error) {
       sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
@@ -2360,7 +2660,16 @@ export function apply(ctx, config = {}) {
     // The allowlist runs FIRST. Stat-ing whatever the caller named turned this route into an
     // existence oracle: 403 "not in the ledger" / 404 "gone" / 400 "is a directory" let a page
     // probe arbitrary paths on disk without ever getting a byte of content back.
-    if (!isKnownPath(path)) {
+    //
+    // It is the PREVIEW allowlist, not the "was mentioned anywhere" one: a `literal`-only row is
+    // the scanner's guess (29% of real rows), so serving its bytes turned "the session printed
+    // this string" into "read any local file that string names" — measured with
+    // `C:\Windows\win.ini` answering 200. Such rows keep /api/open and /api/openwith.
+    if (!isPreviewablePath(path)) {
+      if (isKnownPath(path)) {
+        sendJson(res, 403, { ok: false, error: "该路径只是文本推断出来的，不提供预览（可右键用默认程序打开）" });
+        return;
+      }
       sendJson(res, 403, { ok: false, error: "只能预览台账里出现过的文件" });
       return;
     }
@@ -2671,10 +2980,10 @@ export function apply(ctx, config = {}) {
     };
     return {
       debug: config.debug === true,
+      // All three clamped knobs are reported so a diagnostic run can prove what was actually live
+      // instead of guessing: page size (1..300, default 40), replay fan-out (1..16, default 4) and
+      // snapshot TTL (0..30 000, default 9 000).
       maxSessions,
-      // Effective cold-replay fan-out (default 4, config.replayConcurrency clamped to 1..16)
-      // and effective snapshot TTL (default 9 000, config.snapshotTtlMs clamped to 0..30 000).
-      // Reported so a `timing=1` run can prove which knobs were actually live without guessing.
       replayConcurrency: REPLAY_CONCURRENCY,
       snapshotTtlMs: SNAPSHOT_TTL_MS,
       observed,
@@ -2736,9 +3045,35 @@ export function apply(ctx, config = {}) {
       if (url.pathname === base + "/api/open") return handleOpen(req, res, url);
       if (url.pathname === base + "/api/openwith") return handleOpenWith(res, url);
       if (url.pathname === base + "/api/_clienterror") {
+        // Diagnostics are a POST sink, and the body is bounded on the way IN.
+        //
+        // Two defects were measured here: a GET returned 200 although the route is a write-only
+        // sink (405 is the honest answer), and the accumulator had no cap at all. A same-origin
+        // page could stream gigabytes into `body` and exhaust the host process — CLIENT_LOG_MAX
+        // only limits what reaches the DISK, never what is received. The cap is generous for a
+        // boot trace (the writer itself truncates at 4 KB) and small enough that a hundred
+        // parallel probes cannot matter.
+        if (String(req?.method ?? "").toUpperCase() !== "POST") {
+          sendJson(res, 405, { ok: false, error: "请用 POST 调用" });
+          return undefined;
+        }
         let body = "";
-        req.on("data", (chunk) => { body += chunk; });
-        req.on("end", () => handleClientReport(res, url, body));
+        let oversized = false;
+        req.on("data", (chunk) => {
+          if (oversized) return;
+          body += chunk;
+          if (body.length > CLIENT_REPORT_MAX_BYTES) {
+            oversized = true;
+            body = "";
+            req.destroy();
+          }
+        });
+        req.on("end", () => {
+          if (oversized) return;
+          handleClientReport(res, url, body);
+        });
+        // A destroyed request still emits "aborted"; the response is already gone with the socket.
+        req.on("error", () => { oversized = true; });
         return undefined;
       }
       if (url.pathname === base + "/api/file-uses") return handleFileUses(req, res, url);

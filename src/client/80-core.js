@@ -907,6 +907,125 @@
       return next;
     }
 
+    /**
+     * Re-derive the row fields the host stopped sending (§4.2 payload slimming).
+     *
+     * 2026-12-04 measured the real ledger (83 sessions / 3 167 rows / 1 559 457 B): `name`, `rel`
+     * and `sessionId` were 38.8% of the raw body and 28.5% of the gzipped one, and all three are
+     * plain functions of data the row already carries or the session around it already carries:
+     *
+     *   name      = the last path segment
+     *   rel       = the path relative to that session's cwd, when it is inside it
+     *   sessionId = the enclosing session's id
+     *
+     * `category` is NOT derived here on purpose: it comes from a ~200-entry classifier table plus
+     * a whole-filename map and a dotfile rule, and a second implementation in the client is exactly
+     * the "two sources of truth for what a chip filters" defect this project keeps closing.
+     *
+     * Runs once per payload (inside the sessions memo), not per render, so the cost is one pass
+     * over the rows that the payload no longer pays for in bytes. Fields already present are left
+     * alone, which keeps the function idempotent and lets an older host keep working unchanged.
+     */
+    function hydrateSessions(sessions) {
+      var list = Array.isArray(sessions) ? sessions : [];
+      for (var index = 0; index < list.length; index += 1) {
+        var session = list[index];
+        if (session === null || session === undefined) continue;
+        var cwd = typeof session.cwd === "string" ? session.cwd : "";
+        var sessionId = String(session.sessionId || "");
+        var files = Array.isArray(session.files) ? session.files : [];
+        for (var f = 0; f < files.length; f += 1) {
+          var row = files[f];
+          if (row === null || row === undefined) continue;
+          var path = String(row.path || "");
+          if (row.name === undefined || row.name === "") row.name = baseOf(path);
+          if (row.rel === undefined || row.rel === null) row.rel = relOf(path, cwd);
+          if (row.sessionId === undefined || row.sessionId === "") row.sessionId = sessionId;
+        }
+      }
+      return list;
+    }
+
+    /** Final path segment — the same rule the host's `baseName` uses. */
+    function baseOf(path) {
+      var text = String(path || "");
+      var cut = Math.max(text.lastIndexOf("\\"), text.lastIndexOf("/"));
+      return cut >= 0 ? text.slice(cut + 1) : text;
+    }
+
+    /**
+     * Path relative to the session working directory when it lives inside it, else absolute.
+     *
+     * Mirrors the host's `relativeTo` including the Windows case-insensitive prefix test, because
+     * a row that reads `src\\a.md` in one view and `C:\\work\\src\\a.md` in another is the kind of
+     * inconsistency the ledger must not have.
+     */
+    function relOf(path, cwd) {
+      var text = String(path || "");
+      if (cwd === "") return text;
+      var prefix = cwd.charAt(cwd.length - 1) === "\\" ? cwd : cwd + "\\";
+      return text.toLowerCase().indexOf(prefix.toLowerCase()) === 0 ? text.slice(prefix.length) : text;
+    }
+
+    /**
+     * Is this row one the session CREATED (per the engine's three-value `created`)?
+     *
+     * Moved here from `100-sections.js` on 2026-12-04 so the card head, the split sections and
+     * the global summary line all answer it with ONE function. They used to answer it with three:
+     * the engine's `counts.created` in the summary, `isCreated` in the split view, and a plain
+     * `createdAt || writes > 0` union in the merged view — so toggling a pure VIEW switch changed
+     * which bucket a file appeared in (14 vs 12 on one fixture session) and the summary never
+     * matched either card head.
+     *
+     * The three-value rule: `confirmed` / `inferred` are creations; `null` is explicitly
+     * 'modified, not created'; a missing value (an older ledger) falls back to "has a creation
+     * time and was never read", which is the engine's own inference.
+     */
+    function isCreatedRow(file) {
+      if (file === null || file === undefined) return false;
+      if (file.created === "confirmed" || file.created === "inferred") return true;
+      if (file.created === null) return false;
+      return Boolean(file.createdAt) && (file.reads || 0) === 0;
+    }
+
+    /** A written row the session did NOT create: the engine's "modified only" bucket. */
+    function isModifiedRow(file) {
+      return (file.writes || 0) > 0 && isCreatedRow(file) !== true;
+    }
+
+    /**
+     * The merged "Created / Modified" section's membership: everything this session wrote.
+     *
+     * This is a UNION of created and modified, which is why the section is titled
+     * `创建 / 修改` and must never be counted under the short `创建` label — reporting a union as
+     * "created" is the defect this function's callers were fixed for.
+     */
+    function isWrittenRow(file) {
+      return Boolean(file.createdAt) || (file.writes || 0) > 0;
+    }
+
+    /**
+     * The per-session write breakdown the card head and the summary line both display.
+     *
+     * `written` is the union (the merged section's size), `created` and `modified` partition it.
+     * Callers take all three from here so a view toggle cannot change any of them: 拆开 / 合并 is
+     * a layout choice, not a filter.
+     */
+    function writeBreakdown(sessions) {
+      var out = { written: 0, created: 0, modified: 0 };
+      var list = Array.isArray(sessions) ? sessions : [];
+      for (var s = 0; s < list.length; s += 1) {
+        var files = list[s] !== null && list[s] !== undefined && Array.isArray(list[s].files) ? list[s].files : [];
+        for (var f = 0; f < files.length; f += 1) {
+          if (isWrittenRow(files[f]) !== true) continue;
+          out.written += 1;
+          if (isCreatedRow(files[f]) === true) out.created += 1;
+          else out.modified += 1;
+        }
+      }
+      return out;
+    }
+
     function mergeSessions(sessions) {
       var byPath = new Map();
       sessions.forEach(function (session) {

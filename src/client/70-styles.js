@@ -331,7 +331,7 @@
         buttonBase: { minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         title: { fontWeight: 600, fontSize: "12px", marginRight: "2px" },
         input: { flex: "1 1 120px", minWidth: "80px", height: "22px", padding: "0 7px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: "transparent", color: "inherit", fontSize: "12px" },
-        noteInput: { width: "100%", minHeight: "72px", resize: "vertical", boxSizing: "border-box", padding: "6px 8px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: c.bgSoft, color: "inherit", font: "inherit", fontSize: "12px", lineHeight: "17px" },
+        noteInput: { width: "100%", minHeight: "72px", resize: "vertical", boxSizing: "border-box", padding: "6px 8px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: c.bgSoft, color: "inherit", fontFamily: "inherit", fontSize: "12px", lineHeight: "17px" },
         // Expandable search grammar help: examples are real buttons, not a prose tooltip (U7).
         helpPanel: { flexBasis: "100%", display: "flex", flexDirection: "column", gap: "4px", padding: "6px", borderRadius: c.radius.sm, background: c.bgSoft, border: "1px solid " + c.borderSoft, color: c.textDim, fontSize: "11px", lineHeight: "15px" },
         button: { height: "22px", padding: "0 8px", borderRadius: c.radius.sm, border: "1px solid transparent", background: "transparent", color: c.textDim, fontSize: "12px", cursor: "pointer", minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -351,7 +351,7 @@
         // tint and a real, focusable retry button instead of a clickable text tail. The warn
         // notice above stays for capability / degraded notes (info-class).
         noticeError: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.danger, background: c.dangerSoft, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" },
-        noticeRetry: { border: "1px solid " + c.danger, borderRadius: c.radius.sm, background: "transparent", color: c.danger, fontSize: "11px", lineHeight: 1, height: "20px", padding: "0 8px", cursor: "pointer", font: "inherit", flex: "0 0 auto", whiteSpace: "nowrap" },
+        noticeRetry: { border: "1px solid " + c.danger, borderRadius: c.radius.sm, background: "transparent", color: c.danger, fontSize: "11px", lineHeight: 1, height: "20px", padding: "0 8px", cursor: "pointer", fontFamily: "inherit", flex: "0 0 auto", whiteSpace: "nowrap" },
         // N1: scroll containers opt into the theme-aware scrollbar. The inline custom
         // properties come from scrollbarStyle(c); the pseudo-element rules that read them
         // are installed once by installScrollbarStyles() (see above).
@@ -362,8 +362,8 @@
         cardMeta: { color: c.textFaint, fontSize: "11px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
         sectionHead: { display: "flex", alignItems: "center", gap: "6px", height: "24px", padding: "0 8px", color: c.textDim, fontSize: "11px", fontWeight: 600, userSelect: "none" },
         sectionHint: { padding: "0 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "13px" },
-        sectionTitle: { cursor: "pointer", flex: 1, background: "transparent", border: "none", padding: 0, margin: 0, font: "inherit", color: "inherit", textAlign: "left", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-        sortChip: { display: "inline-flex", alignItems: "center", gap: "3px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", cursor: "pointer", fontWeight: 400, whiteSpace: "nowrap", color: c.textDim, fontSize: "11px", font: "inherit", transition: "background 110ms ease, color 110ms ease", flex: "0 0 auto" },
+        sectionTitle: { cursor: "pointer", flex: 1, background: "transparent", border: "none", padding: 0, margin: 0, fontFamily: "inherit", color: "inherit", textAlign: "left", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+        sortChip: { display: "inline-flex", alignItems: "center", gap: "3px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", cursor: "pointer", fontWeight: 400, whiteSpace: "nowrap", color: c.textDim, fontSize: "11px", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease", flex: "0 0 auto" },
         // A fixed row: height plus matching line-height is what keeps a dense list from
         // wobbling when one cell wraps (the VS Code trick).
         row: { display: "flex", alignItems: "center", gap: "6px", height: ROW_H + "px", lineHeight: ROW_H + "px", padding: "0 7px", cursor: "pointer", borderRadius: c.radius.sm, flexWrap: "nowrap", minWidth: 0 },
@@ -374,7 +374,7 @@
         // reveal, copy, favourite, note, jump) lived only in right-click / Shift+F10 — a
         // discoverability trap for mouse users. A real button in the row, visually quiet
         // until hover; it does not create a second Tab stop (see FileRow tabIndex).
-        rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", font: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
+        rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", fontFamily: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
         tagMissing: { padding: "0 4px", borderRadius: "3px", background: c.dangerSoft, color: c.danger, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         filterBar: { display: "flex", alignItems: "center", gap: "4px", padding: "4px 8px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap" },
         // --- P2 type picker --------------------------------------------------------------
@@ -389,13 +389,13 @@
         // because the two role=group containers already name themselves; a visible "视图" label at
         // 380px cost the row its single line and added nothing a reader could not already hear.
         filterGroupDivider: { width: "1px", height: "16px", flex: "0 0 auto", background: c.border, opacity: 0.7 },
-        typeToken: { display: "inline-flex", alignItems: "center", height: "24px", maxWidth: "100%", padding: "0 2px 0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap", font: "inherit" },
+        typeToken: { display: "inline-flex", alignItems: "center", height: "24px", maxWidth: "100%", padding: "0 2px 0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap", fontFamily: "inherit" },
         // The breadcrumb half of a narrowed token (the part after the arrow): present but secondary,
         // so a whole family and a narrowed family are one shape with two readings, not two chips.
         typeTokenSub: { color: c.accent, opacity: 0.85, fontWeight: 600 },
-        typeTokenRemove: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "4px", border: "none", borderRadius: "999px", background: "transparent", color: "inherit", fontSize: "11px", lineHeight: "18px", cursor: "pointer", font: "inherit", padding: 0 },
-        typeAddBtn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
-        typeAddBtnOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
+        typeTokenRemove: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "4px", border: "none", borderRadius: "999px", background: "transparent", color: "inherit", fontSize: "11px", lineHeight: "18px", cursor: "pointer", fontFamily: "inherit", padding: 0 },
+        typeAddBtn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit" },
+        typeAddBtnOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit" },
         // The overlay lives inside the panel root (which is position:relative), so it cannot escape
         // the sidebar. maxHeight keeps a 43-extension project from covering the whole list; the
         // scroll happens inside it.
@@ -403,11 +403,11 @@
         // outline:none is deliberate: the default focus ring on a text field inside a popover draws a
         // heavy 2px box that reads as an error state. The overlay is opened by a click/keypress and
         // the field is autofocused, so focus is already unambiguous; the border carries the state.
-        typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", font: "inherit", outline: "none" },
+        typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", fontFamily: "inherit", outline: "none" },
         typePickerHead: { display: "flex", alignItems: "center", gap: "6px", padding: "0 2px 5px", color: c.textFaint, fontSize: "10px" },
         typePickerGrid: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },
         typePickerFoot: { display: "flex", alignItems: "center", gap: "6px", marginTop: "8px", paddingTop: "7px", borderTop: "1px solid " + c.borderSoft },
-        typePickerBack: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", font: "inherit" },
+        typePickerBack: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", fontFamily: "inherit" },
         typePickerNote: { color: c.textFaint, fontSize: "10px", marginLeft: "auto" },
         // Level 2 refines level 1, so it is drawn as a nested row instead of a second peer filter
         // row: a left rail plus an indent ties it to the family above it. Without that, two
@@ -429,20 +429,20 @@
         // the neighbour instead of doing nothing. The height is the hit target; the visual weight is
         // still carried by the border (solid vs dashed) and the font size, so the family row and the
         // extension row stay distinguishable without a second size.
-        typeChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        typeChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         // O9: a chip that would leave nothing to look at, and is not armed, is not an action. It keeps
         // its place (so the row does not reflow) and its aria-pressed="false", but it stops looking
         // clickable — the old row painted "no rows" and "plenty of rows" identically, and the reader
         // had to press one to find out. An ARMED chip is never given this style: pressing it again is
         // how you disarm it, so it must stay a live control even at 0.
-        typeChipDead: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "not-allowed", whiteSpace: "nowrap", font: "inherit", opacity: 0.55 },
+        typeChipDead: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "not-allowed", whiteSpace: "nowrap", fontFamily: "inherit", opacity: 0.55 },
         // Level 2: a narrower chip, prefixed with its family so the pairing survives a wrapped row.
-        typeExtChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        typeExtChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeExtChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeExtChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         typeExtFamily: { color: "inherit", opacity: 0.7, fontSize: "10px" },
         // The "+N" counter: same footprint as an extension chip so the row keeps one rhythm.
-        typeExtChipMore: { display: "inline-flex", alignItems: "center", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", fontVariantNumeric: "tabular-nums" },
+        typeExtChipMore: { display: "inline-flex", alignItems: "center", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", fontVariantNumeric: "tabular-nums" },
         typeEmptyInline: { color: c.textFaint, fontSize: "11px" },
         // P0-③ A live region that is announced but never seen: the result count changes on every
         // keystroke and on every chip press, and a screen reader had no way to hear it. The visual
@@ -453,16 +453,16 @@
         // Level 3: a tick, shown with its own remove control. Deliberately looks like a chip with a
         // button inside rather than a chip that is a button, so "remove one" is an obvious target.
         typeSelectedChip: { display: "inline-flex", alignItems: "center", gap: "2px", maxWidth: "160px", height: "18px", padding: "0 2px 0 7px", borderRadius: "999px", background: c.accentSoft, color: c.accent, fontSize: "10px", fontWeight: 600, border: "1px solid " + c.accentBorder },
-        typeSelectedClear: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", font: "inherit", opacity: 0.75 },
+        typeSelectedClear: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", fontFamily: "inherit", opacity: 0.75 },
         // Sits in the grid's first column. lineHeight matches the chip height so the label and the
         // first row of chips share a baseline instead of the label floating above them.
         filterLabel: { color: c.textFaint, fontSize: "11px", lineHeight: "18px", whiteSpace: "nowrap" },
-        filterChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        filterChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        filterChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        filterChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         chipCount: { color: c.textFaint, fontSize: "10px", fontVariantNumeric: "tabular-nums" },
         chipCountOn: { color: c.accent, fontSize: "10px", fontWeight: 600, fontVariantNumeric: "tabular-nums" },
         filterDivider: { width: "1px", height: "12px", background: c.borderSoft, flex: "0 0 auto", margin: "0 1px" },
-        filterAction: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 6px", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        filterAction: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 6px", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         filterActionGlyph: { fontSize: "10px", opacity: 0.7 },
         moreRow: { display: "flex", alignItems: "center", justifyContent: "center", height: ROW_H + "px", cursor: "pointer", color: c.accent, fontSize: "11px" },
         dot: { width: "7px", height: "7px", borderRadius: "2px", flex: "0 0 auto" },
@@ -527,7 +527,7 @@
         // U8: a small caption that visually separates remembered filter chips from the transient
         // view toggles, so a reader can tell "筛选条件" from "视图状态" at a glance.
         viewGroupLabel: { alignSelf: "center", padding: "0 3px", marginLeft: "2px", color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", borderLeft: "1px solid " + c.border, opacity: 0.85 },
-        conditionRemove: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", font: "inherit", opacity: 0.75 },
+        conditionRemove: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", fontFamily: "inherit", opacity: 0.75 },
         // The per-file operation timeline (item #10 phase 2): a right-hand drawer over the panel,
         // not a modal, so the row it came from stays visible while the reader scrolls the history.
         // N4: border-box makes the persisted width the exact rendered width (the 1px left border

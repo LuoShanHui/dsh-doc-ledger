@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CACHE_GRAPH, cachesInvalidatedBy, replayConcurrencyFromConfig, snapshotTtlMsFromConfig } from "../index.js";
+import { CACHE_GRAPH, cachesInvalidatedBy, maxSessionsFromConfig, replayConcurrencyFromConfig, sessionListReusable, snapshotTtlMsFromConfig } from "../index.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (rel) => readFileSync(join(root, rel), "utf8");
@@ -186,6 +186,127 @@ check("P3 并发旋钮默认 4、钳制 1..16，且 /api/config 回报两个生�
   assert.match(source, /mapPool\(wanted, REPLAY_CONCURRENCY,/, "mapPool 仍使用生效值");
   assert.match(source, /replayConcurrency: REPLAY_CONCURRENCY,/, "/api/config 必须回报生效并发值");
   assert.match(source, /const HOST_CAPABILITIES = \[/, "能力探测表结构保持不变");
+});
+
+// --- P3b: maxSessions is clamped like the other two knobs -------------------
+check("P3b 页大小旋钮钳制 1..300、缺省 40，0 / -5 / NaN / 10000 不得静默清空或绕过上限", () => {
+  // The 2026-12-04 QA report measured this knob as the odd one out: the other two are pure
+  // clamped functions pinned here, while `maxSessions` was a bare `Number(config.maxSessions ?? 40)`
+  // — so 0 looked like an empty ledger, -5 gave 88 of 93 sessions (`slice(0, -5)`), NaN silently
+  // emptied the panel and 10000 "showed everything" by bypassing the 300 cap.
+  assert.equal(maxSessionsFromConfig(undefined), 40, "缺省仍是 40");
+  assert.equal(maxSessionsFromConfig(null), 40);
+  assert.equal(maxSessionsFromConfig(""), 40);
+  assert.equal(maxSessionsFromConfig("abc"), 40, "非法字符串回落 40");
+  for (const bad of [0, -5, -1, 301, 10000, NaN, Infinity, 2.5, true, false, {}, []]) {
+    assert.equal(maxSessionsFromConfig(bad), 40, "非法 / 越界值必须回落 40：" + String(bad));
+  }
+  for (const good of [1, 5, 40, 93, 300]) {
+    assert.equal(maxSessionsFromConfig(good), good, "合法值必须生效：" + good);
+    assert.equal(maxSessionsFromConfig(String(good)), good, "字符串形式必须生效：" + good);
+  }
+  const source = read("index.js");
+  assert.match(source, /const maxSessions = maxSessionsFromConfig\(config\.maxSessions\);/,
+    "生效页大小必须来自钳制函数，不能是裸 Number(...)");
+  assert.match(source, /maxSessions: limit,/, "payload 仍回报生效页大小");
+  assert.match(source, /maxSessions,$/m, "/api/config 必须回报生效页大小");
+  // Inspect CODE ONLY: the doc comment above the clamp deliberately quotes the old bare call.
+  assert.equal(/Number\(config\.maxSessions/.test(codeOnly(source)), false, "不得退回裸 Number(config.maxSessions)");
+});
+
+// --- §4.1: the session listing is shared, and scope=current does not read it -----------------
+check("§4.1 会话列表复用窗口 + scope=current 短路（listSessions 曾是单会话请求的 98%）", () => {
+  // QA measured /api/all?scope=current at 346 ms of which listSessions() was 339 ms — for a
+  // request that only asks about ONE session. Two separate reductions, both pinned here:
+  //   1. the listing is shared for SESSION_LIST_TTL_MS across requests (a panel polls every 8 s);
+  //   2. scope=current with a known id synthesizes its record from the log index and never walks
+  //      the session directory at all (the behavioural half lives in route-check, where a fake
+  //      host can count the calls).
+  const NOW = 1_700_000_000_000;
+  assert.equal(sessionListReusable({ at: NOW, listed: [] }, NOW), true, "刚写入的列表必须可复用");
+  assert.equal(sessionListReusable({ at: NOW - 4999, listed: [{ id: "a" }] }, NOW), true, "窗口内可复用");
+  assert.equal(sessionListReusable({ at: NOW - 5000, listed: [] }, NOW), false, "窗口边界必须过期（5 s）");
+  assert.equal(sessionListReusable({ at: NOW - 60000, listed: [] }, NOW), false, "远超窗口必须过期");
+  assert.equal(sessionListReusable(undefined, NOW), false, "没有缓存条目不得命中");
+  assert.equal(sessionListReusable(null, NOW), false);
+  assert.equal(sessionListReusable({ at: NOW }, NOW), false, "条目里没有 listed 数组不得命中");
+  assert.equal(sessionListReusable({ at: NOW, listed: null }, NOW), false);
+  assert.equal(sessionListReusable({ at: NaN, listed: [] }, NOW), false, "坏时间戳不得命中");
+  assert.equal(sessionListReusable({ at: NOW, listed: [] }, NaN), false, "坏时钟不得命中");
+  // A clock that went backwards must read as "unknown", not as "infinitely fresh".
+  assert.equal(sessionListReusable({ at: NOW + 10000, listed: [] }, NOW), false, "未来时间戳不得命中");
+  // Explicit ttl overrides stay bounded by the default when invalid.
+  assert.equal(sessionListReusable({ at: NOW - 100, listed: [] }, NOW, 1000), true);
+  assert.equal(sessionListReusable({ at: NOW - 2000, listed: [] }, NOW, 1000), false);
+  assert.equal(sessionListReusable({ at: NOW - 100, listed: [] }, NOW, 0), true, "非法 ttl 回落默认窗口");
+
+  const source = read("index.js");
+  assert.match(source, /const SESSION_LIST_TTL_MS = \d+;/, "必须声明复用窗口常量");
+  assert.match(source, /async function listSessionsShared\(query, bypass\)/, "必须存在共享的列表访问器");
+  assert.match(source, /function recordForCurrent\(preferredId, logs\)/, "必须存在 scope=current 的短路构造器");
+  assert.match(source, /scope === "current" && preferred\) \{\s*\n\s*const record = recordForCurrent/,
+    "scope=current 必须在调用 listSessions 之前尝试短路");
+  // The short path must never be able to invent a session: without a log and without a cache it
+  // returns null so the caller falls back to the listing.
+  const at = source.indexOf("function recordForCurrent(");
+  assert.ok(at > 0, "recordForCurrent 必须存在");
+  const body = codeOnly(source.slice(at, source.indexOf("async function snapshot(", at)));
+  assert.match(body, /if \(!hasLog && cached === undefined\) return null;/, "未知 id 必须回落到列表");
+  assert.match(body, /logs === null \|\| logs === undefined/, "日志索引不可用时必须回落到列表");
+  // The listing cache is a declared cache with a real invalidation reason, not a bare variable.
+  assert.ok(CACHE_GRAPH.sessions !== undefined, "列表缓存必须进 CACHE_GRAPH");
+  assert.ok(CACHE_GRAPH.sessions.clearedBy.includes("log"), "日志变化必须清列表缓存");
+  assert.ok(cachesInvalidatedBy("log").includes("sessions"), "invalidate(\"log\") 必须清 sessions");
+});
+
+// --- §4.3: the response body is encoded once per payload --------------------------------
+check("§4.3 响应体只编码一次（快照命中不再重复 stringify + gzip）", () => {
+  // The 8 s silent poll is served from snapshotCache, and the hit was documented as "free" — but
+  // producing the response still re-serialized ~1.4 MB (4.3 ms) and re-gzipped it (4.0 ms) on every
+  // hit. The body is now memoised in a WeakMap keyed on the payload object, so a hit finds it and a
+  // fresh fold (new object) misses cleanly. Encoding is part of the key: a gzip body must never go
+  // to a client that did not ask for it.
+  const source = read("index.js");
+  assert.match(source, /const bodyCache = new WeakMap\(\);/, "必须用 WeakMap 缓存序列化结果");
+  const at = source.indexOf("function sendJson(");
+  assert.ok(at > 0, "sendJson 必须存在");
+  const body = codeOnly(source.slice(at, source.indexOf("const SNAPSHOT_CACHE_MAX", at)));
+  assert.match(body, /bodyCache\.get\(cacheKey\)/, "命中必须先查缓存");
+  assert.match(body, /bodyCache\.set\(cacheKey, \{ plain, gzip \}\)/, "未命中才编码并写回缓存");
+  assert.match(body, /cached\.plain/, "命中必须复用已序列化的明文");
+  assert.match(body, /cached\.gzip/, "命中必须复用已压缩的 gzip");
+  // The gzip body may only be used when the client asked for it.
+  assert.match(body, /wantsGzip/, "必须按 accept-encoding 选择编码");
+  assert.match(body, /accept-encoding/, "必须读取 accept-encoding");
+  // /api/all opts in by passing its payload as the key.
+  assert.match(source, /sendJson\(res, 200, \{ ok: true, data \}, undefined, data\);/, "/api/all 必须把 payload 作为缓存键");
+});
+
+// --- §4.2: the row payload carries only what the client cannot derive ----------------------
+check("§4.2 行载荷不再下发 name / rel / sessionId（客户端可派生），category 必须保留", () => {
+  // Measured on the real ledger (83 sessions / 3 167 rows / 1 559 457 B): dropping the three
+  // derivable fields took 38.8% off the raw body and 28.5% off the gzipped one.
+  const source = read("index.js");
+  const at = source.indexOf("function slimFile(");
+  assert.ok(at > 0, "slimFile 必须存在");
+  const body = codeOnly(source.slice(at, source.indexOf("export function ledgerReusable", at)));
+  for (const gone of ["name:", "rel:", "sessionId:"]) {
+    assert.equal(new RegExp("^\\s*" + gone).test(body), false, "slimFile 不得再下发 " + gone.replace(":", ""));
+  }
+  // category comes from a ~200-entry classifier table; a client-side copy would be a second source
+  // of truth for exactly what the type chip filters.
+  assert.match(body, /^\s*category: file\.category,/m, "category 必须保留在载荷里");
+  // The rows must still be trimmed of `uses` (the 30% that nothing renders).
+  assert.equal(/uses:/.test(body), false, "slimFile 不得下发 uses");
+  // The client has to re-derive the three fields, or rows would render blank.
+  const core = read("src/client/80-core.js");
+  assert.match(core, /function hydrateSessions\(sessions\)/, "客户端必须存在 hydrateSessions");
+  for (const field of ["row.name", "row.rel", "row.sessionId"]) {
+    assert.ok(core.includes(field), "hydrateSessions 必须补齐 " + field);
+  }
+  // And the view memo must run it, or the hydration would exist but never happen.
+  const frame = read("src/client/120-frame-inner.js");
+  assert.match(frame, /hydrateSessions\(Array\.isArray\(sourcePayload\.sessions\)/, "view memo 必须调用 hydrateSessions");
 });
 
 for (const [name, body] of cases) {

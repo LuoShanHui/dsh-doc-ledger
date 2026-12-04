@@ -60,7 +60,8 @@ const f = (name) => sandbox[name];
  */
 const restoreDictionary = () => vm.runInContext("setFallback(zh); setTranslator(null, 'zh');", sandbox);
 for (const name of [
-  "termsOf", "matches", "sortFiles", "defaultDir", "mergeSessions", "minStamp", "maxStamp",
+  "termsOf", "matches", "sortFiles", "defaultDir", "mergeSessions", "hydrateSessions", "minStamp", "maxStamp",
+  "isCreatedRow", "isModifiedRow", "isWrittenRow", "writeBreakdown",
   "fmtTime", "fmtBytes", "encodingLabel", "categoryColor", "categoryLabel",
   "shortPath", "highlight", "hostFileAddress", "iconUrl", "pad",
   "sortSpecOf", "rowModeOf", "rowsReachable", "rowLimitOf", "clampRowIndex",
@@ -219,6 +220,98 @@ check("sortFiles: 字符串键用 localeCompare，同值按名字定序", () => 
   assert.deepEqual(f("sortFiles")(list, { key: "type", dir: "desc" }).map((x) => x.name), ["a", "b"]);
   const same = [file({ name: "z", category: "code" }), file({ name: "a", category: "code" })];
   assert.deepEqual(f("sortFiles")(same, { key: "type", dir: "asc" }).map((x) => x.name), ["a", "z"]);
+});
+
+// --- hydrateSessions (§4.2 payload slimming) --------------------------------
+// The host stopped sending `name` / `rel` / `sessionId` per row: on the real ledger that was
+// 38.8% of the raw body and 28.5% gzipped. All three are functions of data the row or its session
+// already carries, so the client re-derives them once per payload.
+check("hydrateSessions: 从 path + cwd 还原 name / rel，并补上 sessionId", () => {
+  const sessions = [{ sessionId: "session-a1", cwd: "C:\\work", files: [
+    { path: "C:\\work\\src\\OrderService.java" },
+    { path: "C:\\other\\b.md" }
+  ] }];
+  const out = f("hydrateSessions")(sessions);
+  assert.equal(out[0].files[0].name, "OrderService.java", "name 必须是路径末段");
+  assert.equal(out[0].files[0].rel, "src\\OrderService.java", "cwd 之内的路径要变成相对路径");
+  assert.equal(out[0].files[1].rel, "C:\\other\\b.md", "cwd 之外的路径保持绝对");
+  assert.equal(out[0].files[0].sessionId, "session-a1", "行上的 sessionId 来自所属会话");
+  assert.equal(out[0].files[1].sessionId, "session-a1");
+});
+check("hydrateSessions: 幂等，已是新形状的载荷原样保留", () => {
+  const already = { sessionId: "s", cwd: "C:\\w", files: [{ path: "C:\\w\\a.md", name: "a.md", rel: "a.md", sessionId: "s" }] };
+  const out = f("hydrateSessions")([already]);
+  assert.equal(out[0].files[0].name, "a.md");
+  assert.equal(out[0].files[0].rel, "a.md");
+  // A host that still sends the fields (an older build) must not be clobbered.
+  const older = { sessionId: "s2", cwd: "C:\\w", files: [{ path: "x\\y.md", name: "y.md", rel: "x\\y.md" }] };
+  const kept = f("hydrateSessions")([older]);
+  assert.equal(kept[0].files[0].name, "y.md");
+  assert.equal(kept[0].files[0].rel, "x\\y.md");
+  assert.equal(kept[0].files[0].sessionId, "s2");
+});
+check("hydrateSessions: 大小写不敏感的 cwd 前缀、空 cwd、空 files 都安全", () => {
+  // Windows compares paths case-insensitively, so a differently-cased cwd must still yield a rel.
+  const cased = f("hydrateSessions")([{ sessionId: "s", cwd: "C:\\Work", files: [{ path: "c:\\work\\a.md" }] }]);
+  assert.equal(cased[0].files[0].rel, "a.md");
+  const noCwd = f("hydrateSessions")([{ sessionId: "s", files: [{ path: "C:\\w\\a.md" }] }]);
+  assert.equal(noCwd[0].files[0].rel, "C:\\w\\a.md", "没有 cwd 时 rel 退化为绝对路径");
+  // Cross-realm arrays are never deepEqual-equal here (the fragments run in a vm context), so the
+  // emptiness assertions go through length rather than structural equality.
+  assert.equal(f("hydrateSessions")([]).length, 0);
+  assert.equal(f("hydrateSessions")(undefined).length, 0);
+  const empty = f("hydrateSessions")([{ sessionId: "s", cwd: "C:\\w" }]);
+  assert.equal(empty.length, 1, "没有 files 的会话必须原样保留");
+});
+
+// --- created / modified: one predicate, one set of numbers (2026-12-04) ----
+// The user-reported interaction defect: the merged section is a UNION (created OR modified) but
+// the card head reported it under the short "created" label. Toggling 拆开/合并 then moved files
+// between buckets (14 vs 12 on the harness fixture) and disagreed with the global summary.
+// Measured on the real ledger: 42 of 83 sessions differed, 318 files changed bucket on a toggle.
+check("isCreatedRow 三态：confirmed / inferred 是创建，null 是修改，缺值按引擎推断", () => {
+  assert.equal(f("isCreatedRow")({ created: "confirmed", writes: 1 }), true);
+  assert.equal(f("isCreatedRow")({ created: "inferred", writes: 1 }), true);
+  assert.equal(f("isCreatedRow")({ created: null, createdAt: 100, reads: 1, writes: 1 }), false, "null 明确表示只改没建");
+  // A ledger from an older engine has no `created` at all: fall back to the engine's inference.
+  assert.equal(f("isCreatedRow")({ createdAt: 100, reads: 0 }), true, "没有 created 字段时按「有创建时间且没读过」推断");
+  assert.equal(f("isCreatedRow")({ createdAt: 100, reads: 2 }), false, "读过就不是首次创建");
+  assert.equal(f("isCreatedRow")({}), false);
+  assert.equal(f("isCreatedRow")(null), false);
+});
+check("isWrittenRow 是创建与修改的并集，writeBreakdown 给出可加总的三数", () => {
+  const created = { created: "inferred", writes: 2, createdAt: 10 };
+  const modified = { created: null, writes: 3, createdAt: 5 };
+  const readOnly = { created: null, writes: 0, reads: 9 };
+  const presented = { created: null, writes: 0, createdAt: 7, reads: 1 };
+  assert.equal(f("isWrittenRow")(created), true);
+  assert.equal(f("isWrittenRow")(modified), true);
+  assert.equal(f("isWrittenRow")(readOnly), false, "只读的行不进「创建 / 修改」分区");
+  assert.equal(f("isModifiedRow")(modified), true);
+  assert.equal(f("isModifiedRow")(created), false, "创建的行不算「仅改动」");
+  const out = f("writeBreakdown")([{ files: [created, modified, readOnly, presented] }]);
+  assert.equal(out.written, 3, "并集大小");
+  assert.equal(out.created, 1);
+  assert.equal(out.modified, 2);
+  assert.equal(out.created + out.modified, out.written, "创建 + 修改必须等于并集（分区不变式）");
+});
+check("writeBreakdown 与拆开/合并无关：同一批行永远给出同一组数字", () => {
+  // This is the actual invariant the defect violated: the toggle is layout, not a filter.
+  const sessions = [
+    { files: [{ created: "confirmed", writes: 1, createdAt: 1 }, { created: null, writes: 2, createdAt: 2 }] },
+    { files: [{ created: "inferred", writes: 4, createdAt: 3 }, { created: null, writes: 0, reads: 1 }] }
+  ];
+  const a = f("writeBreakdown")(sessions);
+  const b = f("writeBreakdown")(sessions);
+  assert.equal(JSON.stringify(a), JSON.stringify(b), "纯函数：同一输入必须同一输出");
+  assert.equal(a.written, 3);
+  assert.equal(a.created, 2);
+  assert.equal(a.modified, 1);
+});
+check("空台账与畸形输入不抛异常", () => {
+  assert.equal(f("writeBreakdown")([]).written, 0);
+  assert.equal(f("writeBreakdown")(undefined).written, 0);
+  assert.equal(f("writeBreakdown")([null, {}, { files: null }]).written, 0);
 });
 
 // --- mergeSessions ----------------------------------------------------------
@@ -944,6 +1037,7 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
 
   const names = [
     "defaultDir", "sortFiles", "termsOf", "matches", "mergeSessions", "minStamp", "maxStamp",
+    "isCreatedRow", "isModifiedRow", "isWrittenRow", "writeBreakdown",
     "fmtTime", "fmtBytes", "encodingLabel", "categoryColor", "categoryLabel", "shortPath",
     "highlight", "hostFileAddress", "iconUrl", "pad", "sortSpecOf", "rowModeOf", "rowsReachable",
     "rowLimitOf", "clampRowIndex", "isActiveRow", "hasActiveRow", "nextRowLimit", "extOf",

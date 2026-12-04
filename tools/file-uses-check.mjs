@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { apply } from "../index.js";
+import { apply, ledgerPathGate } from "../index.js";
 
 const SESSION_ALPHA = "s-alpha";
 const SESSION_BETA = "s-beta";
@@ -240,6 +240,36 @@ check("跨会话：单会话作用域不返回另一会话的记录", async () =
   assert.equal(r.json.data.groups.length, 1, "指定 session 时只看这一会话");
   assert.equal(r.json.data.groups[0].sessionId, SESSION_BETA);
   assert.equal(r.json.data.groups[0].uses.length, 1);
+});
+
+check("预览白名单只收有实证的通道：literal 猜测不进去（/api/file 的防线）", () => {
+  // QA (2026-12-04) P1-4: `GET /api/file?path=C:\Windows\win.ini` answered 200 with the file body.
+  // The allowlist was "mentioned anywhere in a ledger", and the literal channel — 29% of real
+  // rows, produced by matching strings that merely LOOK like paths — was enough to qualify. The
+  // gate now has two tiers, and this pins the tier boundary as a pure function of the ledgers.
+  const ledgers = [
+    {
+      files: [
+        { path: "C:\\work\\exact.md", via: "dispatch" },
+        { path: "C:\\work\\scanned.md", via: "code" },
+        { path: "C:\\Windows\\win.ini", via: "literal" },
+        { path: "C:\\work\\Mixed.md", via: "literal" }
+      ]
+    }
+  ];
+  const gate = ledgerPathGate(ledgers);
+  assert.ok(gate.known.has("c:\\windows\\win.ini"), "「提到过」这一档仍要收录（打开方式要用）");
+  assert.equal(gate.previewable.has("c:\\windows\\win.ini"), false, "literal 猜测不得进入预览白名单");
+  assert.ok(gate.previewable.has("c:\\work\\exact.md"), "dispatch 精确行可预览");
+  assert.ok(gate.previewable.has("c:\\work\\scanned.md"), "code 程序文本行可预览");
+  assert.equal(gate.previewable.has("c:\\work\\mixed.md"), false, "文件级 via 取最差通道，有 literal 证据即不可预览");
+  assert.equal(gate.previewable.size, 2);
+  // Paths are folded like the rest of the host: Windows compares case-insensitively.
+  assert.ok(gate.known.has("c:\\windows\\win.ini"));
+  // Degenerate inputs must not throw (the gate runs on every cache rebuild).
+  assert.deepEqual([...ledgerPathGate([]).known], []);
+  assert.deepEqual([...ledgerPathGate(undefined).previewable], []);
+  assert.deepEqual([...ledgerPathGate([{ files: [{ path: "" }, null, { path: 5, via: "literal" }] }]).known], []);
 });
 
 let failed = 0;

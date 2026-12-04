@@ -148,8 +148,29 @@
       var picker = pickerState[0];
       var setPicker = pickerState[1];
       // The overlay is positioned under the bar, so it needs the bar's geometry. A ref, not a
-      // hard-coded offset: the bar's height changes with the theme and with how many rows are armed.
+      // hard-coded offset: the bar's height changes with the theme with how many rows are armed.
       var filterBarRef = react.useRef(null);
+      // The trigger, so closing can hand focus back to it (see closePicker).
+      var typeAddRef = react.useRef(null);
+      /**
+       * Close the overlay and return focus to the button that opened it.
+       *
+       * QA (2026-12-04) measured the bug this fixes: after Esc or "Done" `document.activeElement`
+       * was `<body>`, so the next Tab restarted from the top of the page — very obvious in a
+       * 380 px column. WAI-ARIA requires a dialog/popover to restore focus to its invoker, and the
+       * quick-look modal already did it; the picker was the one that did not.
+       *
+       * All three close paths (Esc, "Done", the trigger's own toggle) go through here, so a new
+       * exit cannot quietly skip the restore. The focus call is guarded because the trigger can be
+       * gone after a data refresh, and focus loss must never break the close itself.
+       */
+      var closePicker = function () {
+        setPicker({ open: false, panel: null, search: "" });
+        var node = typeAddRef.current;
+        if (node !== null && node !== undefined && typeof node.focus === "function") {
+          try { node.focus(); } catch (error) { /* the trigger may have been unmounted */ }
+        }
+      };
       // Closing on Escape is the expected way out of an overlay; the handler is registered only
       // while it is open, so it cannot swallow keys elsewhere in the panel.
       react.useEffect(function () {
@@ -157,7 +178,7 @@
         var onKey = function (event) {
           if (event.key !== "Escape") return;
           event.preventDefault();
-          setPicker({ open: false, panel: null, search: "" });
+          closePicker();
         };
         document.addEventListener("keydown", onKey, true);
         return function () { document.removeEventListener("keydown", onKey, true); };
@@ -903,7 +924,7 @@
        */
       var view = react.useMemo(function () {
         if (ready !== true || sourcePayload === null) return { sessions: [], missingCurrent: false };
-        var list = Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : [];
+        var list = hydrateSessions(Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : []);
         if (scope === "current") {
           if (sourcePayload.currentSessionId) {
             var active = list.filter(function (session) { return session.sessionId === sourcePayload.currentSessionId; });
@@ -948,7 +969,10 @@
         sessions.forEach(function (session) {
           var counts = session.counts || {};
           summary.used += counts.used || 0;
-          summary.created += counts.created || 0;
+          // `created` comes from the SAME predicate the card heads use (writeBreakdown below),
+          // not from the engine's counts field. The engine number and the card head disagreed on
+          // 42 of 83 real sessions because the merged view counts a union; one derived source makes
+          // "summary == sum of card heads" an assertable invariant instead of two algorithms.
           summary.reads += counts.reads || 0;
           summary.writes += counts.writes || 0;
           var matched = 0;
@@ -982,6 +1006,11 @@
           visible.sessions = sessions.length;
           visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
         }
+        // The write breakdown the card heads show, derived once from the same predicates.
+        var writes_ = writeBreakdown(sessions);
+        summary.created = writes_.created;
+        summary.modified = writes_.modified;
+        summary.written = writes_.written;
         return { summary: summary, byCategory: byCategory, visible: visible, inferredCount: inferredCount, favouriteCount: favouriteCount };
       }, [sessions, filterSig, conditions, filterActive, favourites, query, typeSet, extSet, deletedOnly, inferredOnly]);
       var summary = stats.summary;
@@ -1245,7 +1274,7 @@
         "data-filtered-sessions": String(filterActive ? visible.sessions : -1)
       },
         h("span", { style: S.summaryText },
-          t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
+          t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, modified: summary.modified || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
           ((summary.used || 0) > 0 && (summary.created || 0) > 0 ? t("section.crossShort") : "") +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
           // U17: the "not auto-refreshed" note used to be appended here, but summaryText is a
@@ -1613,19 +1642,21 @@
       typeBarRow.push(h("button", {
         key: "tt:add",
         type: "button",
+        ref: typeAddRef,
         style: picker.open === true ? S.typeAddBtnOn : S.typeAddBtn,
         "data-type-add": "1",
-        "aria-haspopup": "dialog",
+        // A non-modal popover, not a dialog: it does not trap focus (Tab can still leave it, which
+        // is correct for a list of toggles) and declaring role="dialog" made screen readers
+        // announce a modal dialog. `role="group"` + aria-expanded is the honest pair.
+        "aria-haspopup": "true",
         "aria-expanded": picker.open === true,
         title: t("filter.addTitle"),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
           event.stopPropagation();
-          setPicker(function (previous) {
-            if (previous.open === true) return { open: false, panel: null, search: "" };
-            return { open: true, panel: null, search: "" };
-          });
+          if (picker.open === true) { closePicker(); return; }
+          setPicker({ open: true, panel: null, search: "" });
         }
       }, picker.open === true ? t("filter.addClose") : t("filter.add")));
       // P2: the three view toggles move to their own row and their own role=group. They answer a
@@ -1993,9 +2024,11 @@
       }
       var pickerNode = picker.open !== true ? null : h("div", {
         style: Object.assign({}, S.typePicker, { top: pickerTop + "px" }),
-        role: "dialog",
+        // role="group", not role="dialog": this is a non-modal popover with no focus trap, and a
+        // dialog role made screen readers announce a modal that does not exist. Escape still
+        // closes it and focus still returns to the trigger (see closePicker).
+        role: "group",
         "aria-label": t("filter.pickerTitle"),
-        "aria-modal": "false",
         "data-type-picker": "1",
         onClick: function (event) { event.stopPropagation(); }
       },
@@ -2049,7 +2082,7 @@
             "data-picker-close": "1",
             onClick: function (event) {
               event.stopPropagation();
-              setPicker({ open: false, panel: null, search: "" });
+              closePicker();
             }
           }, t("filter.pickerDone"))
         )

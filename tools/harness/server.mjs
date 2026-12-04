@@ -89,12 +89,17 @@ const SIZE_BY_EXT = {
   xlsx: 24576, sql: 15360, txt: 640
 };
 
+/**
+ * One fixture row in the LIVE wire shape (§4.2 payload slimming, 2026-12-04).
+ *
+ * `name` / `rel` / `sessionId` are deliberately NOT sent: they took 38.8% of the real body and the
+ * client re-derives them from `path` + the session's `cwd` (`hydrateSessions`). Keeping the fixture
+ * on the old shape would have made the harness pass while never exercising that code — the exact
+ * "two gates that do not know each other" trap this project keeps closing.
+ */
 function file(rel, category, extra) {
-  const name = rel.split("\\").pop();
   return Object.assign({
-    name,
     path: "C:\\work\\demo-workspace\\" + rel,
-    rel,
     category,
     reads: 2,
     writes: 1,

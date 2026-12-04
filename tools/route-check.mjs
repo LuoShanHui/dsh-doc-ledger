@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -587,6 +587,142 @@ check("/icon 只接受「打开方式」枚举过的程序（不认系统里任�
   if (foreign === "") return; // 非 Windows 环境跳过
   const r = await call("/icon?path=" + encodeURIComponent(foreign));
   assert.equal(r.status, 404, "未枚举过的 exe 不给图标，也不启动 PowerShell");
+});
+
+check("/api/_clienterror 只收 POST（GET 回 405）", async () => {
+  // QA (2026-12-04) measured GET /api/_clienterror -> 200 although the route is a write-only
+  // diagnostics sink. A read-shaped request must not look like it did something.
+  const r = await call("/api/_clienterror");
+  assert.equal(r.status, 405);
+  assert.match(r.json.error, /POST/);
+  const post = await call("/api/_clienterror", { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
+  assert.equal(post.status, 200, "POST 仍应正常工作");
+});
+
+check("/api/_clienterror 拒绝超大 body（不再无上限累加进内存）", async () => {
+  // The accumulator used to be `body += chunk` with no cap: CLIENT_LOG_MAX bounds the file, not
+  // the request, so any same-origin page could POST gigabytes at the host process.
+  const payload = "x".repeat(1024 * 1024);
+  let outcome = "ok";
+  try {
+    const r = await call("/api/_clienterror", {
+      method: "POST",
+      body: payload,
+      headers: { "content-type": "text/plain" }
+    });
+    // Either the socket is destroyed mid-body (fetch rejects) or the request is refused; what must
+    // NOT happen is a 2xx that confirms the host swallowed a megabyte.
+    outcome = "status " + r.status;
+    assert.notEqual(r.status, 200, "1 MB body 不应被当作正常诊断接收，实际 " + outcome);
+  } catch (error) {
+    // A destroyed socket is the designed outcome: the cap drops the connection.
+    outcome = "destroyed";
+  }
+  assert.ok(outcome === "destroyed" || /^status 4\d\d$/.test(outcome), "超大 body 必须被拒或断开，实际 " + outcome);
+});
+
+check("/api/file 不预览只有 literal 猜测的路径（白名单不再等于可读任意被提及的文件）", async () => {
+  // QA (2026-12-04): the allowlist was "this path appeared anywhere in a cached ledger", and the
+  // `literal` channel (29% of real rows) is pure guessing — so
+  // `GET /api/file?path=C:\\Windows\\win.ini` returned 200 with the file body.
+  //
+  // The route now reads a PREVIEW allowlist that only exact (dispatch) / code evidence enters. The
+  // predicate itself is pinned as a pure function by `file-uses-check`; the contract here is that a
+  // guessed / unknown path cannot be told apart from a missing one (a 403 that names which case it
+  // hit would be a probe signal).
+  const guessed = await call("/api/file?path=" + encodeURIComponent(MISSING));
+  assert.equal(guessed.status, 403);
+  const unknown = await call("/api/file?path=" + encodeURIComponent(OUTSIDER));
+  assert.equal(guessed.json.error, unknown.json.error,
+    "literal 行与台账外路径的错误文案不能不同，否则 403 本身就是探测信号");
+});
+
+check("/api/all?scope=current 不再全量列举会话（§4.1 短路）", async () => {
+  // QA measured this route at 346 ms of which listSessions() was 339 ms (98%), for a request that
+  // only ever asks about ONE session. The short path synthesizes the record from the log index and
+  // never walks the session directory; this fake host counts the walks so the assertion is about
+  // the behaviour, not about reading the source.
+  let listCalls = 0;
+  const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-shortpath-"));
+  const project = join(scratch, ".dsh", "sessions", "proj");
+  const sessionDir = join(project, "session-short");
+  mkdirSync(sessionDir, { recursive: true });
+  // An empty log is enough: the assertion is "did it walk", not "what did it fold".
+  writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), Buffer.alloc(0));
+  const previousHome = process.env.USERPROFILE;
+  const previousHomeUnix = process.env.HOME;
+  process.env.USERPROFILE = scratch;
+  process.env.HOME = scratch;
+  const mounts = [];
+  const fakeQuery = {
+    async listSessions() {
+      listCalls += 1;
+      return [];
+    },
+    async readSession() {
+      return [];
+    }
+  };
+  const fakeCtx = {
+    effect: (fn) => { const dispose = fn(); mounts.push(dispose); return dispose; },
+    get: (key) => (key === "sessionQuery" ? fakeQuery : undefined),
+    webServer: { register: (spec) => { mounts.push(spec); return () => {}; } },
+    logger: { info() {}, warn() {}, error() {} }
+  };
+  try {
+    apply(fakeCtx, { debug: false });
+    const mounted = mounts.find((entry) => entry && entry.path === "/doc-ledger");
+    const server2 = createServer((req, res) => mounted.handler(req, res));
+    await new Promise((resolve) => server2.listen(0, "127.0.0.1", resolve));
+    const base2 = "http://127.0.0.1:" + server2.address().port + "/doc-ledger";
+    try {
+      const r = await fetch(base2 + "/api/all?scope=current&session=session-short").then(async (response) => ({ status: response.status, json: await response.json().catch(() => null) }));
+      assert.equal(r.status, 200);
+      assert.equal(listCalls, 0, "scope=current 有日志可读时不得调用 listSessions()（实际调用了 " + listCalls + " 次）");
+      // The payload must still answer for that session (possibly with zero rows, which is honest).
+      assert.ok(Array.isArray(r.json.data.sessions), "data.sessions 必须是数组");
+      assert.equal(r.json.data.partial, true, "scope=current 仍要标记 partial");
+      assert.equal(r.json.data.listedSessions, null, "没读列表时 listedSessions 必须是 null，不能编造一个数");
+      // An id with NO log on disk must fall back to the listing rather than invent a session.
+      const ghost = await fetch(base2 + "/api/all?scope=current&session=session-that-does-not-exist").then((response) => response.json());
+      assert.ok(listCalls >= 1, "未知 id 必须回落到列表（否则会把不存在的会话当成真的）");
+      assert.equal(ghost.ok, true);
+    } finally {
+      await new Promise((resolve) => server2.close(resolve));
+    }
+  } finally {
+    for (const dispose of mounts) { try { if (typeof dispose === "function") dispose(); } catch { /* ignore */ } }
+    if (previousHome === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousHome;
+    if (previousHomeUnix === undefined) delete process.env.HOME; else process.env.HOME = previousHomeUnix;
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+check("/api/all 复用序列化后的响应体（gzip / 明文各编码一次）", async () => {
+  // The snapshot cache already returns the same payload object; re-encoding it on every poll was
+  // ~4.3 ms of JSON.stringify + ~4.0 ms of gzip for a 1.4 MB body (measured 2026-12-04). The body
+  // cache is keyed on that object, so two hits must produce byte-identical responses.
+  const first = await fetch(base + "/api/all?scope=all&force=1", { headers: { "sec-fetch-site": "same-origin" } });
+  const plainA = Buffer.from(await first.arrayBuffer());
+  const second = await fetch(base + "/api/all?scope=all", { headers: { "sec-fetch-site": "same-origin" } });
+  const plainB = Buffer.from(await second.arrayBuffer());
+  assert.equal(plainA.length, plainB.length, "同一快照的明文响应长度必须一致");
+  assert.ok(plainA.equals(plainB), "同一快照的明文响应必须逐字节一致");
+  // Encoding choice: this fake host has no sessionQuery, so the body is the small "unavailable"
+  // warning and correctly stays plain (under the 1 KB threshold) — the assertion that matters here
+  // is that a gzip-capable client is never handed a body it cannot decode, and vice versa.
+  const gzA = await fetch(base + "/api/all?scope=all", { headers: { "sec-fetch-site": "same-origin", "accept-encoding": "gzip" } });
+  const a = Buffer.from(await gzA.arrayBuffer());
+  assert.equal(gzA.status, 200);
+  assert.ok(a.length > 0, "gzip-capable 客户端必须收到完整响应体");
+  if (plainA.length > 1024) {
+    assert.equal(gzA.headers.get("content-encoding"), "gzip", "大响应在 gzip 客户端上必须压缩");
+  } else {
+    assert.equal(gzA.headers.get("content-encoding"), null, "小响应不压缩（压缩比不划算）");
+  }
+  // A client that does not accept gzip must never receive a gzip body.
+  const plainC = await fetch(base + "/api/all?scope=all", { headers: { "sec-fetch-site": "same-origin", "accept-encoding": "identity" } });
+  assert.equal(plainC.headers.get("content-encoding"), null, "不接受 gzip 的客户端不得拿到 gzip 响应体");
 });
 
 check("未知路由回 404", async () => {

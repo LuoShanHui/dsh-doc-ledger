@@ -98,6 +98,45 @@ function utf16le(text, bom = true) {
 }
 
 {
+  // QA (2026-12-04) P2-4.2: a latin1 line ("café naïve" stored as single high bytes) also decodes
+  // "cleanly" as GB18030 — 0xE9 / 0xEF are valid GBK lead bytes — so the old "fewer U+FFFD wins"
+  // rule turned it into mojibake (caf + U+FFFD + na + phantom CJK). The fallback now requires the
+  // legacy reading to be DENSELY CJK (every non-ASCII character is CJK); a real GB18030 line is,
+  // a mis-read latin1 line never is.
+  const latin1 = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0x6e, 0x61, 0xef, 0x76, 0x65]);
+  const got = decodePreview(latin1);
+  assert.equal(got.encoding, "utf-8", "latin1 文本不应被判成 GB18030");
+  assert.equal(got.text.indexOf("\u98d7"), -1, "latin1 文本不得出现鬼影 CJK 字符");
+  assert.ok(got.text.startsWith("caf"), "保留 UTF-8 能读出来的 ASCII 部分：" + JSON.stringify(got.text));
+  assert.equal(got.replacements, 2, "两个高位字节各算一次替换，如实上报");
+  cases.push("latin1 文本不被误判成 GB18030（回退需「非 ASCII 字符全是 CJK」）");
+}
+
+{
+  // The same guard must not block a real GB18030 line that also carries ASCII punctuation:
+  // "every non-ASCII character is CJK" holds there, which is exactly the discriminator.
+  const buffer = Buffer.concat([Buffer.from("-- comment ", "utf8"), GBK_LINE]);
+  const got = decodePreview(buffer);
+  assert.equal(got.encoding, "utf-8+gb18030", "带 ASCII 注释符的 GB18030 行仍要按 GB18030 解");
+  assert.equal(got.replacements, 0);
+  assert.ok(got.text.endsWith("数据库脚本"), "正文必须解对：" + JSON.stringify(got.text));
+  cases.push("带 ASCII 标点的 GB18030 行仍走回退（判据是非 ASCII 密度，不是整行占比）");
+}
+
+{
+  // QA (2026-12-04) P2-4.2, second half: a payload ending in the two bytes of a three-byte
+  // character decoded as "浣" (a valid GBK character). The incomplete-tail trim used to run only
+  // when the caller had already flagged the range as truncated; a well-formed file can never end
+  // mid-sequence, so the trim is unconditional now.
+  const cut = Buffer.concat([Buffer.from("hello world ", "utf8"), Buffer.from([0xe4, 0xbd])]);
+  const got = decodePreview(cut);
+  assert.equal(got.encoding, "utf-8", "截断尾不应把整行翻成 GB18030");
+  assert.equal(got.text, "hello world ", "半个 UTF-8 字符必须丢掉，而不是解成别的字");
+  assert.equal(got.replacements, 0);
+  cases.push("半个 UTF-8 字符的尾部不产生鬼影汉字（E4 BD -> 不再解成「浣」）");
+}
+
+{
   const got = decodePreview(Buffer.alloc(0));
   assert.deepEqual(got, { text: "", encoding: "utf-8", replacements: 0 });
   cases.push("empty file decodes to empty text");

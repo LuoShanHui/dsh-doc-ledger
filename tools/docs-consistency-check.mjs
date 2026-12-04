@@ -196,6 +196,66 @@ check("UI 契约条数在所有文档里一致（headless-check 的实际条数�
   assert.deepEqual(problems, [], "这些文档里的 UI 契约条数不是当前真源（" + uiChecks + "）：" + problems.join("; "));
 });
 
+/**
+ * Every A item's regex must actually match a DECLARED headless contract.
+ *
+ * The 0.8.0 QA report's P0-1: `acceptance-auto` still matched `/筛选：默认简单态/` for a whole
+ * release after the UI replaced that contract with the type picker. `check:ui` was 16/16 green,
+ * `acceptance:auto` was red, and this checker only counted 16 items — so "right count, wrong
+ * semantics" stayed green indefinitely and trained everyone to ignore the red light.
+ *
+ * The fix cannot be "remember to update both files": the assertion below derives the contract
+ * names from `headless-check.mjs` and requires each A item to point at one. A rename in the UI
+ * check that is not mirrored here is now a test failure, and the reverse (an A item matching a
+ * contract that no longer exists) is exactly what the QA run hit.
+ */
+check("A 层每项都指向一个真实存在的 headless 契约（禁止靠条数对齐）", () => {
+  const headlessNames = [...read("tools/harness/headless-check.mjs").matchAll(/await check\("([^"]+)"/g)]
+    .map((match) => match[1]);
+  assert.ok(headlessNames.length >= 8, "headless-check 应声明显式契约名，实际 " + headlessNames.length);
+  const automation = read("tools/acceptance-auto.mjs");
+  // Only the items that read the headless run are contract-bound; A1–A6 name a whole suite.
+  const items = [...automation.matchAll(/item\("(A\d+)", "([^"]+)", \(\) => \(\{ ok: headless\.ok && \/(.+?)\/\.test\(headlessText\)/g)]
+    .map((match) => ({ id: match[1], label: match[2], pattern: match[3] }));
+  assert.ok(items.length >= 8, "应从 acceptance-auto 解析出至少 8 个契约型 A 项，实际 " + items.length);
+  /**
+   * Content overlap between an A label and the contract it points at.
+   *
+   * A shared CJK bigram (or an ASCII word of 3+ characters) is enough: the labels are written for
+   * a tester ("能力缺席时降级提示可见且预览回落弹窗") while contracts are written for the failure
+   * message ("能力缺席：降级提示可见，点行回落到弹窗且不调 openResource"), so requiring identical
+   * wording would force one of the two audiences to read badly. What must not happen is a label
+   * about a feature the contract no longer mentions at all.
+   */
+  const bigrams = (text) => {
+    const out = new Set();
+    const cjk = String(text).match(/[\u4e00-\u9fff]{2,}/g) || [];
+    for (const run of cjk) for (let i = 0; i + 2 <= run.length; i += 1) out.add(run.slice(i, i + 2));
+    for (const word of String(text).match(/[A-Za-z][A-Za-z0-9_-]{2,}/g) || []) out.add(word.toLowerCase());
+    return out;
+  };
+  const problems = [];
+  for (const item of items) {
+    const matching = headlessNames.filter((name) => new RegExp(item.pattern).test(name));
+    if (matching.length === 0) {
+      // This is the exact failure QA hit: the regex outlived the contract it named, so the item
+      // was a guaranteed FAIL that looked like a UI regression.
+      problems.push(item.id + " 的 /" + item.pattern + "/ 匹配不到任何 headless 契约名（" + item.label + "）");
+      continue;
+    }
+    const labelTokens = bigrams(item.label);
+    const related = matching.some((name) => {
+      const tokens = bigrams(name);
+      for (const token of labelTokens) if (tokens.has(token)) return true;
+      return false;
+    });
+    if (related !== true) {
+      problems.push(item.id + " 的标签「" + item.label + "」与契约名「" + matching[0] + "」没有任何共同主题词");
+    }
+  }
+  assert.deepEqual(problems, [], "A 项与 headless 契约脱钩：" + problems.join("; "));
+});
+
 check("验收清单里的断言总数与 UI 条数来自当前真源（两份文档不得互相打架）", () => {
   // The review found acceptance-0.8.0 quoting 244 / 11 while review-status quoted 256 / 12.
   // Both checklists are checklists, not archives: the 0.8.0 one describes what a tester must see
@@ -415,6 +475,50 @@ check("README 无重复段落 / 无旧界面残留，且文件表覆盖每支工
   // the 2026-11-23 real-machine check disproved (the desktop is `dsh-app://app/`, not `file://`).
   // The checklist now states the actual scheme instead.
   assert.match(gate, /dsh-app:\/\/app/, "acceptance checklist must state the desktop dsh-app://app scheme");
+});
+
+check("README / CHANGELOG 不再描述已被删除的「简单 / 高级」筛选两态", () => {
+  // QA (2026-12-04) P1-2: the two-mode switch was deleted from the source (120-frame-inner.js
+  // says so explicitly in two comments) while both README editions still taught the reader to use
+  // it — including "clear filters lives at the end of the third row in advanced mode". The check
+  // named "README 无旧界面残留" only caught a line repeated verbatim, so semantic staleness had
+  // zero coverage; its name promised more than it did. This is the missing half: a blacklist of
+  // the retired vocabulary, scanned over the current documents AND the current CHANGELOG section.
+  //
+  // The stale names are derived from the source, not hand-picked: if a future change renames the
+  // picker again, the sentence pattern here is one more thing that must move with it.
+  const STALE = [
+    /简单\s*\/\s*高级/,
+    /（高级态）|（简单态）|高级态|简单态/,
+    /simple\s*\/\s*advanced/i,
+    /advanced mode|simple mode/i,
+    /filterMode/
+  ];
+  // Explicit negations legitimately quote the dead names in order to bury them ("there is no
+  // simple / advanced mode", "the old switch is gone"). Those are the only exemptions.
+  const BURY = /(没有|不再|已删除|已下线|已废弃|不存在|删掉|删去|去除|去掉|改名|替换|no longer|there is no|removed|gone|deleted|instead of)/i;
+  // Scope: the two README editions (what a reader is TAUGHT today) plus the current CHANGELOG
+  // section. Historical records — release notes for older versions, the review-status log — must
+  // keep describing what 0.7.0 actually did at the time, so rewriting them would falsify history.
+  // That is the same historical-exemption rule the numeric checks already follow.
+  const sources = [["README.md", enReadme], ["README.zh.md", zhReadme]];
+  sources.push(["CHANGELOG.md（当前版本段）", currentChangelogSection()]);
+  const problems = [];
+  for (const [rel, text] of sources) {
+    for (const line of text.split(/\r?\n/)) {
+      if (BURY.test(line)) continue;
+      for (const pattern of STALE) {
+        const hit = line.match(pattern);
+        if (hit !== null) problems.push(rel + " 仍在描述旧筛选两态（" + hit[0] + "）：" + line.trim().slice(0, 90));
+      }
+    }
+  }
+  assert.deepEqual(problems, [], problems.join(" | "));
+  // And the source must still say it is gone, so this blacklist is not silently orphaned by a
+  // rewrite that re-introduces the mode without documenting it.
+  const frame = read("src/client/120-frame-inner.js");
+  assert.match(frame, /simple\/advanced switch is GONE|filterMode. is no longer read/,
+    "源码里那句「两态已删除」的说明必须保留（它是这条黑名单的依据）");
 });
 
 check("静态报告的第二套 UI 明确标注 frozen，且不追平插件能力（复核 §4 P2）", () => {

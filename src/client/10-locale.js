@@ -173,6 +173,8 @@
       "menu.hostPreview": "交给宿主预览",
       "menu.hostPreviewBinaryDetail": "图片 / PDF / Office / 压缩包是二进制格式，插件弹窗只会显示乱码，因此交给宿主渲染",
       "menu.preview": "预览",
+      "menu.previewGuessed": "不提供预览（路径是文本推断的）",
+      "menu.previewGuessedDetail": "这一行不是工具真的读过 / 写过的文件，而是从程序文本或会话文本里猜出来的路径；宿主只预览有实证的行。展开「操作记录」可以看到它是怎么被猜到的。",
       "menu.openWith": "打开方式",
       "menu.openWithGroupTitle": "这是分组标题，不是按钮；下面的程序会直接打开文件",
       "menu.noApps": "没有找到为这个类型注册的程序",
@@ -288,7 +290,7 @@
       "preview.keyboardHint": "点文件行 = 宿主渲染 · Shift+回车 = 原文弹窗 · Shift+F10 = 行菜单",
 
       // summary line
-      "summary.line": "会话 {sessions} · 使用 {used} · 创建 {created} · 读 {reads} 次 · 写 {writes} 次",
+      "summary.line": "会话 {sessions} · 使用 {used} · 创建 {created} · 修改 {modified} · 读 {reads} 次 · 写 {writes} 次",
       "summary.filteredLine": "　·　筛选后{files} /{sessions}",
       "summary.countFiles": " {n} 个文件",
       "summary.countFiles_one": " {n} 个文件",
@@ -322,7 +324,7 @@
       // P2 type picker
       "filter.add": "＋ 添加类型",
       "filter.addClose": "收起类型",
-      "filter.addTitle": "打开类型选择器：12 类文件按固定顺序列出，选中一类可就地看到它的扩展名",
+      "filter.addTitle": "打开类型选择器：按固定顺序列出当前台账里出现的类型，选中一类可就地看到它的扩展名",
       "filter.tokenRemove": "移除「{name}」条件",
       "filter.tokenRows": "{n} 个文件",
       "filter.pickerTitle": "选择文件类型",
@@ -621,6 +623,8 @@
       "menu.hostPreview": "Open in host preview",
       "menu.hostPreviewBinaryDetail": "Images / PDF / Office documents / archives are binary; the plugin dialog would only show gibberish, so the host renders them instead",
       "menu.preview": "Preview",
+      "menu.previewGuessed": "Preview unavailable (path was inferred from text)",
+      "menu.previewGuessedDetail": "This row is a path guessed from program or session text, not a file a tool actually read or wrote; the host only previews rows with real evidence. The operation history shows how it was guessed.",
       "menu.openWith": "Open with",
       "menu.openWithGroupTitle": "This is a group heading, not a button; the programs below open the file directly",
       "menu.noApps": "No program registered for this file type",
@@ -730,7 +734,7 @@
       "preview.esc": "  ·  Esc to close",
       "preview.keyboardHint": "Click a row = host preview · Shift+Enter = raw-text dialog · Shift+F10 = row menu",
 
-      "summary.line": "Sessions {sessions} · used {used} · created {created} · R {reads} · W {writes}",
+      "summary.line": "Sessions {sessions} · used {used} · created {created} · modified {modified} · R {reads} · W {writes}",
       "summary.filteredLine": "  ·  filtered{files} /{sessions}",
       "summary.countFiles": " {n} files",
       "summary.countFiles_one": " {n} file",
@@ -758,7 +762,7 @@
       "filter.familySubTitle": "{family}: narrowed to {exts} (click for all of {family})",
       "filter.add": "+ Add type",
       "filter.addClose": "Hide types",
-      "filter.addTitle": "Open the type picker: the 12 families in a fixed order, and a family opens its extensions in place",
+      "filter.addTitle": "Open the type picker: the families present in this ledger, in a fixed order; a family opens its extensions in place",
       "filter.tokenRemove": "Remove the {name} condition",
       "filter.tokenRows": "{n} files",
       "filter.pickerTitle": "Pick file types",

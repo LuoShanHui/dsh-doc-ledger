@@ -12,6 +12,9 @@ import { buildLedger, resolvePath, scanProgram } from "../lib/ledger.js";
 const cwd = "E:\\work";
 const session = { type: "session", id: "s1", cwd, createdAt: 1_700_000_000_000 };
 
+/** Declared before the first case so a new block can push its label right where it asserts. */
+const cases = [];
+
 function program(code, time) {
   return { type: "tool/call", seq: 1, time, data: { name: "run_code", callId: "c1", arguments: JSON.stringify({ code }) } };
 }
@@ -54,6 +57,72 @@ function ledgerOf(events) {
   assert.equal(resolvePath("", cwd), "");
   assert.equal(resolvePath("docs/a.md", ""), "docs\\a.md");
 }
+
+// --- file:// URIs -----------------------------------------------------------
+// The old expansion only stripped the scheme, so "/C:/a%20b.md" looked like a drive-less rooted
+// path and the cwd was prepended on top of the drive letter: "C:\C:\a b.md". 2 076 such
+// literals sit in this machine's real logs (all in URL context today, none in a tool argument),
+// so this was a latent flood of unopenable ghost rows rather than a live one.
+{
+  const cwd = "E:\\work";
+  const uris = [
+    ["file:///C:/a%20b.md", "C:\\a b.md", "file:/// 标准形式：盘符不再被拼第二次"],
+    ["file:///D:/x/y.md", "D:\\x\\y.md", "盘符不是 cwd 所在盘也照原样"],
+    ["file://C:/x/y.md", "C:\\x\\y.md", "非标准 file://C:/ 仍识别"],
+    ["file://server/share/x.md", "\\\\server\\share\\x.md", "权威段是真 UNC host"],
+    ["FILE:///C:/Upper.md", "C:\\Upper.md", "scheme 大小写不敏感"],
+    ["file:///E:/work/rel%2Fx.md", "E:\\work\\rel\\x.md", "合法百分号转义照常解码"],
+    ["file:///E:/work/100%zz.md", "E:\\work\\100%zz.md", "坏转义不丢整行"]
+  ];
+  for (const [input, want, why] of uris) {
+    assert.equal(resolvePath(input, cwd), want, why + "：" + input);
+  }
+  cases.push("file:// URI 解出真实盘符 / UNC，不再产生 C:\\C:\\ 幽灵路径");
+}
+
+// --- Windows case identity --------------------------------------------------
+// Windows is case-insensitive, so the map key must be folded or one document becomes several
+// rows and `created` lies: a read of C:\work\Notes.MD followed by a write of c:\work\notes.md
+// used to produce two rows, the second marked created:"inferred" although it was an edit of an
+// existing file. Real ledgers had five such groups in a single session.
+{
+  const caseCwd = "C:\\work";
+  const events = [
+    { type: "session", id: "s1", cwd: caseCwd },
+    { type: "tool/call", time: 1000, seq: 1, data: { name: "read", callId: "r1", arguments: JSON.stringify({ file_path: "C:\\work\\Notes.MD" }) } },
+    { type: "tool/call", time: 2000, seq: 2, data: { name: "write", callId: "w1", arguments: JSON.stringify({ file_path: "c:\\work\\notes.md" }) } }
+  ];
+  const ledger = buildLedger(events);
+  assert.equal(ledger.files.length, 1, "大小写变体是同一个文件，只能有一行");
+  assert.equal(ledger.counts.files, 1, "counts.files 必须是 1");
+  assert.equal(ledger.counts.created, 0, "读过的老文件被改写，不得计入 created");
+  const only = ledger.files[0];
+  assert.equal(only.created, null, "已存在文件的改写，created 必须是 null（不是 inferred）");
+  assert.equal(only.reads, 1);
+  assert.equal(only.writes, 1);
+  // Display keeps the first spelling; the other one is preserved as an alias, not dropped.
+  assert.equal(only.path, "C:\\work\\Notes.MD", "展示路径保留首次出现的写法");
+  // resolvePath upper-cases the drive letter, so the alias keeps the differing *name* casing.
+  assert.deepEqual(only.aliases, ["C:\\work\\notes.md"], "另一种写法进 aliases");
+  cases.push("大小写变体是同一个文件：读 C:\\W\\A.md + 写 c:\\w\\a.md 只产生 1 行，且 created=null");
+}
+
+{
+  // The fold has to survive the other write paths too: a case-varied write first (created), a
+  // case-varied presentation (confirmed), and two spellings that must not double-count counts.
+  const caseLedger = buildLedger([
+    { type: "session", id: "s2", cwd: "C:\\W" },
+    { type: "tool/call", time: 1000, seq: 1, data: { name: "write", callId: "w1", arguments: JSON.stringify({ file_path: "C:\\W\\A.md" }) } },
+    { type: "deliverables/presented", time: 2000, seq: 2, data: { files: [{ path: "c:\\w\\a.md" }] } },
+    { type: "tool/call", time: 3000, seq: 3, data: { name: "read", callId: "r1", arguments: JSON.stringify({ file_path: "C:\\w\\A.MD" }) } }
+  ]);
+  assert.equal(caseLedger.files.length, 1, "三种写法仍然是一行");
+  assert.equal(caseLedger.files[0].created, "confirmed", "呈现 + 写入跨大小写仍算确认创建");
+  assert.equal(caseLedger.files[0].writes, 1, "写入次数不得因写法不同而翻倍");
+  assert.equal(caseLedger.counts.created, 1);
+  assert.equal(caseLedger.counts.reads, 1);
+  cases.push("大小写不产生重复行：counts.files === 1（多条写路径同源）");
+}
 /** Path bound to a variable, then written with fs: the reported OrderDraft.java case. */
 const CREATE_VIA_VARIABLE = `
 const target = "demo-app/src/main/java/com/example/demo/OrderDraft.java";
@@ -74,7 +143,6 @@ const ABSOLUTE_WRITE = `
 fs.writeFileSync("E:\\\\work\\\\demo-app\\\\src\\\\main\\\\java\\\\com\\\\example\\\\demo\\\\A.java", "class A {}", "utf8");
 `;
 
-const cases = [];
 cases.push("路径前缀（UNC / 根路径 / 盘符）不被压平成裸文件名");
 
 {

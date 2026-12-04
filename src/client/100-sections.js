@@ -107,11 +107,9 @@
         var total = box.querySelectorAll("[data-row-index]").length;
         if (activeRow >= total) setActiveRow(null);
       });
-      var isCreated = function (file) {
-        if (file.created === "confirmed" || file.created === "inferred") return true;
-        if (file.created === null) return false;
-        return Boolean(file.createdAt) && (file.reads || 0) === 0;
-      };
+      // The predicate lives in 80-core now, so the card head, the split sections AND the global
+      // summary line cannot answer "did this session create it" differently (see isCreatedRow).
+      var isCreated = isCreatedRow;
       // The same condition object the frame used for its counts, so the rows and the numbers
       // cannot disagree.
       var matchesQuery = function (file) {
@@ -129,9 +127,9 @@
       var usedAll = files.filter(function (file) { return (file.reads || 0) > 0; });
       // Merged view: everything written, created or not. Split view: the engine's
       // own distinction — files this session created vs files it only modified.
-      var createdAll = files.filter(function (file) { return Boolean(file.createdAt) || (file.writes || 0) > 0; });
-      var createdOnly = files.filter(isCreated);
-      var modifiedOnly = files.filter(function (file) { return (file.writes || 0) > 0 && !isCreated(file); });
+      var createdAll = files.filter(isWrittenRow);
+      var createdOnly = files.filter(isCreatedRow);
+      var modifiedOnly = files.filter(isModifiedRow);
 
       // Filtering is cheap and the head needs the counts; sorting and building hundreds
       // of row elements is not, so that only happens for a card that is actually open.
@@ -253,12 +251,19 @@
           S.cardRail ? react.createElement("span", { style: S.cardRail, "aria-hidden": "true" }) : null,
           react.createElement("span", { style: S.cardTitle, title: session.title },
             (props.open ? "▾ " : "▸ ") + (session.title || session.sessionId)),
+          // The card head reports the SAME numbers in both modes: 拆开 / 合并 is a layout choice,
+          // not a filter. It used to print the union ("createdAt || writes > 0") under the short
+          // "created" label when merged, so toggling the switch moved files between buckets and the
+          // head disagreed with both the split view and the global summary (2026-12-04 user report).
+          // Now the head always shows the true creation/modification split, and the merged section
+          // below carries the honest "创建 / 修改" title for the union it renders.
           react.createElement("span", { style: S.cardMeta },
-            (split
-              ? t("section.usedShort") + used.length + t("section.createdShort") + createdSplit.length + t("section.modifiedShort") + modifiedSplit.length
-              : t("section.usedShort") + used.length + t("section.createdShort") + created.length) +
-            // Both predicates are inclusive; the counts are not a partition (U5).
-            (used.length > 0 && (split ? createdSplit.length + modifiedSplit.length : created.length) > 0 ? t("section.crossShort") : "")
+            t("section.usedShort") + used.length +
+            t("section.createdShort") + createdOnly.length +
+            (modifiedOnly.length > 0 ? t("section.modifiedShort") + modifiedOnly.length : "") +
+            // Both predicates are inclusive: a read-then-write file appears in both "used" and
+            // "created/modified", so the two counts do not add up to the number of distinct rows.
+            (used.length > 0 && createdOnly.length + modifiedOnly.length > 0 ? t("section.crossShort") : "")
           )
         ),
         showBody ? react.createElement("div", null,
@@ -291,6 +296,9 @@
               }) : null
             ]
             : (created.length > 0 ? react.createElement(Section, {
+              // The union, honestly titled: this section renders created OR modified rows, so its
+              // count must not be labelled (or counted as) "created". The card head carries the
+              // true split; this title describes what is actually in the list.
               title: t("section.createdModified"), count: created.length, open: props.createdOpen, rows: createdRows,
               hint: t("section.crossHint"),
               sortLabel: props.createdLabel, dir: props.createdSort.dir,

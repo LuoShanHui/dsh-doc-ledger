@@ -163,6 +163,28 @@ const PAGE_HELPERS = [
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
+/**
+ * Delete the browser's temporary profile, tolerating Windows' delayed handle release.
+ *
+ * Windows keeps a directory busy for a moment after the owning process dies, so an immediate
+ * recursive delete can fail with EPERM/EACCES/EBUSY. Retrying briefly covers the common case; if it
+ * still fails, the leftover lives under the OS temp directory and is not worth failing the run over
+ * (a cleanup problem must never be reported as a UI regression).
+ */
+async function removeProfile(dir) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return true;
+    } catch (error) {
+      const code = error && error.code;
+      if (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY" && code !== "ENOTEMPTY") return false;
+      await new Promise((resolve) => setTimeout(resolve, 100 + attempt * 50));
+    }
+  }
+  return false;
+}
+
 async function main() {
   const browserPath = findBrowser();
   if (browserPath === null) {
@@ -195,12 +217,33 @@ async function main() {
     browser = spawn(browserPath, args, { stdio: ["ignore", "ignore", "pipe"] });
     browser.stderr.on("data", (chunk) => process.stderr.write("[browser] " + chunk));
 
+    // Wait until the port file exists AND can be read in one go.
+    //
+    // `existsSync` followed by `readFileSync` is a race on Windows: the file appears as soon as the
+    // browser creates it, but the browser still holds it while writing, so the immediate read can
+    // fail with EBUSY (measured 2026-12-04 under `npm run verify`, where the browser starts later
+    // and slower). The read is therefore the polling condition — it either succeeds with both lines
+    // or the loop retries.
     const started = Date.now();
-    while (!existsSync(portFile)) {
+    let portLines = null;
+    while (portLines === null) {
       if (Date.now() - started > 15000) throw new Error("browser did not expose a DevTools port");
-      await sleep(100);
+      try {
+        if (existsSync(portFile)) {
+          const content = readFileSync(portFile, "utf8");
+          const lines = content.split("\n");
+          // The file is written in two lines (port, then the browser websocket path); a partial
+          // write leaves the second one empty.
+          if (lines.length >= 2 && lines[0].trim() !== "" && lines[1].trim() !== "") portLines = lines;
+        }
+      } catch (error) {
+        // EBUSY / EACCES while the browser still holds the handle: retry, it is not a failure.
+        const code = error && error.code;
+        if (code !== "EBUSY" && code !== "EACCES" && code !== "EPERM") throw error;
+      }
+      if (portLines === null) await sleep(100);
     }
-    const lines = readFileSync(portFile, "utf8").split("\n");
+    const lines = portLines;
     const devtoolsPort = Number(lines[0]);
     const browserWs = "ws://127.0.0.1:" + devtoolsPort + lines[1].trim();
     const page = await fetch("http://127.0.0.1:" + devtoolsPort + "/json/new?about:blank", { method: "PUT" })
@@ -278,6 +321,29 @@ async function main() {
       await waitFor('window.__h.all("[data-type-token]").length === 0', "the bar to return to its empty state");
       const cleared = await evaluate('({ rows: window.__h.all("[data-row-index]").length })');
       assert(cleared.rows > 0, "清除后列表必须恢复");
+
+      // Focus return (QA 2026-12-04 P1-3): closing the overlay must hand focus back to the
+      // button that opened it, or the next Tab restarts at the top of the page. Measured before
+      // the fix: Esc -> <body>, "Done" -> <body>, while the quick-look dialog already did this.
+      const addSelector = '[data-type-add]';
+      // The overlay is still open from the drilling above (clearing the filter does not close it),
+      // which is exactly the state a reader is in when they press Esc.
+      await waitFor('document.querySelector("[data-type-picker]") !== null', "the overlay still open after clearing");
+      // The overlay is a NON-modal popover with no focus trap, so it must not claim to be a dialog.
+      const role = await evaluate('(function () { var box = document.querySelector("[data-type-picker]"); return { role: box.getAttribute("role"), modal: box.getAttribute("aria-modal") }; })()');
+      assert(role.role === "group", "非模态弹层应声明 role=group，实际 " + role.role);
+      assert(role.modal === null, "非模态弹层不得声明 aria-modal，实际 " + role.modal);
+      await evaluate('window.__h.key(document.body, "Escape"); true');
+      await waitFor('document.querySelector("[data-type-picker]") === null', "the overlay to close on Escape");
+      const afterEsc = await evaluate('document.activeElement === document.querySelector("' + addSelector + '")');
+      assert(afterEsc === true, "Esc 关闭弹层后焦点必须回到「＋ 添加类型」");
+      // The same for the "Done" button, which is the mouse path.
+      await evaluate('window.__h.click(window.__h.btn("添加类型")); true');
+      await waitFor('document.querySelector("[data-type-picker]") !== null', "the overlay once more");
+      await evaluate('window.__h.click(document.querySelector("[data-picker-close]")); true');
+      await waitFor('document.querySelector("[data-type-picker]") === null', "the overlay to close via Done");
+      const afterDone = await evaluate('document.activeElement === document.querySelector("' + addSelector + '")');
+      assert(afterDone === true, "点「完成」关闭弹层后焦点必须回到「＋ 添加类型」");
     });
 
     // 1a1. The three view toggles each show how many rows ARMING them would leave, so the contract
@@ -627,6 +693,49 @@ async function main() {
       await evaluate('window.__h.click(window.__h.btn("关闭")); true');
     });
 
+    // 3b. The 创建 / 修改 toggle is LAYOUT, not a filter (2026-12-04 user report).
+    //
+    // The merged section is a union (created OR modified) but the card head used to report it
+    // under the short "created" label, so clicking 拆开 moved files between buckets: on the
+    // harness fixture 创建 went 14 -> 12. On the real ledger 42 of 83 sessions disagreed and 318
+    // files changed bucket. The contract now is: none of the numbers may move.
+    await check("§创建/修改：拆开与合并的数字完全一致，且与摘要行同源", async () => {
+      await navigate("");
+      const read = async () => evaluate('(function () { var heads = []; [].slice.call(document.querySelectorAll("[data-card]")).forEach(function (card) { var spans = card.querySelectorAll("span"); for (var i = 0; i < spans.length; i += 1) { var text = spans[i].innerText || ""; if (text.indexOf("使用") >= 0 && text.indexOf("创建") >= 0) { heads.push(text); return; } } }); var summary = (document.body.innerText || "").split("\\n").filter(function (line) { return line.indexOf("会话") >= 0 && line.indexOf("创建") >= 0; })[0] || ""; return { summary: summary, heads: heads }; })()');
+      // Parse "使用 N · 创建 C [· 修改 M]" out of a head string.
+      const parts = (text) => {
+        const num = (label) => { const m = new RegExp(label + "\\s*(\\d+)").exec(text); return m === null ? 0 : Number(m[1]); };
+        return { used: num("使用"), created: num("创建"), modified: num("修改") };
+      };
+      const merged = await read();
+      assert(merged.heads.length > 0, "必须有会话卡片");
+      assert(merged.summary !== "", "必须有摘要行");
+      const mergedHead = parts(merged.heads[0]);
+      const mergedSummary = parts(merged.summary);
+      // The summary and the card head must answer the same question the same way.
+      assert(mergedHead.created === mergedSummary.created,
+        "摘要行与卡片头的「创建」必须一致：head=" + mergedHead.created + " summary=" + mergedSummary.created);
+      assert(mergedHead.modified === mergedSummary.modified,
+        "摘要行与卡片头的「修改」必须一致：head=" + mergedHead.modified + " summary=" + mergedSummary.modified);
+      assert(mergedHead.created + mergedHead.modified > 0, "这个夹具必须有写过的文件");
+      // Now toggle split and require the numbers to be IDENTICAL.
+      await evaluate('(function () { var b = [].slice.call(document.querySelectorAll("button")).find(function (x) { return x.textContent.trim() === "拆开"; }); if (!b) throw new Error("没有拆开按钮"); b.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
+      await waitFor('document.body.innerText.indexOf("修改（仅改动）") >= 0', "the split sections");
+      const split = await read();
+      const splitHead = parts(split.heads[0]);
+      assert(splitHead.created === mergedHead.created,
+        "拆开后「创建」必须不变：合并=" + mergedHead.created + " 拆开=" + splitHead.created + "（切换视图不应改变任何数字）");
+      assert(splitHead.modified === mergedHead.modified,
+        "拆开后「修改」必须不变：合并=" + mergedHead.modified + " 拆开=" + splitHead.modified);
+      assert(splitHead.used === mergedHead.used, "拆开不应改变「使用」计数");
+      // And the split sections must actually partition the union the head advertises.
+      const counted = await evaluate('(function () { var heads = []; [].slice.call(document.querySelectorAll("[data-card]")).forEach(function (card) { var spans = card.querySelectorAll("span"); for (var i = 0; i < spans.length; i += 1) { var text = spans[i].innerText || ""; if (text.indexOf("使用") >= 0 && text.indexOf("创建") >= 0) { heads.push(text); return; } } }); return heads[0] || ""; })()');
+      assert(counted.indexOf("修改") >= 0, "拆开态卡片头必须同时给出创建与修改两个数：" + counted);
+      // Put it back so later contracts see the default layout.
+      await evaluate('(function () { var b = [].slice.call(document.querySelectorAll("button")).find(function (x) { return x.textContent.trim() === "合并"; }); if (b) b.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); return true; })()');
+      await waitFor('document.body.innerText.indexOf("修改（仅改动）") === -1', "the merged layout again");
+    });
+
     // 4. Sort menu and the split view.
     await check("排序与拆分：排序菜单六项且可切换，拆开后出现「修改（仅改动）」", async () => {
       await navigate("");
@@ -679,6 +788,27 @@ async function main() {
       assert(chinese.indexOf("本台账基于工具调用推断") >= 0, "覆盖率说明必须常驻（#1 的可信度外显）");
     });
 
+    // 6b. §4.2 payload slimming: the host stopped sending `name` / `rel` / `sessionId` on every row
+    // (38.8% of the real body) and the client re-derives them. The harness fixture uses the LIVE wire
+    // shape, so this asserts the derivation actually reaches the DOM — a blank name or an absolute
+    // path where the relative one belongs would otherwise only be visible on a real machine.
+    await check("§4.2 行载荷瘦身后，面板仍显示文件名与相对路径（客户端派生生效）", async () => {
+      await navigate("");
+      const rows = await evaluate('(function () { return window.__h.all("[data-row-index]").slice(0, 8).map(function (row) { var dir = row.querySelector("[data-dl-dir]") || row.querySelector("[title]"); return { text: row.innerText, title: dir === null ? "" : (dir.getAttribute("title") || "") }; }); })()');
+      assert(rows.length > 0, "页面上必须有行");
+      for (const row of rows) {
+        const shown = (row.text || "").trim();
+        assert(shown.length > 0, "行不能是空白（name 派生失败）");
+        // The fixture's names all carry an extension; a missing name would leave the row without one.
+        assert(/\.[a-z0-9]{1,8}\b/i.test(shown), "行内必须出现带扩展名的文件名，实际：" + shown.slice(0, 80));
+        assert(/demo-workspace|docs|src|scripts|config/i.test(shown), "行内必须出现路径或目录信息，实际：" + shown.slice(0, 80));
+      }
+      // The relative path must actually be RELATIVE where the cwd contains the file: the fixture's
+      // cwd is C:\work\demo-workspace, so no row may print that prefix as its visible directory.
+      const leaked = rows.filter(function (row) { return (row.text || "").indexOf("C:\\work\\demo-workspace") >= 0; });
+      assert(leaked.length === 0, "cwd 之内的行不应显示绝对路径前缀：" + (leaked[0] ? leaked[0].text.slice(0, 90) : ""));
+    });
+
     // 7. Accessibility subset: one roving Tab stop per card, real buttons, state on aria-pressed.
     await check("可访问性：每张卡只有一个行 Tab 停靠点，筛选 chip 都是带 aria-pressed 的真按钮", async () => {
       await navigate("");
@@ -703,7 +833,15 @@ async function main() {
       spawnSync(process.platform === "win32" ? "taskkill" : "kill", process.platform === "win32" ? ["/PID", String(browser.pid), "/T", "/F"] : ["-9", String(browser.pid)], { stdio: "ignore" });
     }
     try { harness.kill(); } catch { /* already exited */ }
-    rmSync(profile, { recursive: true, force: true });
+    // The browser's temp profile is cleaned up BEST EFFORT.
+    //
+    // Measured 2026-12-04: the 18 contracts all passed, then `rmSync` threw EPERM because Edge had
+    // not released its file handles yet — and that exception escaped through the `finally`, turning
+    // a green run into exit 1. `npm run check:ui` alone usually won the race; `npm run verify`
+    // (which starts the browser after five other gates) usually lost it, so the same code was
+    // "green" and "red" depending on how it was invoked. A cleanup failure is not a test result:
+    // retry briefly, then leave the directories for the OS temp cleaner.
+    await removeProfile(profile);
   }
 }
 

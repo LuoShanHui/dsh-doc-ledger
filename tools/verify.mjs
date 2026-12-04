@@ -25,8 +25,16 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
-/** Ordered on purpose: build artifacts and docs are checked after the suites that consume them. */
+/**
+ * Ordered on purpose: build artifacts and docs are checked after the suites that consume them.
+ *
+ * `npm run check` is step 0 — the 29-file `node --check` sweep. It existed as a script but was
+ * NOT part of this gate, so a syntax error that the test suites do not import could reach a tag
+ * with every gate green (measured by the 2026-12-04 QA report, §P2-4.3). It is nearly free
+ * (each file is parsed, not executed) and it fails fast, which is what a first step should do.
+ */
 const steps = [
+  { label: "npm run check", command: "npm run check", port: null },
   { label: "npm test", command: "npm test", port: null },
   { label: "npm run check:client", command: "npm run check:client", port: null },
   { label: "npm run check:ui", command: "npm run check:ui", port: 8897 },

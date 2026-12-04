@@ -337,6 +337,8 @@ window.__ModuleLoader__.load({
       "menu.hostPreview": "交给宿主预览",
       "menu.hostPreviewBinaryDetail": "图片 / PDF / Office / 压缩包是二进制格式，插件弹窗只会显示乱码，因此交给宿主渲染",
       "menu.preview": "预览",
+      "menu.previewGuessed": "不提供预览（路径是文本推断的）",
+      "menu.previewGuessedDetail": "这一行不是工具真的读过 / 写过的文件，而是从程序文本或会话文本里猜出来的路径；宿主只预览有实证的行。展开「操作记录」可以看到它是怎么被猜到的。",
       "menu.openWith": "打开方式",
       "menu.openWithGroupTitle": "这是分组标题，不是按钮；下面的程序会直接打开文件",
       "menu.noApps": "没有找到为这个类型注册的程序",
@@ -452,7 +454,7 @@ window.__ModuleLoader__.load({
       "preview.keyboardHint": "点文件行 = 宿主渲染 · Shift+回车 = 原文弹窗 · Shift+F10 = 行菜单",
 
       // summary line
-      "summary.line": "会话 {sessions} · 使用 {used} · 创建 {created} · 读 {reads} 次 · 写 {writes} 次",
+      "summary.line": "会话 {sessions} · 使用 {used} · 创建 {created} · 修改 {modified} · 读 {reads} 次 · 写 {writes} 次",
       "summary.filteredLine": "　·　筛选后{files} /{sessions}",
       "summary.countFiles": " {n} 个文件",
       "summary.countFiles_one": " {n} 个文件",
@@ -486,7 +488,7 @@ window.__ModuleLoader__.load({
       // P2 type picker
       "filter.add": "＋ 添加类型",
       "filter.addClose": "收起类型",
-      "filter.addTitle": "打开类型选择器：12 类文件按固定顺序列出，选中一类可就地看到它的扩展名",
+      "filter.addTitle": "打开类型选择器：按固定顺序列出当前台账里出现的类型，选中一类可就地看到它的扩展名",
       "filter.tokenRemove": "移除「{name}」条件",
       "filter.tokenRows": "{n} 个文件",
       "filter.pickerTitle": "选择文件类型",
@@ -785,6 +787,8 @@ window.__ModuleLoader__.load({
       "menu.hostPreview": "Open in host preview",
       "menu.hostPreviewBinaryDetail": "Images / PDF / Office documents / archives are binary; the plugin dialog would only show gibberish, so the host renders them instead",
       "menu.preview": "Preview",
+      "menu.previewGuessed": "Preview unavailable (path was inferred from text)",
+      "menu.previewGuessedDetail": "This row is a path guessed from program or session text, not a file a tool actually read or wrote; the host only previews rows with real evidence. The operation history shows how it was guessed.",
       "menu.openWith": "Open with",
       "menu.openWithGroupTitle": "This is a group heading, not a button; the programs below open the file directly",
       "menu.noApps": "No program registered for this file type",
@@ -894,7 +898,7 @@ window.__ModuleLoader__.load({
       "preview.esc": "  ·  Esc to close",
       "preview.keyboardHint": "Click a row = host preview · Shift+Enter = raw-text dialog · Shift+F10 = row menu",
 
-      "summary.line": "Sessions {sessions} · used {used} · created {created} · R {reads} · W {writes}",
+      "summary.line": "Sessions {sessions} · used {used} · created {created} · modified {modified} · R {reads} · W {writes}",
       "summary.filteredLine": "  ·  filtered{files} /{sessions}",
       "summary.countFiles": " {n} files",
       "summary.countFiles_one": " {n} file",
@@ -922,7 +926,7 @@ window.__ModuleLoader__.load({
       "filter.familySubTitle": "{family}: narrowed to {exts} (click for all of {family})",
       "filter.add": "+ Add type",
       "filter.addClose": "Hide types",
-      "filter.addTitle": "Open the type picker: the 12 families in a fixed order, and a family opens its extensions in place",
+      "filter.addTitle": "Open the type picker: the families present in this ledger, in a fixed order; a family opens its extensions in place",
       "filter.tokenRemove": "Remove the {name} condition",
       "filter.tokenRows": "{n} files",
       "filter.pickerTitle": "Pick file types",
@@ -1794,7 +1798,7 @@ window.__ModuleLoader__.load({
         buttonBase: { minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         title: { fontWeight: 600, fontSize: "12px", marginRight: "2px" },
         input: { flex: "1 1 120px", minWidth: "80px", height: "22px", padding: "0 7px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: "transparent", color: "inherit", fontSize: "12px" },
-        noteInput: { width: "100%", minHeight: "72px", resize: "vertical", boxSizing: "border-box", padding: "6px 8px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: c.bgSoft, color: "inherit", font: "inherit", fontSize: "12px", lineHeight: "17px" },
+        noteInput: { width: "100%", minHeight: "72px", resize: "vertical", boxSizing: "border-box", padding: "6px 8px", borderRadius: c.radius.sm, border: "1px solid " + c.border, background: c.bgSoft, color: "inherit", fontFamily: "inherit", fontSize: "12px", lineHeight: "17px" },
         // Expandable search grammar help: examples are real buttons, not a prose tooltip (U7).
         helpPanel: { flexBasis: "100%", display: "flex", flexDirection: "column", gap: "4px", padding: "6px", borderRadius: c.radius.sm, background: c.bgSoft, border: "1px solid " + c.borderSoft, color: c.textDim, fontSize: "11px", lineHeight: "15px" },
         button: { height: "22px", padding: "0 8px", borderRadius: c.radius.sm, border: "1px solid transparent", background: "transparent", color: c.textDim, fontSize: "12px", cursor: "pointer", minWidth: 0, flexShrink: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -1814,7 +1818,7 @@ window.__ModuleLoader__.load({
         // tint and a real, focusable retry button instead of a clickable text tail. The warn
         // notice above stays for capability / degraded notes (info-class).
         noticeError: { padding: "4px 8px", fontSize: "11px", lineHeight: "15px", color: c.danger, background: c.dangerSoft, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" },
-        noticeRetry: { border: "1px solid " + c.danger, borderRadius: c.radius.sm, background: "transparent", color: c.danger, fontSize: "11px", lineHeight: 1, height: "20px", padding: "0 8px", cursor: "pointer", font: "inherit", flex: "0 0 auto", whiteSpace: "nowrap" },
+        noticeRetry: { border: "1px solid " + c.danger, borderRadius: c.radius.sm, background: "transparent", color: c.danger, fontSize: "11px", lineHeight: 1, height: "20px", padding: "0 8px", cursor: "pointer", fontFamily: "inherit", flex: "0 0 auto", whiteSpace: "nowrap" },
         // N1: scroll containers opt into the theme-aware scrollbar. The inline custom
         // properties come from scrollbarStyle(c); the pseudo-element rules that read them
         // are installed once by installScrollbarStyles() (see above).
@@ -1825,8 +1829,8 @@ window.__ModuleLoader__.load({
         cardMeta: { color: c.textFaint, fontSize: "11px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
         sectionHead: { display: "flex", alignItems: "center", gap: "6px", height: "24px", padding: "0 8px", color: c.textDim, fontSize: "11px", fontWeight: 600, userSelect: "none" },
         sectionHint: { padding: "0 8px 4px", color: c.textFaint, fontSize: "10px", lineHeight: "13px" },
-        sectionTitle: { cursor: "pointer", flex: 1, background: "transparent", border: "none", padding: 0, margin: 0, font: "inherit", color: "inherit", textAlign: "left", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-        sortChip: { display: "inline-flex", alignItems: "center", gap: "3px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", cursor: "pointer", fontWeight: 400, whiteSpace: "nowrap", color: c.textDim, fontSize: "11px", font: "inherit", transition: "background 110ms ease, color 110ms ease", flex: "0 0 auto" },
+        sectionTitle: { cursor: "pointer", flex: 1, background: "transparent", border: "none", padding: 0, margin: 0, fontFamily: "inherit", color: "inherit", textAlign: "left", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+        sortChip: { display: "inline-flex", alignItems: "center", gap: "3px", height: "18px", padding: "0 7px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", cursor: "pointer", fontWeight: 400, whiteSpace: "nowrap", color: c.textDim, fontSize: "11px", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease", flex: "0 0 auto" },
         // A fixed row: height plus matching line-height is what keeps a dense list from
         // wobbling when one cell wraps (the VS Code trick).
         row: { display: "flex", alignItems: "center", gap: "6px", height: ROW_H + "px", lineHeight: ROW_H + "px", padding: "0 7px", cursor: "pointer", borderRadius: c.radius.sm, flexWrap: "nowrap", minWidth: 0 },
@@ -1837,7 +1841,7 @@ window.__ModuleLoader__.load({
         // reveal, copy, favourite, note, jump) lived only in right-click / Shift+F10 — a
         // discoverability trap for mouse users. A real button in the row, visually quiet
         // until hover; it does not create a second Tab stop (see FileRow tabIndex).
-        rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", font: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
+        rowMenuBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "auto", marginRight: "-2px", flex: "0 0 auto", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "13px", lineHeight: 1, cursor: "pointer", fontFamily: "inherit", padding: 0, opacity: 0.55, transition: "opacity 110ms ease, background 110ms ease" },
         tagMissing: { padding: "0 4px", borderRadius: "3px", background: c.dangerSoft, color: c.danger, whiteSpace: "nowrap", flex: "0 0 auto", fontSize: "10px", lineHeight: "14px" },
         filterBar: { display: "flex", alignItems: "center", gap: "4px", padding: "4px 8px", borderBottom: "1px solid " + c.borderSoft, flexWrap: "wrap" },
         // --- P2 type picker --------------------------------------------------------------
@@ -1852,13 +1856,13 @@ window.__ModuleLoader__.load({
         // because the two role=group containers already name themselves; a visible "视图" label at
         // 380px cost the row its single line and added nothing a reader could not already hear.
         filterGroupDivider: { width: "1px", height: "16px", flex: "0 0 auto", background: c.border, opacity: 0.7 },
-        typeToken: { display: "inline-flex", alignItems: "center", height: "24px", maxWidth: "100%", padding: "0 2px 0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap", font: "inherit" },
+        typeToken: { display: "inline-flex", alignItems: "center", height: "24px", maxWidth: "100%", padding: "0 2px 0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap", fontFamily: "inherit" },
         // The breadcrumb half of a narrowed token (the part after the arrow): present but secondary,
         // so a whole family and a narrowed family are one shape with two readings, not two chips.
         typeTokenSub: { color: c.accent, opacity: 0.85, fontWeight: 600 },
-        typeTokenRemove: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "4px", border: "none", borderRadius: "999px", background: "transparent", color: "inherit", fontSize: "11px", lineHeight: "18px", cursor: "pointer", font: "inherit", padding: 0 },
-        typeAddBtn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
-        typeAddBtnOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", font: "inherit" },
+        typeTokenRemove: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", marginLeft: "4px", border: "none", borderRadius: "999px", background: "transparent", color: "inherit", fontSize: "11px", lineHeight: "18px", cursor: "pointer", fontFamily: "inherit", padding: 0 },
+        typeAddBtn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit" },
+        typeAddBtnOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit" },
         // The overlay lives inside the panel root (which is position:relative), so it cannot escape
         // the sidebar. maxHeight keeps a 43-extension project from covering the whole list; the
         // scroll happens inside it.
@@ -1866,11 +1870,11 @@ window.__ModuleLoader__.load({
         // outline:none is deliberate: the default focus ring on a text field inside a popover draws a
         // heavy 2px box that reads as an error state. The overlay is opened by a click/keypress and
         // the field is autofocused, so focus is already unambiguous; the border carries the state.
-        typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", font: "inherit", outline: "none" },
+        typePickerSearch: { display: "block", width: "100%", boxSizing: "border-box", height: "26px", padding: "0 8px", marginBottom: "7px", borderRadius: c.radius.sm, border: "1px solid " + c.accentBorder, background: c.bgBase, color: c.text, fontSize: "11px", fontFamily: "inherit", outline: "none" },
         typePickerHead: { display: "flex", alignItems: "center", gap: "6px", padding: "0 2px 5px", color: c.textFaint, fontSize: "10px" },
         typePickerGrid: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap", minWidth: 0 },
         typePickerFoot: { display: "flex", alignItems: "center", gap: "6px", marginTop: "8px", paddingTop: "7px", borderTop: "1px solid " + c.borderSoft },
-        typePickerBack: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", font: "inherit" },
+        typePickerBack: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", border: "1px solid " + c.borderSoft, borderRadius: c.radius.sm, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", fontFamily: "inherit" },
         typePickerNote: { color: c.textFaint, fontSize: "10px", marginLeft: "auto" },
         // Level 2 refines level 1, so it is drawn as a nested row instead of a second peer filter
         // row: a left rail plus an indent ties it to the family above it. Without that, two
@@ -1892,20 +1896,20 @@ window.__ModuleLoader__.load({
         // the neighbour instead of doing nothing. The height is the hit target; the visual weight is
         // still carried by the border (solid vs dashed) and the font size, so the family row and the
         // extension row stay distinguishable without a second size.
-        typeChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        typeChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         // O9: a chip that would leave nothing to look at, and is not armed, is not an action. It keeps
         // its place (so the row does not reflow) and its aria-pressed="false", but it stops looking
         // clickable — the old row painted "no rows" and "plenty of rows" identically, and the reader
         // had to press one to find out. An ARMED chip is never given this style: pressing it again is
         // how you disarm it, so it must stay a live control even at 0.
-        typeChipDead: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "not-allowed", whiteSpace: "nowrap", font: "inherit", opacity: 0.55 },
+        typeChipDead: { display: "inline-flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 9px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "not-allowed", whiteSpace: "nowrap", fontFamily: "inherit", opacity: 0.55 },
         // Level 2: a narrower chip, prefixed with its family so the pairing survives a wrapped row.
-        typeExtChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        typeExtChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeExtChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px dashed " + c.borderSoft, background: "transparent", color: c.textFaint, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        typeExtChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontWeight: 600, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         typeExtFamily: { color: "inherit", opacity: 0.7, fontSize: "10px" },
         // The "+N" counter: same footprint as an extension chip so the row keeps one rhythm.
-        typeExtChipMore: { display: "inline-flex", alignItems: "center", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", fontVariantNumeric: "tabular-nums" },
+        typeExtChipMore: { display: "inline-flex", alignItems: "center", height: "22px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "10px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", fontVariantNumeric: "tabular-nums" },
         typeEmptyInline: { color: c.textFaint, fontSize: "11px" },
         // P0-③ A live region that is announced but never seen: the result count changes on every
         // keystroke and on every chip press, and a screen reader had no way to hear it. The visual
@@ -1916,16 +1920,16 @@ window.__ModuleLoader__.load({
         // Level 3: a tick, shown with its own remove control. Deliberately looks like a chip with a
         // button inside rather than a chip that is a button, so "remove one" is an obvious target.
         typeSelectedChip: { display: "inline-flex", alignItems: "center", gap: "2px", maxWidth: "160px", height: "18px", padding: "0 2px 0 7px", borderRadius: "999px", background: c.accentSoft, color: c.accent, fontSize: "10px", fontWeight: 600, border: "1px solid " + c.accentBorder },
-        typeSelectedClear: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", font: "inherit", opacity: 0.75 },
+        typeSelectedClear: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", fontFamily: "inherit", opacity: 0.75 },
         // Sits in the grid's first column. lineHeight matches the chip height so the label and the
         // first row of chips share a baseline instead of the label floating above them.
         filterLabel: { color: c.textFaint, fontSize: "11px", lineHeight: "18px", whiteSpace: "nowrap" },
-        filterChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
-        filterChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        filterChip: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.borderSoft, background: "transparent", color: c.textDim, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        filterChipOn: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 8px", borderRadius: "999px", border: "1px solid " + c.accentBorder, background: c.accentSoft, color: c.accent, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         chipCount: { color: c.textFaint, fontSize: "10px", fontVariantNumeric: "tabular-nums" },
         chipCountOn: { color: c.accent, fontSize: "10px", fontWeight: 600, fontVariantNumeric: "tabular-nums" },
         filterDivider: { width: "1px", height: "12px", background: c.borderSoft, flex: "0 0 auto", margin: "0 1px" },
-        filterAction: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 6px", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", font: "inherit", transition: "background 110ms ease, color 110ms ease" },
+        filterAction: { display: "inline-flex", alignItems: "center", gap: "4px", height: "18px", padding: "0 6px", border: "none", borderRadius: c.radius.sm, background: "transparent", color: c.textFaint, fontSize: "11px", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit", transition: "background 110ms ease, color 110ms ease" },
         filterActionGlyph: { fontSize: "10px", opacity: 0.7 },
         moreRow: { display: "flex", alignItems: "center", justifyContent: "center", height: ROW_H + "px", cursor: "pointer", color: c.accent, fontSize: "11px" },
         dot: { width: "7px", height: "7px", borderRadius: "2px", flex: "0 0 auto" },
@@ -1990,7 +1994,7 @@ window.__ModuleLoader__.load({
         // U8: a small caption that visually separates remembered filter chips from the transient
         // view toggles, so a reader can tell "筛选条件" from "视图状态" at a glance.
         viewGroupLabel: { alignSelf: "center", padding: "0 3px", marginLeft: "2px", color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", borderLeft: "1px solid " + c.border, opacity: 0.85 },
-        conditionRemove: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", font: "inherit", opacity: 0.75 },
+        conditionRemove: { border: "none", background: "transparent", color: c.accent, cursor: "pointer", fontSize: "12px", lineHeight: 1, padding: "0 4px", fontFamily: "inherit", opacity: 0.75 },
         // The per-file operation timeline (item #10 phase 2): a right-hand drawer over the panel,
         // not a modal, so the row it came from stays visible while the reader scrolls the history.
         // N4: border-box makes the persisted width the exact rendered width (the 1px left border
@@ -3045,6 +3049,125 @@ window.__ModuleLoader__.load({
       return next;
     }
 
+    /**
+     * Re-derive the row fields the host stopped sending (§4.2 payload slimming).
+     *
+     * 2026-12-04 measured the real ledger (83 sessions / 3 167 rows / 1 559 457 B): `name`, `rel`
+     * and `sessionId` were 38.8% of the raw body and 28.5% of the gzipped one, and all three are
+     * plain functions of data the row already carries or the session around it already carries:
+     *
+     *   name      = the last path segment
+     *   rel       = the path relative to that session's cwd, when it is inside it
+     *   sessionId = the enclosing session's id
+     *
+     * `category` is NOT derived here on purpose: it comes from a ~200-entry classifier table plus
+     * a whole-filename map and a dotfile rule, and a second implementation in the client is exactly
+     * the "two sources of truth for what a chip filters" defect this project keeps closing.
+     *
+     * Runs once per payload (inside the sessions memo), not per render, so the cost is one pass
+     * over the rows that the payload no longer pays for in bytes. Fields already present are left
+     * alone, which keeps the function idempotent and lets an older host keep working unchanged.
+     */
+    function hydrateSessions(sessions) {
+      var list = Array.isArray(sessions) ? sessions : [];
+      for (var index = 0; index < list.length; index += 1) {
+        var session = list[index];
+        if (session === null || session === undefined) continue;
+        var cwd = typeof session.cwd === "string" ? session.cwd : "";
+        var sessionId = String(session.sessionId || "");
+        var files = Array.isArray(session.files) ? session.files : [];
+        for (var f = 0; f < files.length; f += 1) {
+          var row = files[f];
+          if (row === null || row === undefined) continue;
+          var path = String(row.path || "");
+          if (row.name === undefined || row.name === "") row.name = baseOf(path);
+          if (row.rel === undefined || row.rel === null) row.rel = relOf(path, cwd);
+          if (row.sessionId === undefined || row.sessionId === "") row.sessionId = sessionId;
+        }
+      }
+      return list;
+    }
+
+    /** Final path segment — the same rule the host's `baseName` uses. */
+    function baseOf(path) {
+      var text = String(path || "");
+      var cut = Math.max(text.lastIndexOf("\\"), text.lastIndexOf("/"));
+      return cut >= 0 ? text.slice(cut + 1) : text;
+    }
+
+    /**
+     * Path relative to the session working directory when it lives inside it, else absolute.
+     *
+     * Mirrors the host's `relativeTo` including the Windows case-insensitive prefix test, because
+     * a row that reads `src\\a.md` in one view and `C:\\work\\src\\a.md` in another is the kind of
+     * inconsistency the ledger must not have.
+     */
+    function relOf(path, cwd) {
+      var text = String(path || "");
+      if (cwd === "") return text;
+      var prefix = cwd.charAt(cwd.length - 1) === "\\" ? cwd : cwd + "\\";
+      return text.toLowerCase().indexOf(prefix.toLowerCase()) === 0 ? text.slice(prefix.length) : text;
+    }
+
+    /**
+     * Is this row one the session CREATED (per the engine's three-value `created`)?
+     *
+     * Moved here from `100-sections.js` on 2026-12-04 so the card head, the split sections and
+     * the global summary line all answer it with ONE function. They used to answer it with three:
+     * the engine's `counts.created` in the summary, `isCreated` in the split view, and a plain
+     * `createdAt || writes > 0` union in the merged view — so toggling a pure VIEW switch changed
+     * which bucket a file appeared in (14 vs 12 on one fixture session) and the summary never
+     * matched either card head.
+     *
+     * The three-value rule: `confirmed` / `inferred` are creations; `null` is explicitly
+     * 'modified, not created'; a missing value (an older ledger) falls back to "has a creation
+     * time and was never read", which is the engine's own inference.
+     */
+    function isCreatedRow(file) {
+      if (file === null || file === undefined) return false;
+      if (file.created === "confirmed" || file.created === "inferred") return true;
+      if (file.created === null) return false;
+      return Boolean(file.createdAt) && (file.reads || 0) === 0;
+    }
+
+    /** A written row the session did NOT create: the engine's "modified only" bucket. */
+    function isModifiedRow(file) {
+      return (file.writes || 0) > 0 && isCreatedRow(file) !== true;
+    }
+
+    /**
+     * The merged "Created / Modified" section's membership: everything this session wrote.
+     *
+     * This is a UNION of created and modified, which is why the section is titled
+     * `创建 / 修改` and must never be counted under the short `创建` label — reporting a union as
+     * "created" is the defect this function's callers were fixed for.
+     */
+    function isWrittenRow(file) {
+      return Boolean(file.createdAt) || (file.writes || 0) > 0;
+    }
+
+    /**
+     * The per-session write breakdown the card head and the summary line both display.
+     *
+     * `written` is the union (the merged section's size), `created` and `modified` partition it.
+     * Callers take all three from here so a view toggle cannot change any of them: 拆开 / 合并 is
+     * a layout choice, not a filter.
+     */
+    function writeBreakdown(sessions) {
+      var out = { written: 0, created: 0, modified: 0 };
+      var list = Array.isArray(sessions) ? sessions : [];
+      for (var s = 0; s < list.length; s += 1) {
+        var files = list[s] !== null && list[s] !== undefined && Array.isArray(list[s].files) ? list[s].files : [];
+        for (var f = 0; f < files.length; f += 1) {
+          if (isWrittenRow(files[f]) !== true) continue;
+          out.written += 1;
+          if (isCreatedRow(files[f]) === true) out.created += 1;
+          else out.modified += 1;
+        }
+      }
+      return out;
+    }
+
     function mergeSessions(sessions) {
       var byPath = new Map();
       sessions.forEach(function (session) {
@@ -3723,11 +3846,9 @@ window.__ModuleLoader__.load({
         var total = box.querySelectorAll("[data-row-index]").length;
         if (activeRow >= total) setActiveRow(null);
       });
-      var isCreated = function (file) {
-        if (file.created === "confirmed" || file.created === "inferred") return true;
-        if (file.created === null) return false;
-        return Boolean(file.createdAt) && (file.reads || 0) === 0;
-      };
+      // The predicate lives in 80-core now, so the card head, the split sections AND the global
+      // summary line cannot answer "did this session create it" differently (see isCreatedRow).
+      var isCreated = isCreatedRow;
       // The same condition object the frame used for its counts, so the rows and the numbers
       // cannot disagree.
       var matchesQuery = function (file) {
@@ -3745,9 +3866,9 @@ window.__ModuleLoader__.load({
       var usedAll = files.filter(function (file) { return (file.reads || 0) > 0; });
       // Merged view: everything written, created or not. Split view: the engine's
       // own distinction — files this session created vs files it only modified.
-      var createdAll = files.filter(function (file) { return Boolean(file.createdAt) || (file.writes || 0) > 0; });
-      var createdOnly = files.filter(isCreated);
-      var modifiedOnly = files.filter(function (file) { return (file.writes || 0) > 0 && !isCreated(file); });
+      var createdAll = files.filter(isWrittenRow);
+      var createdOnly = files.filter(isCreatedRow);
+      var modifiedOnly = files.filter(isModifiedRow);
 
       // Filtering is cheap and the head needs the counts; sorting and building hundreds
       // of row elements is not, so that only happens for a card that is actually open.
@@ -3869,12 +3990,19 @@ window.__ModuleLoader__.load({
           S.cardRail ? react.createElement("span", { style: S.cardRail, "aria-hidden": "true" }) : null,
           react.createElement("span", { style: S.cardTitle, title: session.title },
             (props.open ? "▾ " : "▸ ") + (session.title || session.sessionId)),
+          // The card head reports the SAME numbers in both modes: 拆开 / 合并 is a layout choice,
+          // not a filter. It used to print the union ("createdAt || writes > 0") under the short
+          // "created" label when merged, so toggling the switch moved files between buckets and the
+          // head disagreed with both the split view and the global summary (2026-12-04 user report).
+          // Now the head always shows the true creation/modification split, and the merged section
+          // below carries the honest "创建 / 修改" title for the union it renders.
           react.createElement("span", { style: S.cardMeta },
-            (split
-              ? t("section.usedShort") + used.length + t("section.createdShort") + createdSplit.length + t("section.modifiedShort") + modifiedSplit.length
-              : t("section.usedShort") + used.length + t("section.createdShort") + created.length) +
-            // Both predicates are inclusive; the counts are not a partition (U5).
-            (used.length > 0 && (split ? createdSplit.length + modifiedSplit.length : created.length) > 0 ? t("section.crossShort") : "")
+            t("section.usedShort") + used.length +
+            t("section.createdShort") + createdOnly.length +
+            (modifiedOnly.length > 0 ? t("section.modifiedShort") + modifiedOnly.length : "") +
+            // Both predicates are inclusive: a read-then-write file appears in both "used" and
+            // "created/modified", so the two counts do not add up to the number of distinct rows.
+            (used.length > 0 && createdOnly.length + modifiedOnly.length > 0 ? t("section.crossShort") : "")
           )
         ),
         showBody ? react.createElement("div", null,
@@ -3907,6 +4035,9 @@ window.__ModuleLoader__.load({
               }) : null
             ]
             : (created.length > 0 ? react.createElement(Section, {
+              // The union, honestly titled: this section renders created OR modified rows, so its
+              // count must not be labelled (or counted as) "created". The card head carries the
+              // true split; this title describes what is actually in the list.
               title: t("section.createdModified"), count: created.length, open: props.createdOpen, rows: createdRows,
               hint: t("section.crossHint"),
               sortLabel: props.createdLabel, dir: props.createdSort.dir,
@@ -5683,12 +5814,23 @@ window.__ModuleLoader__.load({
       var list = Array.isArray(apps) ? apps : [];
       // A deleted file has no bytes for the host preview to read, so it keeps the modal (which
       // explains why) and the menu does not offer a dead action.
-      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false;
+      // A `literal`-only row is the scanner's guess (a bare string that looked like a path), and the
+      // host refuses to serve its bytes: preview routes answer 403 because "the session printed this
+      // string" is not evidence that it is one of the session's documents. The menu says so instead
+      // of offering an action that cannot work; "open with" and reveal stay available.
+      var guessed = file !== null && file !== undefined && file.via === "literal";
+      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && guessed !== true;
       // A deleted file has no bytes for the host to render; it keeps the modal route even when
       // its extension is binary, so the menu never offers a dead action.
       var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
       var items = [];
-      if (canHost && binary === false) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
+      if (canHost && binary === false) {
+        items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
+      } else if (guessed === true) {
+        // Not a dead entry: a disabled row that explains WHY the preview is unavailable, so the
+        // reader learns the row is inferred rather than assuming the plugin is broken.
+        items.push({ label: t("menu.previewGuessed"), title: t("menu.previewGuessedDetail"), labelOnly: true, "data-preview-guessed": "1" });
+      }
       // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
       // routes it) but name what it now does and why — the old label promised a text view and
       // delivered gibberish, and even offered to copy it (U10).
@@ -5869,7 +6011,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-12-04 09:27";
+      var BUILD_TAG = "2026-12-04 11:13";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -5934,8 +6076,29 @@ window.__ModuleLoader__.load({
       var picker = pickerState[0];
       var setPicker = pickerState[1];
       // The overlay is positioned under the bar, so it needs the bar's geometry. A ref, not a
-      // hard-coded offset: the bar's height changes with the theme and with how many rows are armed.
+      // hard-coded offset: the bar's height changes with the theme with how many rows are armed.
       var filterBarRef = react.useRef(null);
+      // The trigger, so closing can hand focus back to it (see closePicker).
+      var typeAddRef = react.useRef(null);
+      /**
+       * Close the overlay and return focus to the button that opened it.
+       *
+       * QA (2026-12-04) measured the bug this fixes: after Esc or "Done" `document.activeElement`
+       * was `<body>`, so the next Tab restarted from the top of the page — very obvious in a
+       * 380 px column. WAI-ARIA requires a dialog/popover to restore focus to its invoker, and the
+       * quick-look modal already did it; the picker was the one that did not.
+       *
+       * All three close paths (Esc, "Done", the trigger's own toggle) go through here, so a new
+       * exit cannot quietly skip the restore. The focus call is guarded because the trigger can be
+       * gone after a data refresh, and focus loss must never break the close itself.
+       */
+      var closePicker = function () {
+        setPicker({ open: false, panel: null, search: "" });
+        var node = typeAddRef.current;
+        if (node !== null && node !== undefined && typeof node.focus === "function") {
+          try { node.focus(); } catch (error) { /* the trigger may have been unmounted */ }
+        }
+      };
       // Closing on Escape is the expected way out of an overlay; the handler is registered only
       // while it is open, so it cannot swallow keys elsewhere in the panel.
       react.useEffect(function () {
@@ -5943,7 +6106,7 @@ window.__ModuleLoader__.load({
         var onKey = function (event) {
           if (event.key !== "Escape") return;
           event.preventDefault();
-          setPicker({ open: false, panel: null, search: "" });
+          closePicker();
         };
         document.addEventListener("keydown", onKey, true);
         return function () { document.removeEventListener("keydown", onKey, true); };
@@ -6689,7 +6852,7 @@ window.__ModuleLoader__.load({
        */
       var view = react.useMemo(function () {
         if (ready !== true || sourcePayload === null) return { sessions: [], missingCurrent: false };
-        var list = Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : [];
+        var list = hydrateSessions(Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : []);
         if (scope === "current") {
           if (sourcePayload.currentSessionId) {
             var active = list.filter(function (session) { return session.sessionId === sourcePayload.currentSessionId; });
@@ -6734,7 +6897,10 @@ window.__ModuleLoader__.load({
         sessions.forEach(function (session) {
           var counts = session.counts || {};
           summary.used += counts.used || 0;
-          summary.created += counts.created || 0;
+          // `created` comes from the SAME predicate the card heads use (writeBreakdown below),
+          // not from the engine's counts field. The engine number and the card head disagreed on
+          // 42 of 83 real sessions because the merged view counts a union; one derived source makes
+          // "summary == sum of card heads" an assertable invariant instead of two algorithms.
           summary.reads += counts.reads || 0;
           summary.writes += counts.writes || 0;
           var matched = 0;
@@ -6768,6 +6934,11 @@ window.__ModuleLoader__.load({
           visible.sessions = sessions.length;
           visible.files = Object.keys(byCategory).reduce(function (total, key) { return total + byCategory[key]; }, 0);
         }
+        // The write breakdown the card heads show, derived once from the same predicates.
+        var writes_ = writeBreakdown(sessions);
+        summary.created = writes_.created;
+        summary.modified = writes_.modified;
+        summary.written = writes_.written;
         return { summary: summary, byCategory: byCategory, visible: visible, inferredCount: inferredCount, favouriteCount: favouriteCount };
       }, [sessions, filterSig, conditions, filterActive, favourites, query, typeSet, extSet, deletedOnly, inferredOnly]);
       var summary = stats.summary;
@@ -7031,7 +7202,7 @@ window.__ModuleLoader__.load({
         "data-filtered-sessions": String(filterActive ? visible.sessions : -1)
       },
         h("span", { style: S.summaryText },
-          t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
+          t("summary.line", { sessions: summary.sessions || 0, used: summary.used || 0, created: summary.created || 0, modified: summary.modified || 0, reads: summary.reads || 0, writes: summary.writes || 0 }) +
           ((summary.used || 0) > 0 && (summary.created || 0) > 0 ? t("section.crossShort") : "") +
           (filterActive ? t("summary.filteredLine", { files: t("summary.countFiles", { n: visible.files }), sessions: t("summary.countSessions", { n: visible.sessions }) }) : "") +
           // U17: the "not auto-refreshed" note used to be appended here, but summaryText is a
@@ -7399,19 +7570,21 @@ window.__ModuleLoader__.load({
       typeBarRow.push(h("button", {
         key: "tt:add",
         type: "button",
+        ref: typeAddRef,
         style: picker.open === true ? S.typeAddBtnOn : S.typeAddBtn,
         "data-type-add": "1",
-        "aria-haspopup": "dialog",
+        // A non-modal popover, not a dialog: it does not trap focus (Tab can still leave it, which
+        // is correct for a list of toggles) and declaring role="dialog" made screen readers
+        // announce a modal dialog. `role="group"` + aria-expanded is the honest pair.
+        "aria-haspopup": "true",
         "aria-expanded": picker.open === true,
         title: t("filter.addTitle"),
         onFocus: ringOn,
         onBlur: ringOff,
         onClick: function (event) {
           event.stopPropagation();
-          setPicker(function (previous) {
-            if (previous.open === true) return { open: false, panel: null, search: "" };
-            return { open: true, panel: null, search: "" };
-          });
+          if (picker.open === true) { closePicker(); return; }
+          setPicker({ open: true, panel: null, search: "" });
         }
       }, picker.open === true ? t("filter.addClose") : t("filter.add")));
       // P2: the three view toggles move to their own row and their own role=group. They answer a
@@ -7779,9 +7952,11 @@ window.__ModuleLoader__.load({
       }
       var pickerNode = picker.open !== true ? null : h("div", {
         style: Object.assign({}, S.typePicker, { top: pickerTop + "px" }),
-        role: "dialog",
+        // role="group", not role="dialog": this is a non-modal popover with no focus trap, and a
+        // dialog role made screen readers announce a modal that does not exist. Escape still
+        // closes it and focus still returns to the trigger (see closePicker).
+        role: "group",
         "aria-label": t("filter.pickerTitle"),
-        "aria-modal": "false",
         "data-type-picker": "1",
         onClick: function (event) { event.stopPropagation(); }
       },
@@ -7835,7 +8010,7 @@ window.__ModuleLoader__.load({
             "data-picker-close": "1",
             onClick: function (event) {
               event.stopPropagation();
-              setPicker({ open: false, panel: null, search: "" });
+              closePicker();
             }
           }, t("filter.pickerDone"))
         )

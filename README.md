@@ -90,13 +90,14 @@ frozen as "data + template" — the context menu, open-with, icons and split vie
   **Compact** (VS Code density: 22px rows, hairline separators). Light and dark follow the host's own
   scheme marker, and the colours are read from the host's token table, so a custom DSH theme carries
   over. The old Grid / timeline presets are gone; a stored grid preference safely falls back to Card.
-- **Two-level type filter with a single active-conditions bar**: the family row answers "what kind of
-  thing" — docs, sheets, slides, images, code, web, config, data, media, archives, binaries — and
-  selecting one reveals a second row of the *extensions actually present in that family*, counted
-  from the live ledger. The second level is derived, never declared, and only shows when the family
-  really has two or more extensions; long lists fold into an "N more" counter. Whichever condition is
-  narrowing the list, the bar right below the filter rows shows one removable chip per condition plus
-  a single "clear" — nothing can filter the list without being visible and reversible.
+- **Type filter as armed tokens + a drill-down overlay, with one active-conditions bar**: the resting row
+  holds only what is armed — a token per chosen type (`Code ▸ java` with its count) — plus a `+ Add type`
+  entry that opens the overlay; the overlay lists the families present in the ledger and opens one to show
+  the *extensions actually present in it*, counted from the live ledger. The overlay floats over the list
+  (it does not push it), the second level is derived rather than declared, and focus returns to the entry
+  when it closes. Whichever condition is narrowing the list, the bar right below the filter row shows one
+  removable chip per condition plus a single "clear" — nothing can filter the list without being visible
+  and reversible.
 
 ## Screenshots
 
@@ -110,7 +111,7 @@ language differs.
 | `docs/en-current.png` | Current-session view (folds only this session, so opening the panel never waits for a full replay) |
 | `docs/en-preview.png` | Quick-look dialog: file facts row, truncation/decode notice, body, full path, Esc to close |
 | `docs/en-menu.png` | Context menu: "Preview in sidebar" / "Quick look" first, then "Open with" listing the programs registered for the extension (real icons) |
-| `docs/en-filter.png` | A type filter in effect (advanced mode): three flat rows (family / narrow / selected), the chosen chip turns blue; simple mode shows the family row plus the active-condition summary |
+| `docs/en-filter.png` | A type filter in effect: the armed tokens sit on the type row (`Code ▸ java 3`), the overlay drills family → extensions, the chosen chip turns blue |
 | `docs/en-session.png` | Session-card context menu: copy session name / session ID, jump to this session |
 | `docs/en-sort.png` | Per-section sort menu: each section sorts independently, clicking again reverses direction |
 
@@ -194,13 +195,23 @@ exactly four rules, in this order:
 3. **Ledger paths only, checked before any `stat`**: `/api/file`, `/api/open` and `/api/openwith` accept only
    files present in the current cached ledger — `C:\Windows\win.ini` and friends return 403. The allowlist
    runs first on purpose: stat-ing the requested path first made the route an existence oracle (403 "not in
-   the ledger" / 404 "gone" / 400 "is a directory"). `/icon` accepts only executables the "open with"
-   enumeration actually listed, because extracting an icon starts a PowerShell process.
+   the ledger" / 404 "gone" / 400 "is a directory"). **Preview uses a narrower tier**: about 29% of ledger rows
+   come from the `literal` channel, which only means "this program or session text looked like a path" — a
+   guess, not evidence. Because the old rule was merely "mentioned somewhere in a cached ledger",
+   `GET /api/file?path=C:\Windows\win.ini` returned 200 with the file body; now only rows with `dispatch`
+   (a real tool call) or `code` (the path was actually fed to an fs/tool call in the program) evidence are
+   previewable. A `literal` row keeps `/api/open` / `/api/openwith` (launching a program is a user action,
+   not a read) and the panel greys out its preview entry with an explanation. Both tiers fold case the
+   Windows way, and the rejection text is identical to "not in the ledger", so it leaks nothing.
+   `/icon` accepts only executables the "open with" enumeration actually listed, because extracting an icon
+   starts a PowerShell process.
 4. **Launching must be POST**: `/api/open` refuses GET, so `<img src=...>`, links and prefetches cannot start
-   a program.
+   a program. The client diagnostics sink `/api/_clienterror` is POST-only for the same reason (it is write-only)
+   and its body is capped at 64 KB **on the receiving side** — `CLIENT_LOG_MAX` only ever bounded the file on
+   disk, never what the process accepted.
 
 The plugin's routes do **not** go through the GUI's login state (the host only protects `/`), so those four
-rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**46 assertions**, including
+rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**51 assertions**, including
 the rebinding matrix and a request-header missing/malformed matrix) in CI, so a refactor cannot silently drop
 one of them. That assertion count is derived from the script's real output by
 `tools/docs-consistency-check.mjs`, so the number cannot drift on its own.
@@ -226,7 +237,7 @@ one of them. That assertion count is derived from the script's real output by
   snapshot reuse; QA measured 24 s back to 16 s, at the cost of the CPU / `statSync` savings).
   "Re-check existence" in the
   row menu sends `force=1`, which **also clears that stat cache** (the 0.7.0 consistency fix).
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (410 keys) and
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (412 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -345,19 +356,20 @@ to replay to rebuild it). 0.8.0 gave that data two outputs:
   from the host's token table, so a custom DSH theme carries over. The grid preset was removed in 0.7.0: it
   had the highest defect density (12+ fixes during 0.6, blank pages, focusable no-op controls) and density
   does not need a third structural preset (review §7.2).
-- **Type filter (simple / advanced; simple by default)**: row 1 lays out every family present in the data
-  (docs, sheets, slides, images, code, web, config, data, media, archives, binaries), wrapping and
-  multi-select. The row ends with the "Deleted" and "Inferred only" view switches and the simple/advanced
-  toggle. **Simple mode (default)** shows only that row; ticking a family expands its extensions in row 2 in
-  place; the selected-items row collapses into the `✕ Clear filters` action at the end of row 1 — **an active
-  condition is never invisible** (the root cause of the 0.6.0 filter churn was exactly that). **Advanced
-  mode** shows all three rows: families / extensions of ticked families (multi-select, cross-family) / the
-  ticks, each with its own `×`.
-  **A family and its own extensions are exclusive**: ticking "code" clears `code/*`, ticking `code/java`
-  un-ticks "code". Other families are unaffected. Multi-select is a **union**: two ticked families list both
-  kinds, never an empty intersection. The census is derived, never declared: a ledger that is 47% `.java`
-  and one that is 90% `.md` both get a useful second level. Past 8 extensions the row folds into `+N`,
-  expands in place and collapses again; **a ticked extension is always promoted**, never hidden.
+- **Type filter (armed tokens + a drill-down overlay; there is no "simple / advanced" mode)**: the resting
+  area is **one row** — an armed type is a **token** on that row (`Code ▸ java` with its count, each with its
+  own `×` to remove it), and with nothing armed the row holds only a **`+ Add type`** entry. Every family and
+  extension is chosen in the **overlay**: open it from the entry → the families present in this ledger are
+  listed → open one to see its extensions (or switch to the whole family) → `‹ All types` goes back a level.
+  The second level is **derived, never declared**: a ledger that is 47% `.java` and one that is 90% `.md` both
+  get a useful second level, and a family that is not in the data takes no space.
+  The overlay **floats over the list instead of pushing it** (that is how 0.8.0 removed the old always-visible
+  second/third rows and took the filter area from 102px to 36px). It carries a "search a type or extension"
+  box, closes on Esc or "Done", and returns focus to `+ Add type` — so the next Tab continues from there
+  instead of restarting at the top of the page.
+  **A family and its own extensions are exclusive**: choosing "code" clears `code/*`, choosing `code/java`
+  un-selects "code". Other families are unaffected. Multi-select is a **union**: two chosen families list both
+  kinds, never an empty intersection.
 - **Deleted only**: the "Deleted N" chip at the **end of the family row** keeps only files that no longer
   exist on disk (123 rows across 23 sessions on this machine) and stacks with type and search. It is a
   temporary toggle and is not persisted.
@@ -369,10 +381,10 @@ to replay to rebuild it). 0.8.0 gave that data two outputs:
 - **Inferred only**: the second view switch beside "Deleted" keeps only rows whose creation the engine
   inferred (`created: inferred`). It reflects its own state, counts through the same condition set
   (`countInferred` and `rowPasses` share one predicate), and shows an explanatory tooltip when armed but empty.
-- **Clear filters**: in advanced mode at the end of the third row, in simple mode at the end of the first
-  row; `✕ Clear filters` appears whenever type / deleted / inferred is active — including "deleted only, no
-  type ticked". It is a **text action, not a pill**, with feedback for both mouse and keyboard. It resets
-  type and both view switches, and keeps the search text (the tooltip says so).
+- **Clear filters**: at the end of the type row; `✕ Clear filters` appears whenever type / deleted /
+  inferred is active — including "deleted only, nothing chosen". It is a **text action, not a pill**, with
+  feedback for both mouse and keyboard. It resets type and both view switches, and keeps the search text
+  (the tooltip says so).
   The "▾ Expand all / ▴ Collapse all" control on the right uses the same action style, right-aligned.
 - **Filter feedback**: once search, type, deleted or inferred is active, the summary line gains
   "filtered X files / Y sessions", so the list and the summary no longer disagree.
@@ -839,7 +851,7 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - client pure functions: 107 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
-- i18n: 410 keys with matching zh/en sets, references and placeholders;
+- i18n: 412 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
@@ -902,16 +914,16 @@ tools/build-client.mjs      deterministic concatenation of src/client/*.js into 
 tools/i18n-check.mjs        i18n integrity: key sets, references, placeholders, plural coverage
 tools/i18n-extract.mjs      extracts remaining hard-coded Chinese strings into docs/i18n-strings.md
 tools/report.mjs     static report generator (reuses the same engine)
-tools/ledger-scan-check.mjs    engine regression: 16 PTC scenarios
+tools/ledger-scan-check.mjs    engine regression: 19 assertions (16 PTC scenarios, file:// URI expansion, Windows case identity)
 tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
-tools/route-check.mjs          host route and security regression: 46 assertions (incl. DNS rebinding + header matrix)
-tools/file-uses-check.mjs      operation-history route: 14 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404)
+tools/route-check.mjs          host route and security regression: 51 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist)
+tools/file-uses-check.mjs      operation-history route: 15 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the literal-only preview boundary)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 19 assertions
-tools/perf-check.mjs           runtime performance invariants: uniform 20 s stat TTL + batch LRU and rollback reverse-assertions, snapshot TTL knob + data version, memo dependencies, concurrency clamp: 4 assertions
+tools/perf-check.mjs           runtime performance invariants: uniform 20 s stat TTL + batch LRU and rollback reverse-assertions, snapshot TTL knob + data version, memo dependencies, concurrency + page-size clamps, session-list reuse + scope=current short path, single-encode body cache, the slimmed row contract: 8 assertions
 tools/verify.mjs                single serial verification gate (npm run verify); isolates DOC_LEDGER_UI_PORT 8897 / 8898 between check:ui and acceptance:auto
-tools/client-core-check.mjs    client pure functions: 107 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
-tools/theme-check.mjs          theme factory: 13 assertions (two themes, dead-preset removal, key parity, pairwise distinct, N1 scrollbar colors, N3 hover colors, N4 drawer grip from theme)
+tools/client-core-check.mjs    client pure functions: 114 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
+tools/theme-check.mjs          theme factory: 14 assertions (two themes, dead-preset removal, key parity, pairwise distinct, N1 scrollbar colors, N3 hover colors, N4 drawer grip from theme, no font/fontWeight shorthand mix)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
 tools/release-notes-check.mjs  release-note parity: English twin, structure, tag-pinned images
@@ -919,12 +931,12 @@ tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon 
 tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 16 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
+tools/harness/headless-check.mjs headless UI regression: 18 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
 ```
 
-`npm test` runs fifteen check scripts in order (engine 16 + decoder 10 + routes/security 46 + operation history 14 + cache 19 + perf 4 + client 107 + theme 13 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 18 = **304 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 410 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs fifteen check scripts in order (engine 19 + decoder 13 + routes/security 51 + operation history 15 + cache 19 + perf 8 + client 114 + theme 14 + row time 6 + i18n 1 + README parity 11 + release notes 29 + registry 4 + report 6 + docs consistency 20 = **330 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 412 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
-`npm run verify` is the single local gate: it executes `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
+`npm run verify` is the single local gate: it executes `npm run check` (the whole `node --check` syntax sweep) → `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 
 For UI changes, look at the panel in a browser with `npm run harness`: it serves the real `client.js` against
 a fake cordis context and a synthetic ledger, and its fixture deliberately contains "a multi-word search that

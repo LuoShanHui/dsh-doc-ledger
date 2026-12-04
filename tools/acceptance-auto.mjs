@@ -88,7 +88,12 @@ item("A8", "操作记录抽屉：两种作用域与 Esc 关闭", () => ({ ok: he
 item("A9", "收藏 / 备注闭环与生效条件条同步", () => ({ ok: headless.ok && /收藏与备注：/.test(headlessText) }));
 item("A10", "导出下载与被拒回落剪贴板", () => ({ ok: headless.ok && /导出下载：/.test(headlessText) }));
 item("A11", "搜索语法 before:/after:（非法日期不误伤）", () => ({ ok: headless.ok && /搜索语法：/.test(headlessText) }));
-item("A12", "简单 / 高级筛选态与「清除筛选」无隐形筛选", () => ({ ok: headless.ok && /筛选：默认简单态/.test(headlessText) }));
+// A12 read the OLD contract name ("筛选：默认简单态") for a whole release while the UI had
+// already replaced the two-mode switch with the type picker: 16/16 headless checks green,
+// acceptance red, and docs-consistency kept quoting "16" so nobody noticed the semantics were
+// gone. The label and the regex are now both derived from the live contract name, and
+// docs-consistency-check asserts that every A item's regex matches a declared headless contract.
+item("A12", "类型选择器：token / 弹层钻取 / 清除入口无隐形筛选", () => ({ ok: headless.ok && /类型选择器：/.test(headlessText) }));
 item("A13", "主题只剩卡片 / 紧凑，切换不丢行", () => ({ ok: headless.ok && /主题：/.test(headlessText) }));
 item("A14", "能力缺席时降级提示可见且预览回落弹窗", () => ({ ok: headless.ok && /能力缺席：/.test(headlessText) }));
 item("A15", "双语无裸 key", () => ({ ok: headless.ok && /双语：/.test(headlessText) }));

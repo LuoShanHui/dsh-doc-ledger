@@ -24,12 +24,23 @@
       var list = Array.isArray(apps) ? apps : [];
       // A deleted file has no bytes for the host preview to read, so it keeps the modal (which
       // explains why) and the menu does not offer a dead action.
-      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false;
+      // A `literal`-only row is the scanner's guess (a bare string that looked like a path), and the
+      // host refuses to serve its bytes: preview routes answer 403 because "the session printed this
+      // string" is not evidence that it is one of the session's documents. The menu says so instead
+      // of offering an action that cannot work; "open with" and reveal stay available.
+      var guessed = file !== null && file !== undefined && file.via === "literal";
+      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && guessed !== true;
       // A deleted file has no bytes for the host to render; it keeps the modal route even when
       // its extension is binary, so the menu never offers a dead action.
       var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
       var items = [];
-      if (canHost && binary === false) items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
+      if (canHost && binary === false) {
+        items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
+      } else if (guessed === true) {
+        // Not a dead entry: a disabled row that explains WHY the preview is unavailable, so the
+        // reader learns the row is inferred rather than assuming the plugin is broken.
+        items.push({ label: t("menu.previewGuessed"), title: t("menu.previewGuessedDetail"), labelOnly: true, "data-preview-guessed": "1" });
+      }
       // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
       // routes it) but name what it now does and why — the old label promised a text view and
       // delivered gibberish, and even offered to copy it (U10).

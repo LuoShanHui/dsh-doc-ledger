@@ -229,6 +229,30 @@ check("N4 抽屉拖拽手柄：两主题的 grip 样式存在、颜色取自主�
   }
 });
 
+check("样式对象不混用 font 简写与 fontWeight（React 会警告且切换主题时字重可能被复位）", () => {
+  // QA (2026-12-04) saw six React dev warnings: "Updating fontWeight when a conflicting property
+  // is set (font) can lead to styling bugs". `font: "inherit"` is a SHORTHAND that resets
+  // font-weight/font-size/line-height, so declaring it beside `fontWeight` is a real conflict, not
+  // a lint nit — the longhand wins or loses depending on which update React applies. The objects
+  // wanted inheritance, which is `fontFamily: "inherit"` (+ the explicit fontSize they already set).
+  const conflicts = [];
+  for (const id of themes) {
+    const styles = sandbox.STYLE_THEMES[id]();
+    for (const key of Object.keys(styles)) {
+      const value = styles[key];
+      if (value === null || typeof value !== "object") continue;
+      const hasShorthand = typeof value.font === "string";
+      const longhands = ["fontWeight", "fontSize", "lineHeight", "fontFamily", "fontStyle"].filter((name) => value[name] !== undefined);
+      if (hasShorthand && longhands.length > 0) conflicts.push(id + "." + key + " = font + " + longhands.join("/"));
+    }
+  }
+  assert.deepEqual(conflicts, [], "样式对象混用 font 简写与长写：" + conflicts.join("; "));
+  // And the source itself must not reintroduce the pairing on one line (the factory is a literal).
+  const source = readFileSync(join(root, "src", "client", "70-styles.js"), "utf8");
+  const bad = source.split(/\r?\n/).filter((line) => /font:\s*"inherit"/.test(line) && /fontWeight/.test(line));
+  assert.deepEqual(bad, [], "源码里仍有同一行 font 简写 + fontWeight：" + bad.slice(0, 3).join(" | "));
+});
+
 for (const [name, body] of cases) {
   body();
   console.log("  · " + name);
