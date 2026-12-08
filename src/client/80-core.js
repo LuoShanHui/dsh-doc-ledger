@@ -176,7 +176,18 @@
 
       // The filter bar stays mounted whenever there is more than one family to choose between, or
       // when the all-sessions view is split into cards (where the bar is the only way to narrow).
-      var showFilterBar = familyCount >= 2 || (scope === "all" && separate === true);
+      //
+      // O-01: it also stays mounted when something is ALREADY narrowing the list. A single-family
+      // ledger used to hide the bar outright, and the bar is where the view toggles (favourites /
+      // deleted / inferred) and the "+ 添加类型" entry live — so on such a ledger those controls
+      // were unreachable, and an armed (or remembered) condition had nowhere to show itself. The
+      // default look of a clean single-family panel is unchanged (`filterActive` is false when
+      // nothing is armed), and the multi-family behaviour is untouched.
+      var showFilterBar = familyCount >= 2
+        || (scope === "all" && separate === true)
+        || filterActive === true
+        || selectedFamilyCount > 0
+        || extSelectionCount > 0;
       // The extension row appears only when it can say something: a selection exists, so an active
       // condition can never become invisible. (The former "advanced mode" term is gone: browsing
       // full extension lists is now the picker overlay's job, which is not a layout state at all.)

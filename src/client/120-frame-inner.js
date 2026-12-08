@@ -928,10 +928,34 @@
             tabIndex: -1,
             onClick: function (event) { event.stopPropagation(); },
             onKeyDown: function (event) {
-              if (event.key !== "Escape") return;
-              event.preventDefault();
-              event.stopPropagation();
-              closeNote();
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                closeNote();
+                return;
+              }
+              // O-06: the same trap the preview dialog uses (119-preview.js). A note must not
+              // hand Tab to the page behind the overlay: from the last control it wraps to the
+              // first, and Shift+Tab from the first (or from the dialog box itself, which is the
+              // initial landing spot when the textarea cannot take focus) wraps to the last.
+              // The textarea is reached by the auto-focus effect below, so no extra state.
+              if (event.key !== "Tab") return;
+              var node = event.currentTarget;
+              var focusable = [].slice.call(node.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"));
+              if (focusable.length === 0) {
+                event.preventDefault();
+                node.focus();
+                return;
+              }
+              var first = focusable[0];
+              var last = focusable[focusable.length - 1];
+              if (event.shiftKey && (document.activeElement === first || document.activeElement === node)) {
+                event.preventDefault();
+                last.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+              }
             }
           },
             h("div", { style: S.modalHead }, h("span", { style: S.cardTitle }, t("note.editorTitle"))),
@@ -1163,8 +1187,11 @@
       var header = h("div", { style: S.bar },
         h("div", { style: S.barRow },
           h("span", { style: S.title }, t("toolbar.title")),
-          h("button", { style: scope === "current" ? S.buttonOn : S.button, onClick: function () { setScope("current"); } }, t("export.scopeCurrent")),
-          h("button", { style: scope === "all" ? S.buttonOn : S.button, onClick: function () { setScope("all"); } }, t("export.scopeAll"))
+          // O-03: the scope pair is a pressed/not-pressed pair, and a screen reader must be able
+          // to tell which one is in effect without clicking to find out. `type: "button"` also
+          // keeps them out of a form submit path, like every other toolbar control.
+          h("button", { type: "button", style: scope === "current" ? S.buttonOn : S.button, "aria-pressed": scope === "current", onClick: function () { setScope("current"); } }, t("export.scopeCurrent")),
+          h("button", { type: "button", style: scope === "all" ? S.buttonOn : S.button, "aria-pressed": scope === "all", onClick: function () { setScope("all"); } }, t("export.scopeAll"))
         ),
         h("div", { style: S.barRow },
           h(SearchBox, {
@@ -1186,15 +1213,25 @@
           }, t("search.help"))
         ),
         h("div", { style: S.barRow },
-          h("button", { style: separate ? S.buttonOn : S.button, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
+          // O-03: `separate` defaults to true, so the state must be bound to the LIVE value and
+          // never to the default's negated form. Same attribute shape as the other two toggles.
+          h("button", { type: "button", style: separate ? S.buttonOn : S.button, "aria-pressed": separate === true, onClick: function () { setSeparate(!separate); } }, t("toolbar.separate")),
           h("button", {
+            type: "button",
             style: autoRefresh ? S.buttonOn : S.button,
             title: autoTitle,
+            "aria-pressed": autoRefresh === true,
             onClick: function () { setAutoRefresh(!autoRefresh); }
           }, autoRefresh ? t("toolbar.auto") : t("toolbar.paused")),
+          // O-04: the export control opens a menu, so it declares that (haspopup) and whether the
+          // menu is open right now. `menu.kind` is the single source of that answer — a widened
+          // condition would also report "expanded" for the sort or the row menu.
           h("button", {
+            type: "button",
             style: menu !== null && menu.kind === "export" ? S.buttonOn : S.button,
             title: t("toolbar.export"),
+            "aria-haspopup": "menu",
+            "aria-expanded": menu !== null && menu.kind === "export",
             onClick: function (event) { event.stopPropagation(); openExportMenu(event); }
           }, t("toolbar.exportShort")),
           h("button", {
@@ -1295,6 +1332,22 @@
       var removeType = filters.removeType;
       var clearTypes = filters.clearTypes;
       var clearFamily = filters.clearFamily;
+
+      /**
+       * One gesture, one reset (O-09).
+       *
+       * The type levels and the three view toggles are one gesture from the reader's point of
+       * view, so they reset through the hook rather than through five separate setters that could
+       * drift apart; the applied query is cleared and the search box's draft is invalidated in the
+       * same step. The condition bar's clear chip and the empty state's "clear filters" button
+       * both call THIS, so the two exits can never disagree about what "cleared" means.
+       */
+      var clearAllFilters = function () {
+        clearTypes();
+        filters.clearViews();
+        setQuery("");
+        setSearchToken(searchToken + 1);
+      };
 
       /** Widen the all-sessions page and refetch it, keeping the current scroll target. */
       var loadEarlier = function (currentMax) {
@@ -1534,6 +1587,25 @@
       var placeholder = activeState.status === "error"
         ? t("empty.readFailed") + activeState.message
         : (coldLoad ? t("empty.loadingReplay") : t("preview.loading"));
+      // O-09: a 0-row list under an active filter used to offer no way out except hunting for the
+      // × at the far right of the condition bar. The empty state keeps its explanation verbatim
+      // and gains the SAME reset the condition bar's clear chip runs (`clearAllFilters`): one
+      // click clears the type levels, the three view toggles, the query and the search draft.
+      // `missingCurrent` is excluded — there the list is empty for a reason filters cannot fix.
+      var emptyClear = cards.length > 0 || !ready || filterActive !== true || missingCurrent
+        ? null
+        : h("button", {
+          type: "button",
+          style: Object.assign({}, S.filterAction, { marginTop: "10px" }),
+          "data-empty-clear": "1",
+          title: t("filter.clearTitle"),
+          "aria-label": t("filter.clearAria"),
+          onMouseEnter: hoverOn,
+          onMouseLeave: hoverOff,
+          onFocus: ringOn,
+          onBlur: ringOff,
+          onClick: clearAllFilters
+        }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear"));
       var body = !ready
         ? h("div", {
           style: S.empty,
@@ -1544,7 +1616,7 @@
           h("div", null, placeholder),
           coldLoad && activeState.status !== "error" ? h("div", { style: S.coverage }, t("empty.loadingReplayHint")) : null
         )
-        : (cards.length > 0 ? cards : h("div", { style: S.empty }, emptyText));
+        : (cards.length > 0 ? cards : h("div", { style: S.empty }, emptyText, emptyClear));
 
       // One slot that is always present in the tree: offline and "served from cache" notes
       // must not shift the list to another child index (that would remount it).
@@ -1723,7 +1795,8 @@
       });
       // "+ 添加类型": the only way into the overlay, and the only thing in this row when nothing is
       // armed. aria-haspopup/aria-expanded so the overlay is announced as such, not as a plain button.
-      typeBarRow.push(h("button", {
+      // Kept in its own variable so the compact bar below can render just this entry.
+      var typeAddNode = h("button", {
         key: "tt:add",
         type: "button",
         ref: typeAddRef,
@@ -1742,7 +1815,8 @@
           if (picker.open === true) { closePicker(); return; }
           setPicker({ open: true, panel: null, search: "" });
         }
-      }, picker.open === true ? t("filter.addClose") : t("filter.add")));
+      }, picker.open === true ? t("filter.addClose") : t("filter.add"));
+      typeBarRow.push(typeAddNode);
       // P2: the three view toggles move to their own row and their own role=group. They answer a
       // different question than the type tokens ("which slice am I looking at" vs "what kind of
       // file"), have a different lifetime (transient by default vs remembered), and used to be
@@ -1999,10 +2073,22 @@
       if (typeTree.length === 0) {
         typeBarRow.unshift(h("span", { key: "tt:none", style: S.typeEmptyInline, "data-type-empty": "1" }, t("filter.noTypes")));
       }
+      // T9-F1 / O-01: the bar is the ONLY place the three view toggles (收藏 / 已删除 / 仅推断) and
+      // the "+ 添加类型" entry live. Hiding the whole bar with `display:none` therefore made those
+      // controls UNREACHABLE on a clean single-family ledger (`showFilterBar === false`), which is a
+      // functional dead end, not a cosmetic one. `deriveViewState` must keep its contract
+      // (`client-core-check:1317`: "只有一类时不必占一行"), so the fix is here in the render layer
+      // only: when the bar would be hidden, draw a COMPACT single row instead — just the
+      // "+ 添加类型" entry plus the view toggles (the armed-token area is empty in this state, so it
+      // has nothing to show and is omitted, along with the divider). Styles stay on S.filterBar with
+      // a slightly tighter padding; no new style token is introduced.
+      var barCompact = showFilterBar !== true;
+      var barTypeChips = barCompact === true ? [typeAddNode] : typeBarRow;
       var filterBar = h("div", {
         ref: filterBarRef,
-        style: showFilterBar ? S.filterBar : Object.assign({}, S.filterBar, { display: "none" }),
-        "data-filter-bar": "1"
+        style: barCompact === true ? Object.assign({}, S.filterBar, { padding: "2px 8px" }) : S.filterBar,
+        "data-filter-bar": "1",
+        "data-filter-bar-compact": barCompact === true ? "1" : null
       },
         // ONE row, two groups. Type tokens and the view toggles answer different questions, so they
         // keep separate role=group containers (a screen reader names each), but they share a line:
@@ -2013,12 +2099,13 @@
         // grid the row would be as wide as the longest label, and "视图" alone would indent every
         // token by the width of "类型".
         h("div", { style: S.typeBarRow },
-          h("div", { style: S.typeRowChips, role: "group", "aria-label": t("filter.typePick") }, typeBarRow),
+          h("div", { style: S.typeRowChips, role: "group", "aria-label": t("filter.typePick") }, barTypeChips),
           // A hairline, not the word "视图". At 380px the two labels were what pushed the row into
           // a second line, and neither made anything clearer: the group's accessible name already
           // says "视图", and the only control in the type half says "添加类型" in full. The rule
           // marks the boundary visually; the two role=group containers carry it semantically.
-          viewRow.length === 0 ? null : h("span", { style: S.filterGroupDivider, "data-view-group": "1", title: t("filter.viewGroupTitle"), "aria-hidden": "true" }),
+          // In the compact row the two halves are already tight, so the rule is dropped.
+          viewRow.length === 0 || barCompact === true ? null : h("span", { style: S.filterGroupDivider, "data-view-group": "1", title: t("filter.viewGroupTitle"), "aria-hidden": "true" }),
           viewRow.length === 0 ? null : h("div", { style: S.typeRowChips, role: "group", "aria-label": t("filter.viewGroupLabel") }, viewRow)
         )
       );
@@ -2272,15 +2359,7 @@
           onMouseLeave: hoverOff,
           onFocus: ringOn,
           onBlur: ringOff,
-          onClick: function () {
-            // The type levels and the three view toggles are one gesture from the reader's point of
-            // view, so they reset through the hook rather than through five separate setters that
-            // could drift apart again.
-            clearTypes();
-            filters.clearViews();
-            setQuery("");
-            setSearchToken(searchToken + 1);
-          }
+          onClick: clearAllFilters
         }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear")));
       }
       // Date basis and the copyable fix sit on their own full-width line. It is present whenever a

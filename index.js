@@ -73,6 +73,53 @@ try {
   HostSchema = null;
 }
 
+/**
+ * Standard Schema v1 validator (cordis 4.1+).
+ *
+ * cordis 4.0 moved plugin config validation from Schemastery to Standard Schema:
+ * `resolveConfig()` calls `runtime.Config["~standard"].validate(config)`. A plugin that
+ * exports a plain metadata object therefore crashes the whole entry with
+ * "Cannot read properties of undefined (reading 'validate')" and never registers its
+ * routes. This validator keeps every unknown key, fills documented defaults, and never
+ * rejects a partially specified config (the runtime clamps stay authoritative).
+ */
+function standardConfigValidator(fields) {
+  return {
+    version: 1,
+    vendor: "dsh-doc-ledger",
+    validate(value) {
+      const input = value === undefined || value === null ? {} : value;
+      if (typeof input !== "object" || Array.isArray(input)) {
+        return { issues: [{ message: "配置必须是一个对象" }] };
+      }
+      const out = { ...input };
+      for (const [name, field] of Object.entries(fields)) {
+        if (out[name] === undefined && field.default !== undefined) out[name] = field.default;
+      }
+      return { value: out };
+    }
+  };
+}
+
+/**
+ * Make any schema usable by cordis >= 4.1 (Standard Schema) without breaking older
+ * Schemastery hosts: attach `~standard` in place when possible, otherwise return a copy
+ * (only for the metadata fallback shape, where a copy is safe).
+ */
+export function withStandardSchema(schema, fields = CONFIG_SCHEMA_FIELDS) {
+  if (schema === null || schema === undefined) return { "~standard": standardConfigValidator(fields) };
+  if (schema["~standard"]) return schema;
+  try {
+    schema["~standard"] = standardConfigValidator(fields);
+    return schema;
+  } catch {
+    if (schema.type === "object" && schema.fields) {
+      return { ...schema, "~standard": standardConfigValidator(fields) };
+    }
+    return schema;
+  }
+}
+
 /** Build either a real `Schema.object` or a metadata-only fallback from ONE field table. */
 export function buildConfigSchema(Schema, fields = CONFIG_SCHEMA_FIELDS) {
   if (Schema !== null && Schema !== undefined && typeof Schema.object === "function") {
@@ -93,7 +140,7 @@ export function buildConfigSchema(Schema, fields = CONFIG_SCHEMA_FIELDS) {
   return Object.freeze({ type: "object", fields: Object.freeze({ ...fields }) });
 }
 
-export const Config = buildConfigSchema(HostSchema);
+export const Config = withStandardSchema(buildConfigSchema(HostSchema));
 
 const MAX_PREVIEW_BYTES = 200 * 1024;
 const BINARY_SNIFF = /[\u0000-\u0008\u000E-\u001F]/;

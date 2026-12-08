@@ -243,7 +243,28 @@
           head.onFocus = ringOn;
           head.onBlur = ringOff;
           head.onClick = function () { props.onToggleCard(props.sessionId); };
-          head.onKeyDown = onActivate(function () { props.onToggleCard(props.sessionId); });
+          // O-07: the keyboard spelling of this header's right-click menu. The menu model is
+          // positioned from a clientX/clientY pair and needs the head as `currentTarget` (it is
+          // also the focus-return target), so the synthetic event carries the head's own rect —
+          // no extra state, no second code path. Enter/Space keep collapsing the card exactly as
+          // before; only the two dedicated menu keys branch off.
+          var activateCard = onActivate(function () { props.onToggleCard(props.sessionId); });
+          head.onKeyDown = function (event) {
+            if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey === true)) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (typeof props.onSessionMenu === "function") {
+                var rect = event.currentTarget.getBoundingClientRect();
+                props.onSessionMenu({
+                  currentTarget: event.currentTarget,
+                  clientX: rect.left + rect.width / 2,
+                  clientY: rect.bottom
+                }, session);
+              }
+              return;
+            }
+            activateCard(event);
+          };
           return head;
         })(),
           // The accent rail is a real element, not a border or an inset shadow: both of those
@@ -408,6 +429,12 @@
           title: entry.title || undefined,
           onMouseEnter: function (event) { event.currentTarget.style.background = S.menuHover; },
           onMouseLeave: function (event) { event.currentTarget.style.background = "transparent"; },
+          // O-05: ArrowDown moves DOM focus between these items, but without a focus style a
+          // keyboard reader was pressing Enter blind (WCAG 2.4.7). ringOn/ringOff draw the same
+          // theme-derived S.focusRing every other control uses, and the blur reset is the same
+          // imperative clear (React cannot reconcile an inline style it never wrote).
+          onFocus: ringOn,
+          onBlur: ringOff,
           onClick: function (event) {
             event.stopPropagation();
             props.onPick(entry.action);

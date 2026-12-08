@@ -399,7 +399,12 @@
         // The overlay lives inside the panel root (which is position:relative), so it cannot escape
         // the sidebar. maxHeight keeps a 43-extension project from covering the whole list; the
         // scroll happens inside it.
-        typePicker: Object.assign({ position: "absolute", zIndex: 78, left: "8px", right: "8px", padding: "8px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu }, scrollbarStyle(c)),
+        // O-02: the maxHeight the comment above always promised. Without it a 43-extension project
+        // made the overlay cover the whole column (the panel is one scrolling column), so its own
+        // "完成" foot slid out of reach and the only exit was to close and reopen the picker. The
+        // cap is viewport-relative and then absolute, so a short window keeps the foot reachable;
+        // the scroll happens INSIDE the overlay and the bar/list underneath never move.
+        typePicker: Object.assign({ position: "absolute", zIndex: 78, left: "8px", right: "8px", padding: "8px", borderRadius: c.radius.md, background: c.bg, border: "1px solid " + c.border, boxShadow: c.shadowMenu, maxHeight: "min(60vh, 420px)", overflowY: "auto" }, scrollbarStyle(c)),
         // outline:none suppresses the UA's heavy 2px box, which reads as an error state on a
         // popover. P1-05: focus is now drawn by ringOn/ringOff in 120-frame-inner.js using the
         // theme-derived S.focusRing, so the field has a visible focus state without that box.
