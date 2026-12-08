@@ -46,12 +46,12 @@
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.1"
 }
 ```
 
-1. 加上面这行依赖（`#v0.8.0` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
-   也发布了 npm 包，可以换成 `"dsh-doc-ledger": "0.8.0"`；
+1. 加上面这行依赖（`#v0.8.1` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
+   也发布了 npm 包，可以换成 `"dsh-doc-ledger": "0.8.1"`；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
 
@@ -60,7 +60,7 @@
 
 > 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入），
 > 只在 DSH `>=0.2.0-rc.1 <0.3.0-0` 上验证过；宿主改接口时这个插件需要跟着改。
-> 安装验收清单见 [`docs/acceptance-0.8.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.0.md)，它是 0.8.0 的发布门禁。
+> 安装验收清单见 [`docs/acceptance-0.8.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.1.md)，它是 0.8.1 的发布门禁。
 > 评审逐项落地情况（做了什么、怎么验、哪些明确没做及原因）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
 
 ## 它做什么
@@ -97,10 +97,10 @@
 所以不要把包直接 `cp` 进 `node_modules/`：下次启动它会消失。
 
 1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 里加一行 GitHub 托管依赖
-   （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.8.0` 固定版本，省掉 tag 就跟开发版）：
+   （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.8.1` 固定版本，省掉 tag 就跟开发版）：
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.0"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.1"
    ```
 
    想改代码或内网环境，就改成指向本地目录：
@@ -113,7 +113,7 @@
    少了 clone 仓库这一步；内网或镜像源上可能还没同步）：
 
    ```json
-   "dsh-doc-ledger": "0.8.0"
+   "dsh-doc-ledger": "0.8.1"
    ```
 
 2. 用运行时自带的 pnpm 安装（`<runtime>` 换成你的运行时目录；**复用已有的 store**，
@@ -195,7 +195,7 @@
   （关闭快照复用；QA 实测窗口从 24 s 回到 16 s，代价是放弃本轮省下的 CPU 与 `statSync`）。
   右键菜单里的「重新检查存在状态」会发 `force=1`，**同时清掉这层 stat 缓存**并立即重查
   （0.7.0 修的一致性问题）。
-- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（418 个 key），跟随宿主的界面语言；数据本身
+- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（420 个 key），跟随宿主的界面语言；数据本身
   （会话标题、文件名、路径、程序名）按原样显示、不翻译。实现与校验见 [`docs/i18n.md`](docs/i18n.md)。
 - **shell 产生的文件不算创建**：PTC 程序里用 `git diff > x.diff`、PowerShell 重定向、解压等命令写出的文件，
   没有路径参数可抓，只会因为后续被读而出现在「使用过」。要覆盖得让运行时把 Shell 的文件写入也报上来。
@@ -527,7 +527,7 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 | `GET /doc-ledger/api/openwith?path=` | `{ ok, data: { ext, apps: [{label, exe, isDefault, icon}], default } }`；不在台账里 403 |
 | `POST /doc-ledger/api/open?mode=open|reveal|choose&path=[&app=]` | 启动结果；`app` 必须在该扩展名的枚举结果里；GET 一律 405，不在台账里 403 |
 | `GET /doc-ledger/icon?path=<exe>` | 该程序的 32×32 PNG 图标（缓存在 `~/.dsh/doc-ledger-icons/`，只接受「打开方式」枚举过的程序） |
-| `GET /doc-ledger/api/config` | `{ debug, maxSessions, replayConcurrency, snapshotTtlMs, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, capabilities:{sessionQuery}, degraded[] }`；`replayConcurrency` 回报当前生效的冷重放并发（缺省 4，可由 `config.replayConcurrency` 在 1..16 间调整，便于 `timing=1` 真机测量）；面板用它显示实验性 / 平台 / 能力缺席提示。宿主版本号取不到（没有 API），所以不谎报「版本不兼容」 |
+| `GET /doc-ledger/api/config` | `{ ok, data: { debug, maxSessions, replayConcurrency, snapshotTtlMs, observed:{host,hasOrigin,origin,hasReferer,referer,secFetchSite,hasAuthCookie}, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, configContract, capabilities:{sessionQuery,webServer,logger}, degraded[] } }`；这是宿主的 `{ ok, data }` 包裹，上面列出的字段都在 `data` 上（与本表 `/api/all`、`/api/file`、`/api/openwith` 同形）。`observed` 是插件在这一条请求上**真正看到的** host / origin / referer / sec-fetch-site / 鉴权 cookie（逐个字段恒在，`null` 仅出现在不带请求构造载荷时），`configContract` 是 `"schemastery+standard"` / `"standard"` / `"none"` 三态之一（本进程实际能兑现的配置契约）；`replayConcurrency` 回报当前生效的冷重放并发（缺省 4，可由 `config.replayConcurrency` 在 1..16 间调整，便于 `timing=1` 真机测量）；面板用它显示实验性 / 平台 / 能力缺席提示。宿主版本号取不到（没有 API），所以不谎报「版本不兼容」 |
 
 所有路由先过同源校验（见「安全模型」），跨站请求直接 403。
 
@@ -762,7 +762,7 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
 
-未验证（0.8.0 发布门禁，逐项清单见 [`docs/acceptance-0.8.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.0.md)）：
+未验证（0.8.1 发布门禁，逐项清单见 [`docs/acceptance-0.8.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.1.md)）：
 
 - 真实 Cordis 运行时下的 slot props 与 iframe 挂载（无头回归用的是假 ctx + 真 `client.js`）；
 - 桌面版面板 UI 的加载：**链路本身已验证**（页面是 `dsh-app://app/`，宿主把 `/doc-ledger/*` 转发到回环端口，
@@ -851,7 +851,7 @@ tools/registry-check.mjs       市场条目：图标路径真实存在、awesome
 tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
 ```
 
-`npm test` 依次跑十五支检查（引擎 20 + 解码 13 + 路由/安全 59 + 操作记录 16 + 缓存 19 + 性能 8 + 客户端 114 + 主题 14 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 29 + 市场条目 4 + 报告 6 + 文档一致性 20 = **340 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 418 个 key。
+`npm test` 依次跑十五支检查（引擎 20 + 解码 13 + 路由/安全 59 + 操作记录 16 + 缓存 19 + 性能 8 + 客户端 114 + 主题 14 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 33 + 市场条目 4 + 报告 6 + 文档一致性 20 = **344 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 420 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 `npm run verify` 是本地的**单一验证门禁**：严格按 `npm run check`（全量 `node --check` 语法扫描）→

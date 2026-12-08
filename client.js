@@ -521,6 +521,8 @@ window.__ModuleLoader__.load({
       "filter.clearTitle": "清除类型与「已删除」筛选（搜索框里的词保留）",
       "filter.clearAria": "清除筛选条件",
       "filter.clear": "清除筛选",
+      "filter.resetAll": "全部重置",
+      "filter.resetAllTitle": "清除类型、视图与搜索词，连同搜索框内容一起清空",
       "condition.title": "生效条件",
       "condition.none": "无（未筛选）",
       "condition.scope": "范围：{scope}",
@@ -963,6 +965,8 @@ window.__ModuleLoader__.load({
       "filter.clearTitle": "Clear type / deleted filters (keeps the search text)",
       "filter.clearAria": "Clear filters",
       "filter.clear": "Clear filters",
+      "filter.resetAll": "Reset all",
+      "filter.resetAllTitle": "Clear type and view filters and the search term, including the search box",
       "condition.title": "Active conditions",
       "condition.none": "none (no filter)",
       "condition.scope": "scope: {scope}",
@@ -3724,6 +3728,13 @@ window.__ModuleLoader__.load({
       var node = track(event.currentTarget);
       node.style.boxShadow = "0 0 0 2px " + (S.focusRing || "rgba(79,124,247,0.55)");
     }
+    // T9-F2: transient menu items are unmounted when their popup closes; tracking them in
+    // HOVER_NODES would keep detached nodes alive until the next theme switch. Draw the same
+    // focus ring but never register the node — the ring is cleared by the item's own onBlur.
+    function ringOnEphemeral(event) {
+      var node = event.currentTarget;
+      node.style.boxShadow = "0 0 0 2px " + (S.focusRing || "rgba(79,124,247,0.55)");
+    }
     function ringOff(event) {
       event.currentTarget.style.boxShadow = "";
     }
@@ -4198,10 +4209,13 @@ window.__ModuleLoader__.load({
           onMouseEnter: function (event) { event.currentTarget.style.background = S.menuHover; },
           onMouseLeave: function (event) { event.currentTarget.style.background = "transparent"; },
           // O-05: ArrowDown moves DOM focus between these items, but without a focus style a
-          // keyboard reader was pressing Enter blind (WCAG 2.4.7). ringOn/ringOff draw the same
-          // theme-derived S.focusRing every other control uses, and the blur reset is the same
+          // keyboard reader was pressing Enter blind (WCAG 2.4.7). ringOnEphemeral/ringOff paint
+          // the same theme-derived S.focusRing every other control uses, except they do NOT
+          // register the node in HOVER_NODES: these menu items are short-lived, so tracking them
+          // would grow the set for the whole session. Persistent controls above keep ringOn, whose
+          // registration is what the theme-switch clean-up clears. The blur reset is the same
           // imperative clear (React cannot reconcile an inline style it never wrote).
-          onFocus: ringOn,
+          onFocus: ringOnEphemeral,
           onBlur: ringOff,
           onClick: function (event) {
             event.stopPropagation();
@@ -5907,7 +5921,7 @@ window.__ModuleLoader__.load({
                         title: app.exe,
                         role: "menuitem",
                         tabIndex: 0,
-                        onFocus: ringOn,
+                        onFocus: ringOnEphemeral,
                         onBlur: ringOff,
                         onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }),
                         onClick: function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }
@@ -5921,7 +5935,7 @@ window.__ModuleLoader__.load({
                       style: S.menuItem,
                       role: "menuitem",
                       tabIndex: 0,
-                      onFocus: ringOn,
+                      onFocus: ringOnEphemeral,
                       onBlur: ringOff,
                       onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }),
                       onClick: function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }
@@ -5930,7 +5944,7 @@ window.__ModuleLoader__.load({
                       style: S.menuItem,
                       role: "menuitem",
                       tabIndex: 0,
-                      onFocus: ringOn,
+                      onFocus: ringOnEphemeral,
                       onBlur: ringOff,
                       onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }),
                       onClick: function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }
@@ -6230,7 +6244,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-12-07 15:24";
+      var BUILD_TAG = "2026-12-08 15:55";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -7480,19 +7494,28 @@ window.__ModuleLoader__.load({
       var clearFamily = filters.clearFamily;
 
       /**
-       * One gesture, one reset (O-09).
+       * Full reset — every filter plus the search term (T9-F4).
        *
        * The type levels and the three view toggles are one gesture from the reader's point of
        * view, so they reset through the hook rather than through five separate setters that could
        * drift apart; the applied query is cleared and the search box's draft is invalidated in the
-       * same step. The condition bar's clear chip and the empty state's "clear filters" button
-       * both call THIS, so the two exits can never disagree about what "cleared" means.
+       * same step. Only the empty state's "reset all" button calls THIS: a 0-row list can be caused
+       * by the search term alone, so that exit must clear everything. The condition bar's own ×
+       * uses `clearFiltersKeepQuery` below and leaves the search term (and its draft) alone.
        */
       var clearAllFilters = function () {
         clearTypes();
         filters.clearViews();
         setQuery("");
         setSearchToken(searchToken + 1);
+      };
+
+      // T9-F4: the condition bar's × only removes what the bar itself lists (the type levels and
+      // the three view toggles); the search term has its own chip, so it is left alone. This is
+      // what `filter.clearTitle` ("keeps the search text") already promised.
+      var clearFiltersKeepQuery = function () {
+        clearTypes();
+        filters.clearViews();
       };
 
       /** Widen the all-sessions page and refetch it, keeping the current scroll target. */
@@ -7735,8 +7758,9 @@ window.__ModuleLoader__.load({
         : (coldLoad ? t("empty.loadingReplay") : t("preview.loading"));
       // O-09: a 0-row list under an active filter used to offer no way out except hunting for the
       // × at the far right of the condition bar. The empty state keeps its explanation verbatim
-      // and gains the SAME reset the condition bar's clear chip runs (`clearAllFilters`): one
-      // click clears the type levels, the three view toggles, the query and the search draft.
+      // and gains a FULL reset (`clearAllFilters`): one click clears the type levels, the three
+      // view toggles, the query AND the search draft. T9-F4: this exit is the "reset all" one, so
+      // its copy says so — the condition bar's × is the narrower "clear filters, keep the term".
       // `missingCurrent` is excluded — there the list is empty for a reason filters cannot fix.
       var emptyClear = cards.length > 0 || !ready || filterActive !== true || missingCurrent
         ? null
@@ -7744,14 +7768,14 @@ window.__ModuleLoader__.load({
           type: "button",
           style: Object.assign({}, S.filterAction, { marginTop: "10px" }),
           "data-empty-clear": "1",
-          title: t("filter.clearTitle"),
-          "aria-label": t("filter.clearAria"),
+          title: t("filter.resetAllTitle"),
+          "aria-label": t("filter.resetAll"),
           onMouseEnter: hoverOn,
           onMouseLeave: hoverOff,
           onFocus: ringOn,
           onBlur: ringOff,
           onClick: clearAllFilters
-        }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear"));
+        }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.resetAll"));
       var body = !ready
         ? h("div", {
           style: S.empty,
@@ -8229,12 +8253,20 @@ window.__ModuleLoader__.load({
       // has nothing to show and is omitted, along with the divider). Styles stay on S.filterBar with
       // a slightly tighter padding; no new style token is introduced.
       var barCompact = showFilterBar !== true;
+      // T9R2-1: the compact row exists only to keep "+ 添加类型" and the three view toggles
+      // reachable. Before data arrives (cold load) or on an empty ledger there is no type to add
+      // and every count is 0 — three dead chips are noise, not reachability. Mirror the pre-T7
+      // behaviour: keep the node at the same child index (so the list is never remounted) and hide
+      // it with display:none; `filterBarRef` stays valid for the picker's positioning.
+      var barNoTypes = barCompact === true && (ready !== true || categoryChips.length === 0);
       var barTypeChips = barCompact === true ? [typeAddNode] : typeBarRow;
       var filterBar = h("div", {
         ref: filterBarRef,
-        style: barCompact === true ? Object.assign({}, S.filterBar, { padding: "2px 8px" }) : S.filterBar,
+        style: barNoTypes === true
+          ? Object.assign({}, S.filterBar, { display: "none" })
+          : (barCompact === true ? Object.assign({}, S.filterBar, { padding: "2px 8px" }) : S.filterBar),
         "data-filter-bar": "1",
-        "data-filter-bar-compact": barCompact === true ? "1" : null
+        "data-filter-bar-compact": barCompact === true && barNoTypes !== true ? "1" : null
       },
         // ONE row, two groups. Type tokens and the view toggles answer different questions, so they
         // keep separate role=group containers (a screen reader names each), but they share a line:
@@ -8505,7 +8537,7 @@ window.__ModuleLoader__.load({
           onMouseLeave: hoverOff,
           onFocus: ringOn,
           onBlur: ringOff,
-          onClick: clearAllFilters
+          onClick: clearFiltersKeepQuery
         }, h("span", { style: S.filterActionGlyph, "aria-hidden": "true" }, "\u2715"), t("filter.clear")));
       }
       // Date basis and the copyable fix sit on their own full-width line. It is present whenever a

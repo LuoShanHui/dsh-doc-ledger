@@ -142,6 +142,33 @@ export function buildConfigSchema(Schema, fields = CONFIG_SCHEMA_FIELDS) {
 
 export const Config = withStandardSchema(buildConfigSchema(HostSchema));
 
+/**
+ * Which config contracts this process can actually honour, frozen at load time.
+ *
+ * `Config` above always carries a Standard Schema validator (`withStandardSchema` attaches
+ * `~standard` even to the metadata fallback), so a cordis >= 4.1 host can validate our config
+ * either way. What differs is the METADATA half: a real `Schema.object` only exists when the host
+ * exported cordis' Schemastery, and an older host still validates against that shape. Reporting a
+ * single state for both cases would hide exactly the fact this probe exists to expose, so the
+ * value is one of three strings:
+ *   - "schemastery+standard": the host exported `Schema.object` AND `~standard` is attached;
+ *   - "standard": no Schemastery in this host, the metadata fallback + `~standard` carry it;
+ *   - "none": no validator at all.
+ *
+ * "none" stays in the enum but is UNREACHABLE today: `withStandardSchema` returns
+ * `{"~standard": …}` for a null schema and mutates (or copies) every other shape, so
+ * `Config["~standard"]` can never be missing. The branch is kept so a future refactor that drops
+ * the fallback reports the truth instead of silently claiming "standard".
+ *
+ * This is a `/api/config` PAYLOAD field, not a config key: it never enters
+ * `CONFIG_SCHEMA_FIELDS`, `cordis.patch.yml` or the declared engines window.
+ */
+const CONFIG_CONTRACT = Config !== null && Config !== undefined && Config["~standard"] !== undefined
+  ? (HostSchema !== null && HostSchema !== undefined && typeof HostSchema.object === "function"
+    ? "schemastery+standard"
+    : "standard")
+  : "none";
+
 const MAX_PREVIEW_BYTES = 200 * 1024;
 const BINARY_SNIFF = /[\u0000-\u0008\u000E-\u001F]/;
 const LIVE_TTL_MS = 5000;
@@ -3281,6 +3308,10 @@ export function apply(ctx, config = {}) {
         electron: typeof process.versions.electron === "string"
       },
       compatibility: { dsh: PLUGIN_DSH_RANGE, os: PLUGIN_OS },
+      // Which config contracts this process honours (see CONFIG_CONTRACT). A payload field, not a
+      // config key: it answers "will the host's validator accept the Config shape we exported?"
+      // without changing the five tunables or the compatibility window.
+      configContract: CONFIG_CONTRACT,
       capabilities,
       degraded
     };

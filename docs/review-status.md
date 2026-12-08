@@ -1,7 +1,29 @@
-# 评审落地状态（0.7.0 / 0.8.0）
+# 评审落地状态（0.7.0 / 0.8.0 / 0.8.1）
 
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
+
+## 0.8.1（承接版 + 三条 P3 收口 · 未发布 / unreleased）
+
+0.8.1 是**承接版**：`v0.8.0` tag 落后 HEAD 六个提交，0.8.0 段里写的 12-04 / 12-06 改动没有进已发布的
+0.8.0 产物，随本版发布；同时在 `/api/config` 补一个配置契约探测字段。本版只改文档与版本号之外
+的五个客户端分片（字典 `10-locale.js`、交互 `90-widgets.js`、渲染层 `100-sections.js`、
+预览 `119-preview.js`、主视图 `120-frame-inner.js`）+ `index.js`，不动 `engines`、不发布。
+
+| 项 | 落点 | 验证 |
+|---|---|---|
+| T9-F2 短命节点不再登记 | `90-widgets.js` 新增 `ringOnEphemeral()`（不写 `HOVER_NODES`）；菜单项与预览下拉共 4 处改用它 | `client-core-check` 114 项；25 轮开关菜单的 Set 规模由 T4 实测 |
+| T9-F4 拆「保留搜索词」与「全部重置」 | `120-frame-inner.js` 新增 `clearFiltersKeepQuery()`；条件条 chip 只清类型 / 视图，0 行空态按钮清 query 与草稿并换「全部重置」文案 | `i18n-check` 420 keys / 364 referenced；真实点击行为由 T4 取证 |
+| T9R2-1 零数据 / 加载态不画死态行 | `barNoTypes` 守卫 → `display:none`，节点仍在树里 | `check:ui` 19 条无头契约；三态 `display` 读数由 T4 取证 |
+| `/api/config` 契约探测 | `index.js` 加载期定格 `CONFIG_CONTRACT`，载荷新增 `configContract` 三态 | `route-check` 仍 59 项；本机实跑取值 `standard` |
+| 兼容层承接 | `withStandardSchema()` / `standardConfigValidator()` 同时兼容 Schemastery 与 Standard Schema | `route-check` 的配置 schema 断言 |
+
+验证（当前）：`npm test` **344 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
+`npm run check:client` 逐字节一致；`docs/acceptance-0.8.1.md` 真机清单**未勾选**——
+A 层证据由 T4 采集，B/C 层需真机，本轮文档收尾**未实跑**。
+
+> **状态口径**：0.8.1 与 0.8.0 目前都是 unreleased（代码完成、无 `v0.8.1` tag、npm 未发布 0.8.1）。
+> 详见 `CHANGELOG.md` 顶部、`docs/release-v0.8.1.md` 与 `docs/acceptance-0.8.1.md`。
 
 ## 0.7.0（稳定版，代码完成 · 未发布 / unreleased）
 
@@ -27,7 +49,7 @@
 | ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 18 项（含 3 条不变式 + rev / channelRev 拆分） |
 | O06 状态机（可行内核 + 第一次切片） | `deriveViewState()` 收敛派生视图状态；`115-overlays.js` 移出抽屉 / 收藏 / 备注（`useState` 35 → 32） | `client-core-check` 3 组组合断言 + 1 条切片守卫 |
 
-验证（当前）：`npm test` **340 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
+验证（当前）：`npm test` **344 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.0.md` 真机清单**0 项勾选**。
 
 运行时性能优化（2026-11-30）：已完成产品裁决，**有条件放行**，见
@@ -35,8 +57,9 @@
 （3 条【验收】FAIL 如实保留，未恒真化）——放行是**产品决策覆盖验收结论，不是验收转绿**，
 不改变下一条的 unreleased 口径。
 
-> **状态口径**：两个版本的代码与自动断言都完成了，但**都没有真机验收、也没有 git tag**，
-> 因此都是 unreleased。详见 `CHANGELOG.md` 顶部与 `docs/acceptance-0.8.0.md`。
+> **状态口径**：三个版本的代码与自动断言都完成了，但**都没有真机验收**；`v0.8.0` 后来打了 tag
+> （落后 HEAD 六个提交，npm 也已发布 0.8.0），0.8.1 仍未 tag、未发布，因此都是 unreleased。
+> 详见 `CHANGELOG.md` 顶部与 `docs/acceptance-0.8.1.md`。
 
 ## 落地复核（2026-11-23）的整改
 
@@ -109,7 +132,7 @@ npm run verify
 `verify` 严格串行执行 `npm test` → `check:client` → `check:ui` → `acceptance:auto` → `check:docs`，
 并通过 `DOC_LEDGER_UI_PORT` 把两个会占用 UI 端口的步骤分到 8897 / 8898（并行会撞 `EADDRINUSE` 假红）。
 
-预期：`npm test` **340 项 / 15 支**、`check:ui` **19 条**、`check:client` 逐字节一致（23 分片）、
+预期：`npm test` **344 项 / 15 支**、`check:ui` **19 条**、`check:client` 逐字节一致（23 分片）、
 `acceptance:auto` A 层 **16 项 PASS** 并打印 `发布状态：pending N / 45 天`。
 任何一项非零退出都不要继续后面的发布步骤。
 

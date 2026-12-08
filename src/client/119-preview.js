@@ -311,7 +311,7 @@
                         title: app.exe,
                         role: "menuitem",
                         tabIndex: 0,
-                        onFocus: ringOn,
+                        onFocus: ringOnEphemeral,
                         onBlur: ringOff,
                         onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }),
                         onClick: function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }
@@ -325,7 +325,7 @@
                       style: S.menuItem,
                       role: "menuitem",
                       tabIndex: 0,
-                      onFocus: ringOn,
+                      onFocus: ringOnEphemeral,
                       onBlur: ringOff,
                       onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }),
                       onClick: function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }
@@ -334,7 +334,7 @@
                       style: S.menuItem,
                       role: "menuitem",
                       tabIndex: 0,
-                      onFocus: ringOn,
+                      onFocus: ringOnEphemeral,
                       onBlur: ringOff,
                       onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }),
                       onClick: function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }

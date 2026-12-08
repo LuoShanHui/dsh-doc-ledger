@@ -430,10 +430,13 @@
           onMouseEnter: function (event) { event.currentTarget.style.background = S.menuHover; },
           onMouseLeave: function (event) { event.currentTarget.style.background = "transparent"; },
           // O-05: ArrowDown moves DOM focus between these items, but without a focus style a
-          // keyboard reader was pressing Enter blind (WCAG 2.4.7). ringOn/ringOff draw the same
-          // theme-derived S.focusRing every other control uses, and the blur reset is the same
+          // keyboard reader was pressing Enter blind (WCAG 2.4.7). ringOnEphemeral/ringOff paint
+          // the same theme-derived S.focusRing every other control uses, except they do NOT
+          // register the node in HOVER_NODES: these menu items are short-lived, so tracking them
+          // would grow the set for the whole session. Persistent controls above keep ringOn, whose
+          // registration is what the theme-switch clean-up clears. The blur reset is the same
           // imperative clear (React cannot reconcile an inline style it never wrote).
-          onFocus: ringOn,
+          onFocus: ringOnEphemeral,
           onBlur: ringOff,
           onClick: function (event) {
             event.stopPropagation();

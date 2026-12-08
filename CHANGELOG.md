@@ -3,16 +3,60 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
+## [0.8.1] - 未发布（unreleased）
+
+> **状态：未发布。** 本版承接 `v0.8.0..HEAD` 的六个提交：`v0.8.0` tag 落在这批提交**之前**，
+> 所以 0.8.0 段里写的 12-04 / 12-06 改动（修复契约 v1.1、8 项交互优化、类型选择器与 P0 体验）
+> 实际**没有**进入已发布的 0.8.0 产物，随本版发布。代码与自动断言已完成
+> （`npm test` 344 项 / 15 支全绿、`check:ui` 19 条无头契约、`route-check` 59 项），但真机验收
+> （B 层桌面转发链路复核、C 层目视）尚未完成：git 没有 `v0.8.1` tag，npm 上也没有 0.8.1。
+> 逐项可勾选清单见 `docs/acceptance-0.8.1.md`。
+
+### Added
+
+- **`/api/config` 的配置契约探测字段 `configContract`**：加载期定格三态字符串
+  `"schemastery+standard"`（宿主导出了 `Schema.object` 且 `~standard` 已挂）/ `"standard"`
+  （无 cordis，元数据兜底 + `~standard` validator 扛）/ `"none"`（无任何校验器；当前不可达，
+  但枚举与分支保留）。它是**载荷字段、不是配置键**：`CONFIG_SCHEMA_FIELDS` 仍恰好五个键，
+  `cordis.patch.yml` 一字未改，`route-check` 的 59 项断言不因此增减。出问题时面板能自证
+  「宿主将用哪种契约校验我们的 Config」。
+- **两版 README 的 `/api/config` 载荷表同步**：补 `configContract` 与既有的 `observed`，
+  形状以本机实跑返回体为准（键序、嵌套、布尔名逐个对齐）。
+
+### Changed
+
+- **T9-F2 短命节点不再登记**：`90-widgets.js` 新增 `ringOnEphemeral()`——只写焦点环、
+  **不**把节点登记进 `HOVER_NODES`；菜单项与预览下拉共 4 处短命节点改用它。持久控件仍走
+  `ringOn()`，主题切换时 `clearHoverArtifacts()` 的清理语义不变。
+- **T9-F4「清除筛选」拆成两个动作**：条件条 chip 改走 `clearFiltersKeepQuery()`（只清类型与视图，
+  **保留**搜索词与搜索框草稿）；0 行空态的按钮继续走 `clearAllFilters()`，文案换成「全部重置」系。
+  字典新增 `filter.resetAll` / `filter.resetAllTitle`，key 数 418 → 420。chip 上原有的三个
+  `filter.clear*` key 原样保留，其「搜索框里的词保留」文案因此变真。
+- **T9R2-1 零数据 / 加载态不再画死态筛选行**：`barCompact === true`
+  且 `ready !== true || categoryChips.length === 0` 时给筛选行 `display:none`；节点仍留在树里
+  （`filterBarRef` 有效、根节点子索引不变），`deriveViewState()` 与 `showFilterBar` 的既有判据未动。
+
+### 承接（`v0.8.0..HEAD` 六提交）
+
+- **配置契约兼容层（cordis 4.1）**：`withStandardSchema()` 让同一份 `Config` 同时满足 Schemastery
+  与 Standard Schema——宿主导出 `Schema.object` 就就地附加 `~standard`，否则退回元数据兜底 +
+  validator；`standardConfigValidator()` 保留未知键、只补文档默认值、永不拒绝（运行时 clamp 仍是权威）。
+- **8 项客户端交互优化**与**类型选择器 / P0 体验修复**（12-04 / 12-06 两批）：逐条见
+  `docs/release-v0.8.1.md`；本段不重写 0.8.0 的历史条目，只做承接。
+
 ## [0.8.0] - 未发布（unreleased）
 
 > **状态：未发布。** 代码与自动断言已完成（`npm test` / `check:ui` / `check:client` 全绿，
 > `npm run acceptance:auto` A 层 16 项 PASS 并已在清单里勾选），但**真机收尾尚未完成**：
-> B 层（桌面 renderer 刷新后加载新 bundle + `observed` 取证）与 C 层人工目视仍空，git 也没有 `v0.8.0` tag。
+> B 层（桌面 renderer 刷新后加载新 bundle + `observed` 取证）与 C 层人工目视仍空，该段撰写时尚未打 `v0.8.0` tag。
 > 发布硬门禁是「真实 Cordis 安装 + **桌面转发链路复核**」——桌面版不是 `file://`，而是宿主私有协议
 > `dsh-app://app/`（2026-11-23 真机实测，见 Added 第一项）；复核产出物是 `docs/file-origin-sample.md`
 > （链路图 + 请求头形态表 + `observed` 取证）。**在 B/C 勾选与 tag 到位前，不按「已发布」口径对外。**
 >
 > 0.7.0 **不单独发版**，改动已并入 0.8.0（见下）；0.6.1 只打过 tag，未发 npm。
+>
+> **承接说明**：本段列出的 12-04 / 12-06 改动**实际随 0.8.1 发布**——`v0.8.0` tag 打在这批提交之前
+> （落后 HEAD 六个提交），已发布的 0.8.0 产物不含它们。本段其余条目按历史时点保留，不回填。
 
 **差异化版本：把引擎里早就算出来的数据交到用户手上（逐次操作时间轴、数据通道外显、跨会话归属、收藏 / 备注）。**
 对应评审报告 `dsh-doc-ledger-optimization-review-2026-11-20.md`（内部评审记录，不随 npm 包分发）的 0.8.0 清单（⑦ ⑨）。

@@ -429,6 +429,13 @@
       var node = track(event.currentTarget);
       node.style.boxShadow = "0 0 0 2px " + (S.focusRing || "rgba(79,124,247,0.55)");
     }
+    // T9-F2: transient menu items are unmounted when their popup closes; tracking them in
+    // HOVER_NODES would keep detached nodes alive until the next theme switch. Draw the same
+    // focus ring but never register the node — the ring is cleared by the item's own onBlur.
+    function ringOnEphemeral(event) {
+      var node = event.currentTarget;
+      node.style.boxShadow = "0 0 0 2px " + (S.focusRing || "rgba(79,124,247,0.55)");
+    }
     function ringOff(event) {
       event.currentTarget.style.boxShadow = "";
     }
