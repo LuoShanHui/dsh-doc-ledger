@@ -17,7 +17,7 @@ node tools/harness/server.mjs          # 或 npm run harness
 
 ## 无头回归（进 CI）
 
-`npm run check:ui` 用无头 Chrome / Edge 驱动同一个页面，断言 7 条用户可见契约：
+`npm run check:ui` 用无头 Chrome / Edge 驱动同一个页面，断言 19 条用户可见契约：
 默认简单筛选态与取消后无隐形筛选、主题只剩卡片 / 紧凑且切换不丢行、能力缺席时降级提示可见且
 预览回落到弹窗、排序菜单与拆分视图、点行只调一次 `openResource`（Shift+回车只开弹窗）、
 双语无裸 key、每张卡只有一个行 Tab 停靠点。
@@ -25,7 +25,17 @@ node tools/harness/server.mjs          # 或 npm run harness
 - 零 npm 依赖：Node 自带的 `WebSocket` 走 DevTools 协议，浏览器按 `DOC_LEDGER_BROWSER` /
   `CHROME_BIN` / 常见安装路径自动发现（Windows Edge/Chrome、Linux `google-chrome`、macOS）。
 - 找不到浏览器时脚本打印 `skip` 并 **退出 0**；设 `DOC_LEDGER_REQUIRE_UI=1` 可把它变成硬门禁。
-- CI 里这一步先设 `continue-on-error`（评审要求「先告警一个版本」），Windows leg 也跑同一套。
+- CI 里它是硬门禁（失败自动重试一次）；Windows leg 用 `DOC_LEDGER_REQUIRE_UI=1` 把「缺浏览器」判成失败。
+
+## 重拍 README 截图
+
+`node tools/harness/capture-screenshots.mjs`（可选 `--only=overview,filter,sort`）用同一套 harness +
+DevTools 协议生成 `docs/*.png`：7 个场景 × 中英 = 14 张主图（默认卡片主题），另加紧凑 / 暗色对照各一张
+（中英各一），共 18 张。`?scheme=dark` 模拟暗色宿主——它会在页面加载前定义与 DSH 同名的
+`--dsw-*` token，否则面板的 `var(--dsw-*)` 全落到浅色兜底，"暗色"只剩一圈深色页边。
+
+`--only=social` 另外排一张 1280×640 的 `docs/social-preview.png`（GitHub OG / 商店头图）：文字在浏览器里
+排版，面板截图以 data URI 内嵌，不需要任何外部素材。
 
 ## React 从哪来
 

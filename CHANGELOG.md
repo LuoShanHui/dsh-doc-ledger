@@ -35,6 +35,10 @@
 - **T9R2-1 零数据 / 加载态不再画死态筛选行**：`barCompact === true`
   且 `ready !== true || categoryChips.length === 0` 时给筛选行 `display:none`；节点仍留在树里
   （`filterBarRef` 有效、根节点子索引不变），`deriveViewState()` 与 `showFilterBar` 的既有判据未动。
+- **截图证据重拍（18 张 + OG 卡）**：14 张主图改用当前构建与默认的「卡片」主题，排序菜单不再是裸
+  `sort.*` key；另补紧凑主题与暗色对照各一组（中英各一），`screenshots.json` 与两版 README 图注同步。
+  1280×640 的 `docs/social-preview.png`（GitHub OG / 商店头图）同步换成本次构建。同时修掉 harness
+  预览正文里的 `# undefined`（`/api/file` 夹具把缺失的 `name` 直接拼进了标题）。
 
 ### 承接（`v0.8.0..HEAD` 六提交）
 

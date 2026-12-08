@@ -21,7 +21,10 @@ import { crc32, deflateSync } from "node:zlib";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = dirname(dirname(HERE));
 const PORT = Number(process.env.DOC_LEDGER_HARNESS_PORT || 8899);
-const NOW = Date.UTC(2026, 10, 6, 9, 0, 0);
+// Pinned by default so every check is deterministic. The screenshot capture overrides it to a
+// release-day stamp, so docs do not show a ledger that has been stale for weeks.
+const NOW = Number(process.env.DOC_LEDGER_HARNESS_NOW) || Date.UTC(2026, 10, 6, 9, 0, 0);
+const VERSION = JSON.parse(readFileSync(join(dirname(dirname(HERE)), "package.json"), "utf8")).version;
 
 /**
  * A 16x16 PNG of a solid tint, built with zlib only.
@@ -211,10 +214,35 @@ const ALL_FILES = SESSIONS.flatMap((s) => s.files);
  */
 const PREVIEW_LIMIT = 204800; // 200 KB, the host's documented default page size.
 const previewBodies = new Map();
+
+/** The wire shape omits `name` on purpose; the server still needs one for /api/file and drawers. */
+function displayName(file) {
+  const base = String(file.path || "").split(/[\\/]/).pop() || "file";
+  return base.replace(/\.[^.]+$/, "");
+}
+
 function previewBodyFor(file) {
   if (previewBodies.has(file.path)) return previewBodies.get(file.path);
-  const ascii = (value) => String(value).replace(/[^\x20-\x7e]/g, "?");
-  const lines = ["# " + ascii(file.name), "", "## " + ascii(file.path)];
+  // A plausible document, not filler: screenshots quote this text, and "# undefined" made the
+  // sample look broken. Byte offsets stay meaningful because the long tail below is ASCII.
+  const lines = [
+    "# " + displayName(file),
+    "",
+    "> 示例文档：正文超过 200 KB，用来验证截断、续读与编码回退。",
+    "",
+    "## 目标",
+    "",
+    "- 把下单与取消的状态迁移吸收到 `OrderDraft`，保留原有接口；",
+    "- 不改调用方，只在 `OrderService` 内部换实现。",
+    "",
+    "## 验证",
+    "",
+    "- 单测覆盖创建、取消、重复取消三条路径；",
+    "- 预演续读按钮：第二页必须真的比第一页长。",
+    "",
+    "## 附录：逐行样本（用于真实分页）",
+    ""
+  ];
   for (let i = 1; i <= 9000; i += 1) {
     lines.push(String(i).padStart(5, "0") + " | " + "0123456789".repeat(5));
   }
@@ -271,7 +299,7 @@ const server = createServer((req, res) => {
       data: {
         debug: false,
         maxSessions: 40,
-        plugin: { version: "0.8.0-harness" },
+        plugin: { version: VERSION + "-harness" },
         runtime: { platform: "win32", node: process.versions.node, electron: false },
         compatibility: { dsh: ">=0.2.0-rc.1 <0.3.0-0", os: ["win32"] },
         // The same shape the host reports (O01's capability table): every dependency is probed and
@@ -351,7 +379,7 @@ const server = createServer((req, res) => {
     if (hit === undefined) return json(res, 404, { ok: false, error: "台账里没有该文件的操作记录" });
     const group = (sessionId, reads, writes, base) => ({
       sessionId,
-      name: hit.name,
+      name: displayName(hit),
       via: hit.via || "dispatch",
       created: hit.created ?? null,
       reads,

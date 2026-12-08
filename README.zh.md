@@ -86,6 +86,11 @@
 | `docs/zh-session.png` | 会话卡片右键菜单：复制会话名称 / 会话 ID、跳转到这个会话 |
 | `docs/zh-sort.png` | 分区排序菜单：每个分区独立排序、再点一次切方向 |
 | `docs/en-overview.png` | **英文界面**（`?locale=en`）：同一份代码、同一份数据，只换语言 |
+| `docs/zh-compact.png` | **紧凑主题**（与默认「卡片」对照）：同一份数据、更高的信息密度 |
+| `docs/zh-dark.png` | **暗色**：跟随宿主明暗标记，卡片 / 边框 / 文字一起换色 |
+
+主图是默认的「卡片」主题；`zh-compact.png` 与 `zh-dark.png` 是同一份数据的两个对照，英文版同名 `en-*`。
+全部截图由 `tools/harness/capture-screenshots.mjs` 从本地 harness（真实 `client.js` + 合成台账）生成。
 
 截图里的工作区（`C:\work\demo-workspace`）、文档名和程序列表都是示例数据，
 不是任何人的真实项目。

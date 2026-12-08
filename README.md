@@ -114,6 +114,12 @@ language differs.
 | `docs/en-filter.png` | A type filter in effect: the armed tokens sit on the type row (`Code ▸ java 3`), the overlay drills family → extensions, the chosen chip turns blue |
 | `docs/en-session.png` | Session-card context menu: copy session name / session ID, jump to this session |
 | `docs/en-sort.png` | Per-section sort menu: each section sorts independently, clicking again reverses direction |
+| `docs/en-compact.png` | **Compact theme** (contrast with the default "card" theme): same data at a higher information density |
+| `docs/en-dark.png` | **Dark scheme**: follows the host's light/dark marker, cards, borders and text included |
+
+The seven primary shots use the default **card** theme; `en-compact.png` and `en-dark.png` are the same
+data in the other density and in dark mode (the Chinese editions are `zh-*`). All shots are produced by
+`tools/harness/capture-screenshots.mjs` from the local harness (real `client.js` + synthetic ledger).
 
 The workspace in the screenshots (`C:\work\demo-workspace`), the document names and the program list are
 all synthetic sample data, not anyone's real project.

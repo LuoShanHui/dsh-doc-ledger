@@ -10,7 +10,37 @@
        520px stage made narrow-window checks meaningless — the panel never shrank, so a
        toolbar overflow looked like a viewport-scroll artifact rather than a layout bug. */
     #root { width: min(520px, 100%); height: 760px; overflow: hidden; background: #ffffff; color: #1f2329; border-radius: 10px; }
+    html[data-ds-theme-source="dark"] #root { background: #0e1014; }
   </style>
+  <!--
+    ?scheme=dark models a dark host. It must run BEFORE client.js: the bundle builds its palette
+    when it loads, so an attribute set afterwards would leave the tokens light.
+  -->
+  <script>
+    // The real DSH dark theme also defines these custom properties. The harness has no host, so it
+    // defines the same set with the client's own dark literals (70-styles.js DARK) — otherwise every
+    // `var(--dsw-*)` falls back to its light literal and "dark" is only a darker page margin.
+    if (new URLSearchParams(location.search).get("scheme") === "dark") {
+      document.documentElement.setAttribute("data-ds-theme-source", "dark");
+      document.documentElement.style.colorScheme = "dark";
+      var DARK_VARS = {
+        "--dsw-alias-label-primary": "#e6e8ec",
+        "--dsw-alias-label-secondary": "#a3a9b3",
+        "--dsw-alias-bg-layer-1": "#1e2126",
+        "--dsw-alias-bg-layer-2": "#171a1e",
+        "--dsw-alias-bg-base": "#131518",
+        "--dsw-alias-bg-overlay": "#262a30",
+        "--dsw-alias-border-l1": "#343941",
+        "--dsw-alias-border-l2": "#444b55",
+        "--dsw-alias-brand-primary": "#6b93ff",
+        "--dsw-alias-state-info-primary": "#7fb3d9",
+        "--dsw-alias-state-error-primary": "#ff6b6b",
+        "--dsw-alias-state-success-primary": "#4ec9a0",
+        "--dsw-alias-state-warn-primary": "#e0a030"
+      };
+      for (var name in DARK_VARS) document.documentElement.style.setProperty(name, DARK_VARS[name]);
+    }
+  </script>
 </head>
 <body>
 <div id="root"></div>
@@ -37,6 +67,9 @@
 <script>
 (function () {
   var activeLocale = new URLSearchParams(location.search).get("locale") || "zh";
+  // ?scheme=dark models a dark host: the real DSH marks <html data-ds-theme-source="dark">, and the
+  // client builds its palette from that. Set before __bundle.apply() runs, or the tokens stay light.
+
   // ?capability=none models an older / restricted DSH build: the optional services are absent,
   // which the panel must turn into a visible degraded notice instead of a silent menu change.
   var capabilityNone = new URLSearchParams(location.search).get("capability") === "none";
