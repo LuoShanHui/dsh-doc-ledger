@@ -1,4 +1,4 @@
-# 桌面版链路验证记录（0.8.0 起持续复验，0.8.1 B 层）
+# 桌面版链路验证记录（0.8.0 起持续复验，0.8.2 B 层）
 
 > **状态：链路已验证（2026-11-23 真机只读实测）。** 本文件取代原来的「`file://` 请求头采样」模板——
 > 那个前提是错的：**桌面版不是 `file://`**，而是宿主私有协议 `dsh-app://app/`。
@@ -177,13 +177,13 @@ route-check + acceptance-auto + docs-consistency 后哈希不变）。
 - [x] 反向对照：请求带 `Origin: dsh-app://app` 应 200（`npm test` 的桌面断言已覆盖）
 - [x] 把差异补进本文件 §7
 
-## 7. 0.8.1 真机复验（2026-12-09）
+## 7. 0.8.2 真机复验（2026-12-09）
 
-环境：DSH Desktop `0.2.2-rc.5`、Electron `44.7.0`、Node `24.21.0`、运行态插件 `0.8.1`。
+环境：DSH Desktop `0.2.2-rc.5`、Electron `44.7.0`、Node `24.21.0`、运行态插件 `0.8.2`。
 
 - profile 安装为当前工作区 `file:` 依赖；实际安装的 `index.js` 含
   `file.via === "dispatch" || file.via === "code"` 闭集判据，`client.js` 为 **484405 B**。
-- 真实 `/api/config`：`plugin.version="0.8.1"`、`capabilities` 三项全 true、`degraded=[]`、
+- 真实 `/api/config`：`plugin.version="0.8.2"`、`capabilities` 三项全 true、`degraded=[]`、
   `configContract="standard"`。该宿主未导出 Schemastery，`"standard"` 是合法且可工作的真实态；
   `"schemastery+standard"` 不是唯一合格值。
 - 客户端日志：

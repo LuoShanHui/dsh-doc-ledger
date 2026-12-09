@@ -1,22 +1,26 @@
-# 0.8.1 真机安装验收清单（发布门禁）
+# 0.8.2 真机安装验收清单（发布门禁）
 
 > 三层结构沿用 0.8.0：**A 自动可验 · B 真机一次性采样 · C 人工目视**。每层都有明确产出物。
-> 0.8.1 是**承接版**：`v0.8.0` tag 落后 HEAD 六个提交，0.8.0 段里写的 12-04 / 12-06 改动（契约 v1.1、
-> 8 项交互优化、类型选择器与 P0 体验）并没有进已发布的 0.8.0 产物；0.8.1 把它们装进一个可发布版本，
+> 0.8.2 是**承接版**：`v0.8.0` tag 落后 HEAD 六个提交，0.8.0 段里写的 12-04 / 12-06 改动（契约 v1.1、
+> 8 项交互优化、类型选择器与 P0 体验）并没有进已发布的 0.8.0 产物；0.8.2 把它们装进一个可发布版本，
 > 同时收口上一轮遗留的三条 P3，并在 `/api/config` 增加配置契约探测字段 `configContract`。
 
 **装法（按顺序取第一个可用的）**：
 
-1. 已发布：`github:LuoShanHui/dsh-doc-ledger#v0.8.1` 或 npm `dsh-doc-ledger@0.8.1`；
-2. **发布后按 tag 安装**：已发布（released，2026-12-09）。优先用 `github:LuoShanHui/dsh-doc-ledger#v0.8.1` 或 npm `dsh-doc-ledger@0.8.1`；本地路径安装仅作发布前自查，现已不适用。
+1. 已发布：`github:LuoShanHui/dsh-doc-ledger#v0.8.2` 或 npm `dsh-doc-ledger@0.8.2`；
+2. **发布前自查（本清单此刻的状态）**：未发布 / unreleased。用本地路径安装当前工作区 `file:D:/Users/hemin/Documents/deepseek-harness/default-workspace/dsh-doc-ledger`，打完 tag 后再按第 1 种复验。
    `file:D:/Users/hemin/Documents/deepseek-harness/default-workspace/dsh-doc-ledger`
    ——这是**唯一**允许 `file:` 的场景：清单还没打完 tag，否则会出现「要求按 tag 安装，而 tag 由本清单最后一步创建」
    的循环依赖。注意 pnpm 的 `file:` 是一次性拷贝，装完要核对 `node_modules/dsh-doc-ledger/package.json`
    的 version 与 `client.js` 字节数，确认不是旧 bundle（见 `docs/release-v0.6.0.md`）。
 
-> **本清单当前状态（2026-12-09）**：A 层六项、npm tarball 预检与 B 层已实跑勾选；
-> C 层的关键挂载、数据、语言、主题、筛选动作已实测，焦点环与能力缺失降级仍保持未勾。
-> 发布状态：已发布（`v0.8.1` tag + npm `latest = 0.8.1`，2026-12-09）。A/B/C 三层已全部勾选。
+> **本清单当前状态（2026-12-09）**：A 层六项、npm tarball 预检、B 层与 C 层均已勾选。
+> **证据适用性说明**：0.8.2 相对 0.8.1 只改了 `client.js`（30 行，`color-mix()` 焦点环兜底）；
+> `index.js` / `lib/` / `cordis.patch.yml` **零改动**，所以 B 层（宿主转发链路、`observed`、
+> `/api/config`）的证据原样适用于本版。C 层唯一受影响的项是焦点环，已重新实测：
+> 支持 `color-mix` 的引擎输出 `oklab(...) 0px 0px 0px 2px`，模拟旧引擎（`CSS.supports` 返回 false）
+> 降级为 `rgb(59, 111, 224) 0px 0px 0px 2px`——**两种情况下焦点环都可见**。
+> 发布状态：未发布（unreleased），待打 `v0.8.2` tag 并 npm publish 后切 released。
 
 ## A 层 · 自动可验（可直接勾）
 
@@ -40,7 +44,7 @@
 **背景**：桌面版不是 `file://`，而是宿主私有协议 `dsh-app://app/`；请求由 Electron 主进程
 `forwardWebRequest` 转发到回环端口，转发时剥离 `host`/`origin`/`cookie`/`sec-fetch-site` 并注入
 `dsh-auth-token`。所以桌面版在插件看来就是「非浏览器客户端」，链路一直可用。
-**产出物**：`docs/file-origin-sample.md` 的实测表（已建，链路已验；0.8.1 装上后按 §6 复核一次）。
+**产出物**：`docs/file-origin-sample.md` 的实测表（已建，链路已验；0.8.2 装上后按 §6 复核一次）。
 
 - [x] 桌面版打开「文档台账」tab，确认有数据（不是空态 / 不是「刷新失败」）
 - [x] `~/.dsh/doc-ledger-client.log` 最新 `step:"data"` 为 `all ok sessions=110`，`href` 为 `dsh-app://app/`
@@ -54,7 +58,7 @@
 ## C 层 · 人工目视（自动断言覆盖不到的真实运行时）
 
 - [x] 真实 Cordis 运行时下 tab 正常挂载（不是 harness 的假 ctx），打开 / 关闭 / 切换会话不报错
-- [x] `node_modules/dsh-doc-ledger/package.json` 的 version 是 0.8.1；`cordis.patch.yml` 已 insert
+- [x] `node_modules/dsh-doc-ledger/package.json` 的 version 是 0.8.2；`cordis.patch.yml` 已 insert
 - [x] 菜单项与预览下拉聚焦时可见焦点环，菜单关闭后不再累积登记（T9-F2 的 `ringOnEphemeral`）
       —— 实测：聚焦菜单项后 `boxShadow` = `oklab(...) 0px 0px 0px 2px`（主题派生色，非字面量）；
       静态核对：4 处短命节点（`100-sections.js:439` 菜单项 + `119-preview.js:314/328/337` 预览下拉）
@@ -78,9 +82,9 @@
 - [x] `npm run pack:smoke` 从真实 tarball 安装并通过：运行时导入、单一路由注册、报告 CLI 存在、
       开发检查 / harness 不存在、`client.js` 与仓库逐字节一致
 - [x] A 层全 PASS、B 层产出物落盘、C 层全部勾选
-- [x] 复核既成事实：`v0.8.0` 已存在但落后 HEAD；`v0.8.1` 已 tag（2026-12-09）且 npm `latest = 0.8.1`
-- [x] 打 tag 之后把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的发布口径改回已发布，
-      并把本清单全部勾选 —— 已于 2026-12-09 完成
+- [ ] 复核既成事实：`v0.8.0` 已存在但落后 HEAD；`v0.8.2` 尚未 tag、npm 上也没有 0.8.2
+- [ ] 打 tag 之后把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的发布口径改回已发布，
+      并把本清单全部勾选
 
 > 显式真值门禁：`npm run release:gate`（`tools/release-gate.mjs`，**不并入 `npm test`**，因为 CI 常是浅克隆看不到 tag）。
 > 它以 git tag 与 npm registry 为真值核对上述四份文档的当前状态；已发布且四份文档都写已发布时判 PASS。

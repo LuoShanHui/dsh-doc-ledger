@@ -27,11 +27,11 @@
 
 ## 当前版本与平台口径
 
-- 当前版本 **0.8.1（已发布 2026-12-09，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
+- 当前版本 **0.8.2（未发布 / unreleased）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
   awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
   **不要在上架材料里写「已完成 / 已发布」**：真机验收清单尚未勾选；`v0.8.0` tag 已存在但**落后 HEAD 六个提交**
-  （0.8.0 段里写的 12-04 / 12-06 改动实际随 0.8.1 发布），`v0.8.1` 尚未 tag、npm 上也没有 0.8.1。
-  提交 PR 前先完成 `docs/acceptance-0.8.1.md` 并打 `v0.8.1` tag。
+  （0.8.0 段里写的 12-04 / 12-06 改动实际随 0.8.2 发布），`v0.8.2` 尚未 tag、npm 上也没有 0.8.2。
+  提交 PR 前先完成 `docs/acceptance-0.8.2.md` 并打 `v0.8.2` tag。
 - **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间
   `dsh: >=0.2.0-rc.1 <0.3.0-0`。市场描述保留这两个限定，不要写成跨平台/稳定版。
 - 静态报告（`node tools/report.mjs`）不需要安装插件，是离线归档兜底。
@@ -49,8 +49,8 @@
    README 引用的 18 张截图与 `docs/i18n.md` / `docs/i18n-strings.md` 会随包发布，验收清单、评审记录、
    检查脚本与 harness 则刻意不进包；
 3. `npm login`（账号需开 2FA）→ `npm publish --access public`；
-4. 校验：`npm view dsh-doc-ledger version` 应回 **0.8.1**（发布前 registry 上是上一个已发布版本 0.8.0）。
-   **注意**：`v0.8.0` tag 已存在但落后 HEAD 六个提交，0.8.1 尚未 tag、也未真机验收——
+4. 校验：`npm view dsh-doc-ledger version` 应回 **0.8.2**（发布前 registry 上是上一个已发布版本 0.8.0）。
+   **注意**：`v0.8.0` tag 已存在但落后 HEAD 六个提交，0.8.2 尚未 tag、也未真机验收——
    `npm publish` 之前必须先完成验收清单，否则发布的版本号会与仓库里「已验收」的证据对不上。
 
 包名 `dsh-doc-ledger` 已占用（本仓库发布），`repository` 指向本仓库，市场会自动关联。

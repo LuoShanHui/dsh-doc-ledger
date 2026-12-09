@@ -48,17 +48,17 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.1"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
 }
 ```
 
-> **Release status:** `0.8.1` is not published yet. Until `v0.8.1` and the npm package exist,
+> **Release status:** `0.8.2` is not published yet. Until `v0.8.2` and the npm package exist,
 > use the local-path install in the acceptance checklist instead of the tag/npm spec above.
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
-1. Add the dependency line above (`#v0.8.1` pins the version; drop the tag to track the latest commit).
-   It is also published to npm, so `"dsh-doc-ledger": "0.8.1"` works too.
+1. Add the dependency line above (`#v0.8.2` pins the version; drop the tag to track the latest commit).
+   It is also published to npm, so `"dsh-doc-ledger": "0.8.2"` works too.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
@@ -72,7 +72,7 @@ under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
 > injection) and has only been verified on DSH `>=0.2.0-rc.1 <0.3.0-0`. When the host changes those
 > interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.8.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.1.md) — is the 0.8.1 release gate.
+> [`docs/acceptance-0.8.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.2.md) — is the 0.8.2 release gate.
 > [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
 
 ## What it does
@@ -138,10 +138,10 @@ start.
 
 1. Add one GitHub-hosted dependency to the `dependencies` of
    `~/.dsh/profiles/<profile>/package.json` (pnpm clones the repo itself, **no local clone needed**;
-   `#v0.8.1` pins the version, dropping the tag tracks the development head):
+   `#v0.8.2` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.1"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -154,7 +154,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.8.1"
+   "dsh-doc-ledger": "0.8.2"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -870,8 +870,8 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified (the 0.8.1 release gate; see the itemised checklist in
-[`docs/acceptance-0.8.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.1.md)):
+Not verified (the 0.8.2 release gate; see the itemised checklist in
+[`docs/acceptance-0.8.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.2.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);

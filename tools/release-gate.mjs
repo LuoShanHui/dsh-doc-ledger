@@ -136,7 +136,7 @@ export function evaluateReleaseState({ tagPresent, npmPresent, claims }) {
     } else if (published && claim !== "released") {
       status = "FAIL";
       guidance.push("tag 与 npm 均已发布 " + VERSION + "，但文档仍写未发布：取得用户授权后按 A1 切到 released 终态并收尾验收清单（不得为迁就文档回滚 tag/publish）。");
-      guidance.push("同时按 A2 核对已发布包是否含当前 HEAD 的修复；落后则需要用户授权后发 0.8.1。");
+      guidance.push("同时按 A2 核对已发布包是否含当前 HEAD 的修复；落后则需要用户授权后发 0.8.2。");
     } else if (!published && claim !== "unreleased") {
       status = "FAIL";
       guidance.push("文档自称已发布，但 git tag 与 npm 都没有 " + VERSION + "：先把文档切回 unreleased，或完成真实发布。");

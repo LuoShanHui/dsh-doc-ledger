@@ -1,9 +1,9 @@
-# v0.8.1 · 承接版：三条 P3 收口与配置契约探测
+# v0.8.2 · 承接版：三条 P3 收口与配置契约探测
 
-[English](release-v0.8.1.en.md) · **中文**
+[English](release-v0.8.2.en.md) · **中文**
 
 0.8.0 的 tag 落在这批提交之前：0.8.0 段里写的 12-04 / 12-06 改动（修复契约 v1.1、8 项交互优化、
-类型选择器与 P0 体验）并没有进入已发布的 0.8.0 产物。0.8.1 把它们装进一个可发布版本，同时收口
+类型选择器与 P0 体验）并没有进入已发布的 0.8.0 产物。0.8.2 把它们装进一个可发布版本，同时收口
 上一轮遗留的三条 P3，并在 `/api/config` 补一个配置契约探测字段。
 
 ## 改了什么
@@ -31,12 +31,12 @@
 ## 升级提示
 
 ```json
-"dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.1"
+"dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
 ```
 
-或 npm：`"dsh-doc-ledger": "0.8.1"`。
+或 npm：`"dsh-doc-ledger": "0.8.2"`。
 
-> 0.8.1 修改了 `lib/ledger.js` 的无证据通道判定，引擎指纹会变化；从 0.8.0 或更早版本升级
+> 0.8.2 修改了 `lib/ledger.js` 的无证据通道判定，引擎指纹会变化；从 0.8.0 或更早版本升级
 > 都会有一次缓存重放。之后 `via` 随缓存落盘，不再重复支付这次成本。
 
 ## 用户可见行为变更（P3 收口）
@@ -66,9 +66,9 @@
 仍未实跑（不据此推断通过）：
 
 - **Firefox / Safari 跨引擎复测**：F3 / F5 的「不成立」只对 Chromium 成立，不得外推；DSH 桌面宿主是 Electron/Chromium，主路径已覆盖。
-- **发布动作本身**（`npm publish` / `git tag v0.8.1` / `git push`）：真值仍是 `tag=absent` / `npm=unpublished`。
+- **发布动作本身**（`npm publish` / `git tag v0.8.2` / `git push`）：真值仍是 `tag=absent` / `npm=unpublished`。
 
 真实 Cordis / 桌面版（`dsh-app://app/`）已实跑：tab 挂载、当前 / 全部会话、语言与主题切换、
 推断行无预览入口、`/api/config.configContract === "standard"` 均通过；该真实宿主未导出 Schemastery，
 因此 `"standard"` 是合法终态。证据见 `docs/file-origin-sample.md` §7。
-逐项可勾选清单见 [`acceptance-0.8.1.md`](acceptance-0.8.1.md)。
+逐项可勾选清单见 [`acceptance-0.8.2.md`](acceptance-0.8.2.md)。

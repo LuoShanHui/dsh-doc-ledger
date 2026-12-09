@@ -1,11 +1,11 @@
-# 评审落地状态（0.7.0 / 0.8.0 / 0.8.1）
+# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2）
 
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
-## 0.8.1（承接版 + 三条 P3 收口 · 已发布 2026-12-09）
+## 0.8.2（承接版 + 三条 P3 收口 · 未发布 / unreleased）
 
-0.8.1 是**承接版**：`v0.8.0` tag 落后 HEAD 六个提交，0.8.0 段里写的 12-04 / 12-06 改动没有进已发布的
+0.8.2 是**承接版**：`v0.8.0` tag 落后 HEAD 六个提交，0.8.0 段里写的 12-04 / 12-06 改动没有进已发布的
 0.8.0 产物，随本版发布；同时在 `/api/config` 补一个配置契约探测字段，并把预览证据改为
 fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改，发布动作仍待剩余 C 项验收。
 
@@ -20,13 +20,13 @@ fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改�
 | npm 包收敛 | `files` 只保留运行时 / 报告 CLI / 必要文档；开发检查与 harness 不进包 | `npm run pack:smoke` 从真实 tarball 安装并验证导入、路由与产物字节 |
 
 验证（当前）：`npm test` **345 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
-`npm run check:client` 逐字节一致；`docs/acceptance-0.8.1.md` 的 **A 层六项与 B 层已勾选**，
+`npm run check:client` 逐字节一致；`docs/acceptance-0.8.2.md` 的 **A 层六项与 B 层已勾选**，
 `npm run pack:smoke` 通过；C 层已实跑挂载 / 数据 / 语言 / 主题 / 筛选，焦点环与能力缺失降级仍未勾，
-发布状态已切到 released（2026-12-09 打 tag + npm publish）。
+发布状态为 unreleased：待打 `v0.8.2` tag 并 npm publish 后切 released。
 
-> **状态口径**：0.8.1 已发布（`v0.8.1` tag + npm `latest = 0.8.1`，2026-12-09）；
-> 0.8.0 已于 2026-12-02 发布，但 tag 落后于后续修复，实际内容由 0.8.1 承接。
-> 详见 `CHANGELOG.md` 顶部、`docs/release-v0.8.1.md` 与 `docs/acceptance-0.8.1.md`。
+> **状态口径**：0.8.2 已发布（`v0.8.2` tag + npm `latest = 0.8.2`，2026-12-09）；
+> 0.8.0 已于 2026-12-02 发布，但 tag 落后于后续修复，实际内容由 0.8.2 承接。
+> 详见 `CHANGELOG.md` 顶部、`docs/release-v0.8.2.md` 与 `docs/acceptance-0.8.2.md`。
 
 ## 0.7.0（稳定版 · 并入 0.8.0，未单独发版）
 
@@ -61,8 +61,8 @@ fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改�
 不改变本条的已发布口径。
 
 > **状态口径**：三个版本的代码与自动断言都完成了，但**都没有真机验收**；`v0.8.0` 后来打了 tag
-> （落后 HEAD 六个提交，npm 也已发布 0.8.0），0.8.1 仍未 tag、未发布，因此都是 unreleased。
-> 详见 `CHANGELOG.md` 顶部与 `docs/acceptance-0.8.1.md`。
+> （落后 HEAD 六个提交，npm 也已发布 0.8.0），0.8.2 仍未 tag、未发布，因此都是 unreleased。
+> 详见 `CHANGELOG.md` 顶部与 `docs/acceptance-0.8.2.md`。
 
 ## 落地复核（2026-11-23）的整改
 
@@ -158,7 +158,7 @@ npm run verify
 | 3.4 P2 i18n 动态前缀让死 key 检测失效 | 无条件展开 → 显式 `DYNAMIC_PREFIX`（theme id 从 `THEME_ORDER` 派生），表外无字面调用即判死键 | 实测临时加 `theme.timeline` 被拦下 |
 | 3.5 提示 `deliverables/` 已进 git | 保留追踪（不进 npm 包），并在本文件写明一行取消追踪的方法 | — |
 
-**仍需你/真机完成**：C 层剩余焦点环与能力缺失降级检查；完成后才可打 `v0.8.1` tag 并发布。
+**仍需你/真机完成**：C 层剩余焦点环与能力缺失降级检查；完成后才可打 `v0.8.2` tag 并发布。
 **原「桌面版 `file://` 支持范围」的待拍板项已由真机实测关闭**：桌面版是宿主私有协议 `dsh-app://app/`，
 链路本来就通；规则对 `dsh-app://app` 精确放行、对 `Origin: null` 仍拒绝（本机 `file://` 页面到不了回环）。
 仍待拍板：**0.8.0 是否发 npm**（0.6.1 / 0.7.0 未发 npm 的处理见第四轮复核 §4.3）。

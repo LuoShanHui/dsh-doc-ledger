@@ -1,10 +1,10 @@
-# v0.8.1 — a carrying release: three P3 closures and a config-contract probe
+# v0.8.2 — a carrying release: three P3 closures and a config-contract probe
 
-[Chinese](release-v0.8.1.md) · **English**
+[Chinese](release-v0.8.2.md) · **English**
 
 The 0.8.0 tag was cut before this batch: the 12-04 / 12-06 changes written into the 0.8.0 section
 (contract v1.1, eight client interaction fixes, the type picker and the P0 experience fixes) never
-reached the published 0.8.0 artifact. 0.8.1 puts them into one releasable version, closes the three
+reached the published 0.8.0 artifact. 0.8.2 puts them into one releasable version, closes the three
 P3 items left over from the previous round, and adds a config-contract probe to `/api/config`.
 
 ## What changed
@@ -36,12 +36,12 @@ P3 items left over from the previous round, and adds a config-contract probe to 
 ## Upgrading
 
 ```json
-"dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.1"
+"dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
 ```
 
-Or from npm: `"dsh-doc-ledger": "0.8.1"`.
+Or from npm: `"dsh-doc-ledger": "0.8.2"`.
 
-> 0.8.1 changes the no-evidence channel rule in `lib/ledger.js`, so the engine fingerprint moves.
+> 0.8.2 changes the no-evidence channel rule in `lib/ledger.js`, so the engine fingerprint moves.
 > Upgrading from 0.8.0 or older pauses once for a cache replay; afterwards `via` is persisted with
 > the cache, so the cost does not recur.
 
@@ -81,11 +81,11 @@ Still not run (not evidence of passing):
 
 - **Firefox / Safari cross-engine re-test**: the F3 / F5 "does not happen" result holds for Chromium only and
   must not be extrapolated; the DSH desktop host is Electron/Chromium, which the run did cover.
-- **The release actions themselves** (`npm publish` / `git tag v0.8.1` / `git push`): the truth is still
+- **The release actions themselves** (`npm publish` / `git tag v0.8.2` / `git push`): the truth is still
   `tag=absent` / `npm=unpublished`.
 
 A real Cordis and desktop (`dsh-app://app/`) run now covers tab mount, current/all sessions, language and
 theme switching, inferred rows without a preview action, and
 `/api/config.configContract === "standard"`. That host does not export Schemastery, so `"standard"` is a
 legitimate final state. Evidence is in `docs/file-origin-sample.md` section 7.
-The itemised checklist is [`acceptance-0.8.1.md`](acceptance-0.8.1.md).
+The itemised checklist is [`acceptance-0.8.2.md`](acceptance-0.8.2.md).
