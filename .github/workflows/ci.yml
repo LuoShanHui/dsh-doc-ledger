@@ -33,7 +33,16 @@ jobs:
       - name: syntax check
         run: npm run check
       - name: regression tests
-        run: npm test
+        shell: bash
+        run: |
+          # Surface the failing assertion as a workflow annotation so the reason is readable
+          # without downloading the raw log (which needs repo auth).
+          set -o pipefail
+          npm test 2>&1 | tee /tmp/npm-test.log || {
+            msg=$(grep -m1 -A3 'AssertionError\|Error:' /tmp/npm-test.log | head -c 900 | tr '\n' ' ')
+            echo "::error title=npm test failed::$msg"
+            exit 1
+          }
       # O07: the harness is the project's only UI verification, so the twelve key paths are driven
       # headlessly. Chrome is preinstalled on GitHub runners; the script skips (exit 0) when no
       # Chromium-family binary is found, which is why this leg cannot be the hard gate.
@@ -73,9 +82,16 @@ jobs:
         env:
           DOC_LEDGER_REQUIRE_UI: "1"
         run: |
-          npm run check:ui
+          $log = Join-Path $env:TEMP "check-ui.log"
+          npm run check:ui *>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) {
             Write-Host "::warning::UI regression failed; retrying once before failing the job"
-            npm run check:ui
-            if ($LASTEXITCODE -ne 0) { exit 1 }
+            npm run check:ui *>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) {
+              $hit = Select-String -Path $log -Pattern 'x |failed -|Error:|AssertionError' | Select-Object -First 4
+              $msg = ($hit | ForEach-Object { $_.Line.Trim() }) -join ' | '
+              if ($msg.Length -gt 900) { $msg = $msg.Substring(0, 900) }
+              Write-Host "::error title=check:ui failed::$msg"
+              exit 1
+            }
           }
