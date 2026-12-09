@@ -253,6 +253,26 @@ check("样式对象不混用 font 简写与 fontWeight（React 会警告且切�
   assert.deepEqual(bad, [], "源码里仍有同一行 font 简写 + fontWeight：" + bad.slice(0, 3).join(" | "));
 });
 
+check("color-mix 不受支持时焦点环降级为纯色（不能让整条 box-shadow 被丢弃）", () => {
+  // CI (2026-12-09) failed every focus-ring contract on a Windows runner whose Edge predates
+  // `color-mix()`: an unsupported colour function invalidates the WHOLE declaration, so
+  // `box-shadow: 0 0 0 2px color-mix(...)` renders no ring — and the JS-side
+  // `S.focusRing || fallback` in 90-widgets cannot help, because the string is non-empty.
+  // The fix is a support probe; this pins it.
+  assert.equal(typeof sandbox.supportsColorMix, "function", "必须存在 color-mix 支持性探测");
+  // The vm sandbox has no `CSS`, i.e. exactly the unsupported case.
+  assert.equal(sandbox.supportsColorMix(), false, "无 CSS.supports 的环境必须判定为不支持");
+  for (const id of themes) {
+    const ring = sandbox.STYLE_THEMES[id]().focusRing;
+    assert.ok(typeof ring === "string" && ring.length > 0, id + ".focusRing 必须非空");
+    assert.equal(/color-mix/.test(ring), false,
+      id + ".focusRing 在无 color-mix 支持时不得输出 color-mix(...)，否则整条声明会被丢弃：" + ring);
+    // It must still be a usable colour, not an empty/transparent placeholder.
+    assert.equal(/^(#|rgb|hsl)/i.test(ring) || /^var\(/.test(ring), true,
+      id + ".focusRing 降级后必须是可用颜色：" + ring);
+  }
+});
+
 for (const [name, body] of cases) {
   body();
   console.log("  · " + name);

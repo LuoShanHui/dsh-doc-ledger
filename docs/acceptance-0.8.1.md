@@ -24,7 +24,7 @@
 并打印逐项 PASS/FAIL。**全部 PASS 才勾这一层**（否则不要勾）。
 
 - [x] `npm run acceptance:auto` 输出「A 层全部通过」（当前 16 项）
-- [x] `npm test` 全绿：**344 项 / 15 支**，其中 docs consistency 20、i18n 420 keys / 364 referenced、release notes 33
+- [x] `npm test` 全绿：**345 项 / 15 支**，其中 docs consistency 20、i18n 420 keys / 364 referenced、release notes 33
 - [x] `npm run check:ui` 全绿：19 条用户可见契约
 - [x] `node tools/route-check.mjs` 59 项全绿——同一 `/api/config` 检查块已断言
       `configContract` 三态与 `Config["~standard"]` 默认值 / 未知键 / 非法输入，不新增检查块
@@ -32,7 +32,7 @@
 - [x] `node tools/build-client.mjs --check` 报 up to date，且 `git diff client.js` 由构建产生（无手改）
 
 > 实跑状态（2026-12-09）：`npm run verify` 六道门禁全部通过，`acceptance:auto` A1–A16 全 PASS；
-> `npm test` **344 项 / 15 支**、`check:ui` 19 条、`route-check` 59 项、`check:client`
+> `npm test` **345 项 / 15 支**、`check:ui` 19 条、`route-check` 59 项、`check:client`
 > 484405 B / 23 分片均 exit 0。
 
 ## B 层 · 桌面版链路验证（唯一的安全采样门禁）

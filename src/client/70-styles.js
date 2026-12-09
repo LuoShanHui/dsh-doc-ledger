@@ -77,6 +77,28 @@
      * the harness, where no host defines them — and those fallbacks are the only reason the
      * light/dark tables below still exist.
      */
+    /**
+     * Does this engine understand `color-mix()`?
+     *
+     * Measured 2026-12-09 in CI: an unsupported colour function does not fall back — the browser
+     * drops the entire declaration, so `box-shadow: 0 0 0 2px color-mix(...)` yields no ring at all.
+     * A JS `value || fallback` cannot help, because the string is non-empty and the rejection happens
+     * inside the CSS engine. Probe once at module scope; `CSS.supports` exists in every context this
+     * runs in (Chromium, the headless harness, and the static report's own page).
+     */
+    var COLOR_MIX_SUPPORTED = (function () {
+      try {
+        if (typeof CSS === "undefined" || CSS === null || typeof CSS.supports !== "function") return false;
+        return CSS.supports("color", "color-mix(in oklab, red 50%, transparent)") === true;
+      } catch (error) {
+        return false;
+      }
+    })();
+    /** True when `color-mix()` produces a usable colour here. */
+    function supportsColorMix() {
+      return COLOR_MIX_SUPPORTED === true;
+    }
+
     var HOST = {
       text: "var(--dsw-alias-label-primary, #1c1f23)",
       textDim: "var(--dsw-alias-label-secondary, #5c626b)",
@@ -553,7 +575,13 @@
         useTurn: { color: c.textFaint, fontSize: "10px", whiteSpace: "nowrap", flex: "0 0 auto" },
         useBadge: { display: "inline-flex", alignItems: "center", gap: "2px", border: "none", background: "transparent", color: "inherit", font: "inherit", padding: 0, cursor: "pointer" },
         useBadgeOn: { color: c.accent },
-        focusRing: "color-mix(in oklab, " + TOKEN.accent + " 55%, transparent)",
+        // An unsupported colour function makes the WHOLE declaration invalid: a focus ring written as
+        // `box-shadow: 0 0 0 2px color-mix(...)` becomes NO ring at all, and the JS-side
+        // `S.focusRing || fallback` in 90-widgets cannot catch it because the string is non-empty —
+        // the failure happens in the CSS engine. Emit the mixed colour only where the engine supports
+        // it and otherwise degrade to a solid accent. (CI caught this on a Windows runner whose Edge
+        // predates `color-mix`: every focus-ring contract failed there while passing locally.)
+        focusRing: supportsColorMix() ? "color-mix(in oklab, " + TOKEN.accent + " 55%, transparent)" : TOKEN.accent,
         // N3: the ghost-action hover wash (hoverOn in 90-widgets) was 12% and nearly invisible;
         // raise to 22% while staying a neutral textDim tint, below the accent selected state.
         hoverWash: "color-mix(in oklab, " + TOKEN.textDim + " 22%, transparent)",

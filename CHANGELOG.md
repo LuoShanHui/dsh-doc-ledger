@@ -12,7 +12,7 @@
 >
 > 发布产物：39 文件 / 1.7 MB packed / 2.5 MB unpacked，
 > shasum `1353ac7bb3a5bab8c8696dc626ee88f9da4942ec`。
-> 验收：`npm run verify` 6 gate 全绿、`npm test` 344 项 / 15 支、`check:ui` 19 条、
+> 验收：`npm run verify` 6 gate 全绿、`npm test` 345 项 / 15 支、`check:ui` 19 条、
 > `route-check` 59 项、`npm run pack:smoke` 从真实 tarball 安装通过；A/B/C 三层清单全部勾选。
 
 ### Added

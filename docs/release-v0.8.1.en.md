@@ -22,7 +22,7 @@ P3 items left over from the previous round, and adds a config-contract probe to 
 
 ## Verification
 
-- `npm test`: **344 assertions across 15 check scripts** (the two new release notes move the
+- `npm test`: **345 assertions across 15 check scripts** (the two new release notes move the
   release-note suite from 29 to 33), of which docs consistency 20, i18n 420 keys / 364 referenced
   and release notes 33.
 - `node tools/route-check.mjs`: 59 check blocks, none added or removed. The `/api/config` block now

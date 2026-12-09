@@ -21,7 +21,7 @@
 
 ## 验证
 
-- `npm test`：**344 项断言 / 15 支检查**（新增本版两篇 release note 使 release notes 由 29 升到 33 条），
+- `npm test`：**345 项断言 / 15 支检查**（新增本版两篇 release note 使 release notes 由 29 升到 33 条），
   其中 docs consistency 20、i18n 420 keys / 364 referenced、release notes 33。
 - `node tools/route-check.mjs`：59 个检查块，未新增 / 删除检查块；`/api/config` 块内补充
   `configContract` 三态与 `Config["~standard"]` 默认值 / 未知键 / 非法输入断言。

@@ -144,6 +144,21 @@ function check(name, body) {
  * one UNC document with exact evidence, one literal-only guess and one unknown-channel row.
  */
 const FIXTURE_SESSION = "s-fixture";
+/**
+ * Does this HOST filesystem produce paths that `isLocalPath()` accepts?
+ *
+ * `isLocalPath()` is Windows semantics on purpose (a drive-letter absolute path), because the plugin
+ * declares `os: ["win32"]` and a UNC share must never be stat'ed synchronously. On a POSIX runner
+ * `join(tmpdir(), ...)` yields `/tmp/...`, which is correctly "not a local Windows path" — so any
+ * assertion that expects a fixture file to be PREVIEWABLE can only hold on Windows.
+ *
+ * The Linux CI legs still run this suite (they are valuable for the platform-independent handlers),
+ * so those specific assertions are skipped there instead of being weakened into something that
+ * passes for the wrong reason. The UNC / literal / unknown assertions stay: they are exactly the
+ * "not a drive-letter path" branch and therefore platform-independent.
+ */
+const HOST_IS_WINDOWS = process.platform === "win32";
+
 async function withLedgerFixture(body, makeQuery) {
   const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-fixture-"));
   const cacheFile = join(scratch, "ledgers.json.gz");
@@ -854,14 +869,31 @@ check("P1-01：台账里的 UNC 行在预览 / 打开两条路由都返回统一
     assert.equal(open.json.code, preview.json.code, "两条路由必须是同一个错误码");
     assert.equal(open.json.error, preview.json.error, "两条路由必须是同一句可渲染文案");
     // A local row from the same ledger still previews: the guard is targeted, not a blanket deny.
-    const local = await call("/api/file?path=" + encodeURIComponent(localFile));
-    assert.equal(local.status, 200, "本地台账行必须仍可预览");
-    assert.ok(local.json.data.text.startsWith("line-00"));
+    // Windows-only: on POSIX `isLocalPath()` is correctly false for /tmp/..., so the "previewable"
+    // half of this contract has no meaning there (the plugin declares os: win32).
+    if (HOST_IS_WINDOWS) {
+      const local = await call("/api/file?path=" + encodeURIComponent(localFile));
+      assert.equal(local.status, 200, "本地台账行必须仍可预览");
+      assert.ok(local.json.data.text.startsWith("line-00"));
+    }
   });
 });
 
 check("P2-09：/api/file 的 offset/limit 真实续读，每段重新过白名单且默认行为不变", async () => {
   await withLedgerFixture(async ({ localFile, literalFile, unknownFile, uncPath, content, call }) => {
+    // The "continuation works" half needs a PREVIEWABLE file, which on POSIX cannot exist because
+    // `isLocalPath()` is Windows semantics (see HOST_IS_WINDOWS). The guard-re-entry half below
+    // stays unconditional — that is the security core of this contract.
+    if (HOST_IS_WINDOWS === false) {
+      const literalOnly = await call("/api/file?path=" + encodeURIComponent(literalFile) + "&offset=1&limit=8");
+      assert.equal(literalOnly.status, 403, "literal 猜测路径的续读段仍须被台账白名单拒绝");
+      const unknownOnly = await call("/api/file?path=" + encodeURIComponent(unknownFile) + "&offset=1&limit=8");
+      assert.equal(unknownOnly.status, 403, "unknown 通道的续读段也须被台账白名单拒绝");
+      const uncOnly = await call("/api/file?path=" + encodeURIComponent(uncPath) + "&offset=1&limit=8");
+      assert.equal(uncOnly.status, 400);
+      assert.equal(uncOnly.json.code, "UNVERIFIED_PATH");
+      return;
+    }
     // 0.8.0 default: whole small file, no nextOffset field at all.
     const whole = await call("/api/file?path=" + encodeURIComponent(localFile));
     assert.equal(whole.status, 200);
@@ -912,6 +944,13 @@ check("P2-09：/api/file 的 offset/limit 真实续读，每段重新过白名�
 
 check("P2-03：外部改写文件大小后 statRev 变化，而 rev 不因字节变化而抖动", async () => {
   await withLedgerFixture(async ({ localFile, call }) => {
+    // The pure hashing half is platform-independent and always runs.
+    assert.notEqual(
+      statRevOf([{ files: [{ path: "C:\\a.md", bytes: 1 }] }]),
+      statRevOf([{ files: [{ path: "C:\\a.md", bytes: 2 }] }]),
+      "statRevOf 必须把字节大小差异哈希进去"
+    );
+    if (HOST_IS_WINDOWS === false) return; // real disk size needs a Windows-local path
     const first = await call("/api/all?scope=current&session=" + FIXTURE_SESSION + "&force=1");
     assert.equal(first.status, 200);
     const before = first.json.data;
