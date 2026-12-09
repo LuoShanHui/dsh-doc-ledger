@@ -35,6 +35,12 @@
 - **T9R2-1 零数据 / 加载态不再画死态筛选行**：`barCompact === true`
   且 `ready !== true || categoryChips.length === 0` 时给筛选行 `display:none`；节点仍留在树里
   （`filterBarRef` 有效、根节点子索引不变），`deriveViewState()` 与 `showFilterBar` 的既有判据未动。
+- **预览证据改为 fail-closed**：`/api/file` 只放行 `dispatch` / `code`，`literal`、缺失与
+  `unknown` 一律不可读取；ledger 在没有任何通道证据时输出 `unknown`，不再把“缺证明”兜底成
+  `dispatch`。文件菜单同步使用同一判据，不再提供只能 403 的预览入口。
+- **npm 包收敛为运行时 + 报告 CLI**：不再发布 `tools/*-check.mjs`、harness 与构建/发布脚本；
+  新增 `npm run pack:smoke`，从真实 tarball 安装到临时消费者并验证导入、路由注册、报告 CLI
+  与 `client.js` 字节一致。
 - **截图证据重拍（18 张 + OG 卡）**：14 张主图改用当前构建与默认的「卡片」主题，排序菜单不再是裸
   `sort.*` key；另补紧凑主题与暗色对照各一组（中英各一），`screenshots.json` 与两版 README 图注同步。
   1280×640 的 `docs/social-preview.png`（GitHub OG / 商店头图）同步换成本次构建。同时修掉 harness

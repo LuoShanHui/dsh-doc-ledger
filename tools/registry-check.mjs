@@ -26,6 +26,10 @@ check("registry 条目指向的 README 与 package.json 版本可读", () => {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   assert.equal(entry.name, pkg.name);
   assert.equal(entry.repository.url, pkg.repository.url.replace(/^git\+/, "").replace(/\.git$/, ""));
+  const awesome = readFileSync(join(root, "docs", "awesome-plugin-entry.yml"), "utf8");
+  const descriptions = JSON.stringify(entry.description) + "\n" + awesome;
+  assert.doesNotMatch(descriptions, /simple\/advanced|简单\/高级/i, "市场描述不得引用已删除的简单/高级筛选");
+  assert.match(descriptions, /type drill-down|类型钻取/i, "市场描述必须使用当前类型钻取能力");
 });
 
 check("registry 条目的图标必须是位图而不是 SVG（市场拒收 SVG）", () => {

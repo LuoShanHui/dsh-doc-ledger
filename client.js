@@ -337,8 +337,8 @@ window.__ModuleLoader__.load({
       "menu.hostPreview": "交给宿主预览",
       "menu.hostPreviewBinaryDetail": "图片 / PDF / Office / 压缩包是二进制格式，插件弹窗只会显示乱码，因此交给宿主渲染",
       "menu.preview": "预览",
-      "menu.previewGuessed": "不提供预览（路径是文本推断的）",
-      "menu.previewGuessedDetail": "这一行不是工具真的读过 / 写过的文件，而是从程序文本或会话文本里猜出来的路径；宿主只预览有实证的行。展开「操作记录」可以看到它是怎么被猜到的。",
+      "menu.previewGuessed": "不提供预览（读取证据不足）",
+      "menu.previewGuessedDetail": "这一行没有可验证的读取 / 写入证据，可能是文本推断，也可能是旧缓存缺少来源标记；宿主只预览精确工具调用或程序文本调用产生、且能确认的文件。展开「操作记录」可以查看已有记录。",
       "menu.openWith": "打开方式",
       "menu.openWithGroupTitle": "这是分组标题，不是按钮；下面的程序会直接打开文件",
       "menu.noApps": "没有找到为这个类型注册的程序",
@@ -793,8 +793,8 @@ window.__ModuleLoader__.load({
       "menu.hostPreview": "Open in host preview",
       "menu.hostPreviewBinaryDetail": "Images / PDF / Office documents / archives are binary; the plugin dialog would only show gibberish, so the host renders them instead",
       "menu.preview": "Preview",
-      "menu.previewGuessed": "Preview unavailable (path was inferred from text)",
-      "menu.previewGuessedDetail": "This row is a path guessed from program or session text, not a file a tool actually read or wrote; the host only previews rows with real evidence. The operation history shows how it was guessed.",
+      "menu.previewGuessed": "Preview unavailable (insufficient evidence)",
+      "menu.previewGuessedDetail": "This row has no verifiable read/write evidence. It may be a text inference or an older cache row without a channel marker. The host only previews confirmed exact tool-call or program-text evidence; reveal and open-with remain available.",
       "menu.openWith": "Open with",
       "menu.openWithGroupTitle": "This is a group heading, not a button; the programs below open the file directly",
       "menu.noApps": "No program registered for this file type",
@@ -3295,6 +3295,15 @@ window.__ModuleLoader__.load({
       if (category === "image" || category === "media" || category === "archive" || category === "binary") return true;
       var ext = extOf(file.path || file.name || "");
       return BINARY_PREVIEW_EXTS[ext] === true;
+    }
+
+    /**
+     * The host only serves rows backed by exact dispatch or program-text evidence. Keep this
+     * predicate in one place so the row menu and preview guards cannot drift from
+     * `ledgerPathGate()`.
+     */
+    function isPreviewableVia(via) {
+      return via === "dispatch" || via === "code";
     }
 
     /**
@@ -6039,32 +6048,29 @@ window.__ModuleLoader__.load({
       var list = Array.isArray(apps) ? apps : [];
       // A deleted file has no bytes for the host preview to read, so it keeps the modal (which
       // explains why) and the menu does not offer a dead action.
-      // A `literal`-only row is the scanner's guess (a bare string that looked like a path), and the
-      // host refuses to serve its bytes: preview routes answer 403 because "the session printed this
-      // string" is not evidence that it is one of the session's documents. The menu says so instead
-      // of offering an action that cannot work; "open with" and reveal stay available.
-      var guessed = file !== null && file !== undefined && file.via === "literal";
-      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && guessed !== true;
+      // Only dispatch/code rows carry evidence that the file was actually used. Literal guesses
+      // and rows whose channel is missing/unknown are refused by /api/file, so the menu must not
+      // offer an action that can only answer 403; "open with" and reveal stay available.
+      var verified = file !== null && file !== undefined && isPreviewableVia(file.via);
+      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && verified === true;
       // A deleted file has no bytes for the host to render; it keeps the modal route even when
       // its extension is binary, so the menu never offers a dead action.
       var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
       var items = [];
       if (canHost && binary === false) {
         items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
-      } else if (guessed === true) {
+      } else if (file !== null && file !== undefined && file.exists !== false && verified !== true) {
         // Not a dead entry: a disabled row that explains WHY the preview is unavailable, so the
-        // reader learns the row is inferred rather than assuming the plugin is broken.
+        // reader learns the row lacks evidence rather than assuming the plugin is broken.
         items.push({ label: t("menu.previewGuessed"), title: t("menu.previewGuessedDetail"), labelOnly: true, "data-preview-guessed": "1" });
       }
       // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
       // routes it) but name what it now does and why — the old label promised a text view and
       // delivered gibberish, and even offered to copy it (U10).
-      // P1-02: a `literal` row is the scanner's string guess, which the production host excludes
-      // from the /api/file preview whitelist. Offering a `quick` action here produced a menu item
-      // that could only ever answer 403 — the exact "looks usable, is dead" defect the guessed
-      // labelOnly row above is meant to explain. The explanation stays; the dead action does not.
-      // "open with" / reveal / copy below remain available on these rows.
-      if (guessed !== true) {
+      // A non-verified row is excluded from the /api/file preview whitelist. Offering a `quick`
+      // action here produced a menu item that could only ever answer 403 — the exact "looks
+      // usable, is dead" defect the labelOnly row above explains. "Open with" remains available.
+      if (verified === true || (file !== null && file !== undefined && file.exists === false)) {
         items.push({
           label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
           title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
@@ -6244,7 +6250,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-12-08 15:55";
+      var BUILD_TAG = "2026-12-09 14:45";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];

@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
-  apply, recordOriginSample, LEDGER_VERSION, ENGINE_FINGERPRINT,
+  apply, recordOriginSample, LEDGER_VERSION, ENGINE_FINGERPRINT, Config, withStandardSchema,
   ledgerExtensions, batchItems, ORIGIN_SAMPLE_SEEN_MAX, statRevOf, previewIntParam
 } from "../index.js";
 
@@ -141,7 +141,7 @@ function check(name, body) {
  * `DOC_LEDGER_CACHE_FILE` redirects the projection per call and USERPROFILE/HOME redirect the
  * session-log index, so these cases exercise the actual handlers (not a stubbed predicate) while
  * leaving the developer's `~/.dsh` untouched. The fixture contains one ordinary local document,
- * one UNC document with exact evidence, and one literal-only guess.
+ * one UNC document with exact evidence, one literal-only guess and one unknown-channel row.
  */
 const FIXTURE_SESSION = "s-fixture";
 async function withLedgerFixture(body, makeQuery) {
@@ -150,9 +150,11 @@ async function withLedgerFixture(body, makeQuery) {
   const localFile = join(scratch, "fixture.txt");
   const uncPath = "\\\\nas\\share\\doc.md";
   const literalFile = join(scratch, "guess.ini");
+  const unknownFile = join(scratch, "unknown.md");
   const content = Array.from({ length: 40 }, (_, i) => "line-" + String(i).padStart(2, "0") + "-abcdefgh\n").join("");
   writeFileSync(localFile, content, "utf8");
   writeFileSync(literalFile, "guess\n", "utf8");
+  writeFileSync(unknownFile, "unknown\n", "utf8");
   const logDir = join(scratch, ".dsh", "sessions", "proj", FIXTURE_SESSION);
   mkdirSync(logDir, { recursive: true });
   const logFile = join(logDir, "session.v4.jsonl.zstd");
@@ -170,11 +172,12 @@ async function withLedgerFixture(body, makeQuery) {
         stamp, engine: ENGINE_FINGERPRINT, fingerprint: "fixture",
         ledger: {
           sessionId: FIXTURE_SESSION, createdAt: 1000, cwd: scratch, agentPreset: null,
-          counts: { files: 3, used: 3, created: 0, confirmed: 0, modified: 0, reads: 3, writes: 0 },
+          counts: { files: 4, used: 4, created: 0, confirmed: 0, modified: 0, reads: 4, writes: 0 },
           files: [
             Object.assign({ path: localFile }, row(localFile, "dispatch")),
             Object.assign({ path: uncPath }, row(uncPath, "dispatch")),
-            Object.assign({ path: literalFile }, row(literalFile, "literal"))
+            Object.assign({ path: literalFile }, row(literalFile, "literal")),
+            Object.assign({ path: unknownFile }, row(unknownFile, "unknown"))
           ]
         }
       }
@@ -209,7 +212,7 @@ async function withLedgerFixture(body, makeQuery) {
     return { status: response.status, json, body };
   };
   try {
-    return await body({ scratch, cacheFile, localFile, literalFile, uncPath, content, stamp, call: callFixture });
+    return await body({ scratch, cacheFile, localFile, literalFile, unknownFile, uncPath, content, stamp, call: callFixture });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     for (const [key, value] of Object.entries({
@@ -588,6 +591,8 @@ check("/api/config 报告版本 / 平台 / 能力 / 降级原因", async () => {
   assert.equal(typeof data.runtime.node, "string");
   assert.equal(typeof data.runtime.electron, "boolean");
   assert.equal(typeof data.capabilities.sessionQuery, "boolean");
+  assert.ok(["schemastery+standard", "standard", "none"].includes(data.configContract),
+    "configContract 必须是三态枚举，实际 " + data.configContract);
   assert.equal(data.compatibility.dsh, pkg.dsh.compatibility.dsh, "兼容区间必须来自 package.json");
   assert.deepEqual(Array.from(data.compatibility.os), ["win32"]);
   assert.ok(Array.isArray(data.degraded), "degraded 必须始终是数组");
@@ -613,6 +618,25 @@ check("/api/config 报告版本 / 平台 / 能力 / 降级原因", async () => {
     assert.equal(typeof entry.code, "string");
     assert.ok(entry.detail.length > 10, "降级原因必须有可读说明：" + JSON.stringify(entry));
   }
+  const standard = Config["~standard"];
+  assert.ok(standard !== null && standard !== undefined, "Config 必须携带 Standard Schema 适配层");
+  assert.equal(standard.version, 1);
+  const defaults = await standard.validate({});
+  assert.deepEqual(defaults.value, {
+    maxSessions: 40,
+    replayConcurrency: 4,
+    snapshotTtlMs: 9000,
+    debug: false,
+    basePath: "/doc-ledger"
+  });
+  const extra = await standard.validate({ maxSessions: 80, futureKey: "kept" });
+  assert.equal(extra.value.maxSessions, 80);
+  assert.equal(extra.value.futureKey, "kept", "兼容层必须保留未知键，不能静默丢配置");
+  const invalid = await standard.validate("not-an-object");
+  assert.ok(Array.isArray(invalid.issues) && invalid.issues.length === 1, "非对象配置必须返回 Standard Schema issues");
+  const frozen = withStandardSchema(Object.freeze({ type: "object", fields: Object.freeze({}) }));
+  assert.notEqual(frozen, null);
+  assert.equal(typeof frozen["~standard"].validate, "function", "冻结元数据必须退回复制路径并附带 validator");
 });
 
 check("/api/file 缺 path 回 400", async () => {
@@ -837,7 +861,7 @@ check("P1-01：台账里的 UNC 行在预览 / 打开两条路由都返回统一
 });
 
 check("P2-09：/api/file 的 offset/limit 真实续读，每段重新过白名单且默认行为不变", async () => {
-  await withLedgerFixture(async ({ localFile, literalFile, uncPath, content, call }) => {
+  await withLedgerFixture(async ({ localFile, literalFile, unknownFile, uncPath, content, call }) => {
     // 0.8.0 default: whole small file, no nextOffset field at all.
     const whole = await call("/api/file?path=" + encodeURIComponent(localFile));
     assert.equal(whole.status, 200);
@@ -869,6 +893,9 @@ check("P2-09：/api/file 的 offset/limit 真实续读，每段重新过白名�
     // Guard re-entry on every segment: literal-only and UNC paths stay rejected at an offset.
     const literal = await call("/api/file?path=" + encodeURIComponent(literalFile) + "&offset=1&limit=8");
     assert.equal(literal.status, 403, "literal 猜测路径的续读段仍须被台账白名单拒绝");
+    const unknown = await call("/api/file?path=" + encodeURIComponent(unknownFile) + "&offset=1&limit=8");
+    assert.equal(unknown.status, 403, "unknown 通道的续读段也须被台账白名单拒绝");
+    assert.match(unknown.json.error, /缺少可验证的读取证据/);
     const unc = await call("/api/file?path=" + encodeURIComponent(uncPath) + "&offset=1&limit=8");
     assert.equal(unc.status, 400);
     assert.equal(unc.json.code, "UNVERIFIED_PATH");
@@ -1105,10 +1132,12 @@ check("P3-04 / B1：Config schema、组合包清单与 clamp / patch 一致", as
     "client 工厂只 require('react')，inject 必须如实声明");
   assert.deepEqual(manifest.dsh.client.external, [], "没有其它外部模块");
   assert.equal(manifest.dsh.bundle.patch, "./cordis.patch.yml");
-  for (const file of ["index.js", "client.js", "cordis.patch.yml", "tools/release-gate.mjs"]) {
+  for (const file of ["index.js", "client.js", "cordis.patch.yml", "tools/report.mjs"]) {
     assert.ok(manifest.files.some((entry) => entry === file || entry === "tools/*.mjs" || entry === file.replace(/\..*$/, "")),
       "files 必须覆盖 " + file);
   }
+  assert.equal(manifest.files.includes("tools/*.mjs"), false, "开发检查脚本不得重新进入发布包");
+  assert.equal(manifest.files.some((entry) => entry.includes("tools/harness")), false, "harness 不得进入发布包");
   assert.equal(previewIntParam("-5", 0, 0, 100), 0);
   assert.equal(previewIntParam("999", 0, 0, 100), 100);
 });

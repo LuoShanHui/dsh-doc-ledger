@@ -9,6 +9,6 @@ url: https://github.com/LuoShanHui/dsh-doc-ledger
 name: LuoShanHui/dsh-doc-ledger
 category: docs
 description:
-  en: "Doc ledger in the DSH sidebar (experimental, Windows only): documents a session used, created or modified, with simple/advanced type filters, search, two preview modes and a cross-session view."
-  zh: "在 DSH 右侧栏按会话查看文档台账（实验性 · 仅 Windows）：用过 / 创建 / 修改了哪些文档，带简单/高级类型筛选、搜索与两种预览。"
+  en: "Doc ledger in the DSH sidebar (experimental, Windows only): documents a session used, created or modified, with type drill-down filters, search, evidence-aware preview and a cross-session view."
+  zh: "在 DSH 右侧栏按会话查看文档台账（实验性 · 仅 Windows）：用过 / 创建 / 修改了哪些文档，支持类型钻取筛选、搜索、按证据分级预览与跨会话汇总。"
 icon: https://raw.githubusercontent.com/LuoShanHui/dsh-doc-ledger/main/docs/icon-512.png

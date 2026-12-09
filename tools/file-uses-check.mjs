@@ -292,7 +292,7 @@ check("P2-04：file-uses 复用共享会话列表，session 作用域优先 log-
   }
 });
 
-check("预览白名单只收有实证的通道：literal 猜测不进去（/api/file 的防线）", () => {
+check("预览白名单只收有实证的通道：literal / unknown / 缺失都不进去（/api/file 的防线）", () => {
   // QA (2026-12-04) P1-4: `GET /api/file?path=C:\Windows\win.ini` answered 200 with the file body.
   // The allowlist was "mentioned anywhere in a ledger", and the literal channel — 29% of real
   // rows, produced by matching strings that merely LOOK like paths — was enough to qualify. The
@@ -303,7 +303,9 @@ check("预览白名单只收有实证的通道：literal 猜测不进去（/api/
         { path: "C:\\work\\exact.md", via: "dispatch" },
         { path: "C:\\work\\scanned.md", via: "code" },
         { path: "C:\\Windows\\win.ini", via: "literal" },
-        { path: "C:\\work\\Mixed.md", via: "literal" }
+        { path: "C:\\work\\Mixed.md", via: "literal" },
+        { path: "C:\\work\\unknown.md", via: "unknown" },
+        { path: "C:\\work\\missing-via.md" }
       ]
     }
   ];
@@ -313,6 +315,10 @@ check("预览白名单只收有实证的通道：literal 猜测不进去（/api/
   assert.ok(gate.previewable.has("c:\\work\\exact.md"), "dispatch 精确行可预览");
   assert.ok(gate.previewable.has("c:\\work\\scanned.md"), "code 程序文本行可预览");
   assert.equal(gate.previewable.has("c:\\work\\mixed.md"), false, "文件级 via 取最差通道，有 literal 证据即不可预览");
+  assert.equal(gate.previewable.has("c:\\work\\unknown.md"), false, "unknown 通道不可预览");
+  assert.equal(gate.previewable.has("c:\\work\\missing-via.md"), false, "缺失 via 不可预览");
+  assert.ok(gate.known.has("c:\\work\\unknown.md"), "unknown 仍是已知路径，可继续走打开方式");
+  assert.ok(gate.known.has("c:\\work\\missing-via.md"), "缺失 via 仍是已知路径，可继续走打开方式");
   assert.equal(gate.previewable.size, 2);
   // Paths are folded like the rest of the host: Windows compares case-insensitively.
   assert.ok(gate.known.has("c:\\windows\\win.ini"));

@@ -52,6 +52,11 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 }
 ```
 
+> **Release status:** `0.8.1` is not published yet. Until `v0.8.1` and the npm package exist,
+> use the local-path install in the acceptance checklist instead of the tag/npm spec above.
+> The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
+> build checks are source-checkout tools.
+
 1. Add the dependency line above (`#v0.8.1` pins the version; drop the tag to track the latest commit).
    It is also published to npm, so `"dsh-doc-ledger": "0.8.1"` works too.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
@@ -206,9 +211,10 @@ exactly four rules, in this order:
    guess, not evidence. Because the old rule was merely "mentioned somewhere in a cached ledger",
    `GET /api/file?path=C:\Windows\win.ini` returned 200 with the file body; now only rows with `dispatch`
    (a real tool call) or `code` (the path was actually fed to an fs/tool call in the program) evidence are
-   previewable. A `literal` row keeps `/api/open` / `/api/openwith` (launching a program is a user action,
-   not a read) and the panel greys out its preview entry with an explanation. Both tiers fold case the
-   Windows way, and the rejection text is identical to "not in the ledger", so it leaks nothing.
+   previewable. `literal`, missing and `unknown` rows keep `/api/open` / `/api/openwith` (launching a
+   program is a user action, not a read) and the panel does not offer a preview action that can only fail.
+   Both tiers fold case the Windows way. A known but unverified row and an absent ledger row use distinct
+   explanations, but neither reveals whether a path outside the ledger exists.
    `/icon` accepts only executables the "open with" enumeration actually listed, because extracting an icon
    starts a PowerShell process.
 4. **Launching must be POST**: `/api/open` refuses GET, so `<img src=...>`, links and prefetches cannot start
@@ -282,7 +288,7 @@ Each session's log is folded into one record per file:
   firstUsedAt, lastUsedAt,      // usage history
   createdAt, updatedAt,          // creation / modification time
   created: "confirmed" | "inferred" | null,
-  via: "dispatch" | "code" | "literal",   // data channel (row level keeps the least certain one)
+  via: "dispatch" | "code" | "literal" | "unknown",   // row level keeps the least certain evidence
   uses: [{ kind, op, time, seq, turn }] }  // per-call timeline, served on demand by /api/file-uses
 ```
 
@@ -303,6 +309,9 @@ Each session's log is folded into one record per file:
   call id the scanner saw), not just one path.
 - **Working directory**: starts from the session header's `cwd` and follows successful
   `working_directory` calls; relative paths are normalized against the cwd in effect at the time.
+- **Preview evidence**: only `dispatch` and `code` rows may be read through `/api/file`. `literal`,
+  missing and `unknown` channels remain available for open-with/reveal but are never treated as proof
+  that the file was read or written.
 
 The React panel is the **only maintained UI**; the static report just assembles a self-contained HTML file
 with `lib/ui.js` at export time. The old `/doc-ledger/ui` page was retired — that second UI had no
@@ -847,14 +856,14 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - the ledger engine: 16 PTC scenarios (`write`/`edit` tools, in-program `fs.writeFileSync`, absolute-path
   literals, one-use-per-fs-call, concatenated directory prefixes, stat/readdir containers, failed-program
   rollback, `read_image` and IDE writers, confirmed-vs-presented, `working_directory` switching);
-- the decoder: 10 encoding scenarios (BOM, UTF-8, per-line GB18030, truncated tail);
-- host routes and the security matrix: 32 assertions (loopback `Host`, the rebinding matrix, the
+- the decoder: 13 encoding scenarios (BOM, UTF-8, per-line GB18030, truncated tail);
+- host routes and the security matrix: 59 assertions (loopback `Host`, the rebinding matrix, the
   request-header missing/malformed matrix, same-origin 403, ledger allowlist checked before any `stat`,
   POST-only, 400/404/405, unknown route 404, and the facts `/api/config` is allowed to report);
-- cache decisions: 13 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
-- the operation-history route: 14 assertions against the real handler on a real HTTP server (session
+- cache decisions: 19 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
+- the operation-history route: 16 assertions against the real handler on a real HTTP server (session
   ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
-- client pure functions: 107 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+- client pure functions: 114 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
 - i18n: 420 keys with matching zh/en sets, references and placeholders;
@@ -917,14 +926,15 @@ lib/preview-text.js  preview decoding: BOM / UTF-8 / per-line GB18030 fallback (
 lib/session-log.js   the ONE binding to the host's on-disk log layout (zstd frames, projcache meta, log walk);
                      shared by tools/report.mjs and the O11 parity assertion
 tools/build-client.mjs      deterministic concatenation of src/client/*.js into client.js (--check verifies)
+tools/pack-smoke.mjs        installs the real npm tarball in a disposable consumer and verifies runtime/report contents
 tools/i18n-check.mjs        i18n integrity: key sets, references, placeholders, plural coverage
 tools/i18n-extract.mjs      extracts remaining hard-coded Chinese strings into docs/i18n-strings.md
 tools/report.mjs     static report generator (reuses the same engine)
 tools/ledger-scan-check.mjs    engine regression: 20 assertions (16 PTC scenarios, file:// URI expansion, Windows case identity)
-tools/preview-decode-check.mjs decoder regression: 10 encoding scenarios
+tools/preview-decode-check.mjs decoder regression: 13 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
 tools/route-check.mjs          host route and security regression: 59 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist, UNC guard and paged preview)
-tools/file-uses-check.mjs      operation-history route: 16 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the literal-only preview boundary)
+tools/file-uses-check.mjs      operation-history route: 16 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the preview-evidence boundary)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 19 assertions
 tools/perf-check.mjs           runtime performance invariants: uniform 20 s stat TTL + batch LRU and rollback reverse-assertions, snapshot TTL knob + data version, memo dependencies, concurrency + page-size clamps, session-list reuse + scope=current short path, single-encode body cache, the slimmed row contract: 8 assertions
 tools/verify.mjs                single serial verification gate (npm run verify); isolates DOC_LEDGER_UI_PORT 8897 / 8898 between check:ui and acceptance:auto

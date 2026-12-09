@@ -5,8 +5,8 @@
     "zh": "文档台账"
   },
   "description": {
-    "en": "Doc ledger sidebar tab for DSH (experimental, Windows only): which documents a session read, created or modified, with simple/advanced type filtering, search, two preview modes and a cross-session view.",
-    "zh": "DSH 右侧栏的文档台账（实验性 · 仅 Windows）：按会话查看用过 / 创建 / 修改过的文档，带简单/高级类型筛选、搜索、两种预览与跨会话汇总。"
+    "en": "Doc ledger sidebar tab for DSH (experimental, Windows only): which documents a session read, created or modified, with type drill-down filtering, search, evidence-aware preview and a cross-session view.",
+    "zh": "DSH 右侧栏的文档台账（实验性 · 仅 Windows）：按会话查看用过 / 创建 / 修改过的文档，支持类型钻取筛选、搜索、按证据分级预览与跨会话汇总。"
   },
   "icon": "docs/icon-512.png",
   "author": "LuoShanHui",

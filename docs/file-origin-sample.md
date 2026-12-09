@@ -1,4 +1,4 @@
-# 桌面版链路验证记录（0.8.0 发布门禁 B 层）
+# 桌面版链路验证记录（0.8.0 起持续复验，0.8.1 B 层）
 
 > **状态：链路已验证（2026-11-23 真机只读实测）。** 本文件取代原来的「`file://` 请求头采样」模板——
 > 那个前提是错的：**桌面版不是 `file://`**，而是宿主私有协议 `dsh-app://app/`。
@@ -170,9 +170,28 @@ route-check + acceptance-auto + docs-consistency 后哈希不变）。
 
 ## 6. 复验步骤（0.8.0 装上后再走一次）
 
-- [ ] 桌面版打开「文档台账」tab，确认有数据（不是空态、不是「刷新失败」）
-- [ ] `~/.dsh/doc-ledger-client.log` 最新一条 `step:"data"` 应为 `all ok sessions=N`，`href: "dsh-app://app/"`
-- [ ] `GET /doc-ledger/api/config` 的 `observed` 字段记录 host / origin / referer / sec-fetch-site / hasAuthCookie
-- [ ] `~/.dsh/doc-ledger-origin-sample.json` 里**没有** `Origin: null` / `Referer: dsh-app://…` 的拒绝记录
-- [ ] 反向对照：请求带 `Origin: dsh-app://app` 应 200（`npm test` 的桌面断言已覆盖）
-- [ ] 把差异（若有）补进本文件 §3 / §4
+- [x] 桌面版打开「文档台账」tab，确认有数据（不是空态、不是「刷新失败」）
+- [x] `~/.dsh/doc-ledger-client.log` 最新一条 `step:"data"` 为 `all ok sessions=110`，`href: "dsh-app://app/"`
+- [x] `GET /doc-ledger/api/config` 的 `observed` 字段记录 host / origin / referer / sec-fetch-site / hasAuthCookie
+- [x] `~/.dsh/doc-ledger-origin-sample.json` 里**没有**真实流量留下的 `Origin: null` 拒绝记录
+- [x] 反向对照：请求带 `Origin: dsh-app://app` 应 200（`npm test` 的桌面断言已覆盖）
+- [x] 把差异补进本文件 §7
+
+## 7. 0.8.1 真机复验（2026-12-09）
+
+环境：DSH Desktop `0.2.2-rc.5`、Electron `44.7.0`、Node `24.21.0`、运行态插件 `0.8.1`。
+
+- profile 安装为当前工作区 `file:` 依赖；实际安装的 `index.js` 含
+  `file.via === "dispatch" || file.via === "code"` 闭集判据，`client.js` 为 **484405 B**。
+- 真实 `/api/config`：`plugin.version="0.8.1"`、`capabilities` 三项全 true、`degraded=[]`、
+  `configContract="standard"`。该宿主未导出 Schemastery，`"standard"` 是合法且可工作的真实态；
+  `"schemastery+standard"` 不是唯一合格值。
+- 客户端日志：
+  `{"step":"data","detail":"all ok sessions=110 partial=false rev=ccdd52e9958b","href":"dsh-app://app/"}`；
+  `bundle-evaluated` 与 `apply / tab-ok` 均在本次验证中出现。
+- 面板真机挂载并完成：当前会话 62 个使用 / 22 创建 / 34 修改；全部会话 110 张卡片、
+  2808 个使用行；紧凑 ⇄ 卡片主题切换；中文 → English → 中文无裸 key；当前 ⇄ 全部会话切换。
+- `C:\Windows\win.ini` 的 `literal` 行右键菜单只显示「不提供预览（读取证据不足）」、
+  操作记录、收藏、备注、打开方式、资源管理器与复制路径，没有可执行预览 / 快速查看项。
+- `~/.dsh/doc-ledger-origin-sample.json` 保留桌面 renderer 的 PASS 样本
+  （`sec-fetch-mode:"cors"`、DSH Desktop UA），没有真实 `Origin: null` 拒绝记录。

@@ -283,9 +283,10 @@ export function replayConcurrencyFromConfig(value) {
  * appeared as a bare string somewhere and the `literal` channel — 29% of real rows, pure
  * pattern-matching — had turned it into a document row.
  *
- * `via` is a file-level confidence tier: the WORST channel that touched the row. So a row is
- * previewable when its worst channel is not `literal`, i.e. it has at least one exact (dispatch)
- * or program-text (code) use behind it.
+ * `via` is a file-level confidence tier: the WORST channel that touched the row. Preview is a
+ * narrow capability, so it uses an explicit allowlist: only exact dispatch evidence and
+ * program-text code evidence qualify. `literal`, missing and future/unknown values stay known to
+ * "open with" but are never treated as readable proof.
  *
  * Pure and exported so `tools/file-uses-check.mjs` can pin both halves without a live host.
  *
@@ -300,7 +301,7 @@ export function ledgerPathGate(ledgers) {
       if (typeof file?.path !== "string" || file.path === "") continue;
       const key = file.path.toLowerCase();
       known.add(key);
-      if (file.via !== "literal") previewable.add(key);
+      if (file.via === "dispatch" || file.via === "code") previewable.add(key);
     }
   }
   return { known, previewable };
@@ -2937,21 +2938,21 @@ export function apply(ctx, config = {}) {
     // existence oracle: 403 "not in the ledger" / 404 "gone" / 400 "is a directory" let a page
     // probe arbitrary paths on disk without ever getting a byte of content back.
     //
-    // It is the PREVIEW allowlist, not the "was mentioned anywhere" one: a `literal`-only row is
-    // the scanner's guess (29% of real rows), so serving its bytes turned "the session printed
-    // this string" into "read any local file that string names" — measured with
-    // `C:\Windows\win.ini` answering 200. Such rows keep /api/open and /api/openwith.
+    // It is the PREVIEW allowlist, not the "was mentioned anywhere" one: only dispatch/code rows
+    // carry evidence that the file was actually used. `literal`, missing and unknown channels are
+    // guesses or incomplete evidence, so they keep /api/open and /api/openwith but cannot be read
+    // here. The failing message stays generic so a literal row and an unknown row look alike.
     if (!isPreviewablePath(path)) {
       if (isKnownPath(path)) {
-        sendJson(res, 403, { ok: false, error: "该路径只是文本推断出来的，不提供预览（可右键用默认程序打开）" });
+        sendJson(res, 403, { ok: false, error: "该路径缺少可验证的读取证据，不提供预览（可右键用默认程序打开）" });
         return;
       }
       sendJson(res, 403, { ok: false, error: "只能预览台账里出现过的文件" });
       return;
     }
-    // Every continuation re-enters this handler, so the allowlist, the literal-row exclusion
-    // (isPreviewablePath) and this isLocalPath gate are all re-applied for EVERY offset segment.
-    // No segment can bypass the guard by carrying a different `offset` / `limit`.
+    // Every continuation re-enters this handler, so the allowlist, the non-previewable-row
+    // exclusion (isPreviewablePath) and this isLocalPath gate are all re-applied for EVERY offset
+    // segment. No segment can bypass the guard by carrying a different `offset` / `limit`.
     const localProblem = nonLocalPathProblem(path);
     if (localProblem !== "") {
       sendJson(res, 400, { ok: false, error: localProblem, code: "UNVERIFIED_PATH" });

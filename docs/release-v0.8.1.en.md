@@ -17,16 +17,17 @@ P3 items left over from the previous round, and adds a config-contract probe to 
 | T9-F2 — ephemeral nodes are no longer tracked | `90-widgets.js` gains `ringOnEphemeral()`: it paints the focus ring but never registers the node in `HOVER_NODES`. Four short-lived nodes (menu items and the preview dropdown) use it. Persistent controls keep `ringOn()`, so the theme-switch clean-up semantics are unchanged |
 | T9-F4 — "clear filters" split into two actions | The active-conditions chip now calls `clearFiltersKeepQuery()` (types and views only, the search term and its draft are **kept**); the zero-row empty-state button keeps `clearAllFilters()` and its wording becomes the "reset all" family. The dictionary gains `filter.resetAll` / `filter.resetAllTitle`, moving the key count 418 → 420 |
 | T9R2-1 — no dead filter row while loading or empty | When `barCompact === true` and `ready !== true \|\| categoryChips.length === 0`, the filter bar gets `display:none`; the node stays in the tree (`filterBarRef` remains valid, child indexes unchanged). `deriveViewState()` and the `showFilterBar` predicate are untouched |
+| Preview evidence is fail-closed | `/api/file` only allows `dispatch` / `code`; `literal`, missing and `unknown` rows keep open-with/reveal but cannot be previewed. The ledger emits `unknown` when no channel evidence exists, and the file menu uses the same predicate so it never offers a guaranteed 403 |
+| npm package is runtime-only | The tarball ships the runtime and `tools/report.mjs`, not checks, the harness, build scripts or release tooling. `npm run pack:smoke` installs the real tarball in a disposable consumer and verifies import, route registration and artifact bytes |
 
 ## Verification
 
 - `npm test`: **344 assertions across 15 check scripts** (the two new release notes move the
   release-note suite from 29 to 33), of which docs consistency 20, i18n 420 keys / 364 referenced
   and release notes 33.
-- `node tools/route-check.mjs`: 59 assertions, none added or removed. The `/api/config` assertions
-  are per-field and never enumerate `Object.keys(data)`, so a new payload field is safe — and that
-  also means a forgotten README row would **not** be caught, which is why both editions were synced
-  by hand.
+- `node tools/route-check.mjs`: 59 check blocks, none added or removed. The `/api/config` block now
+  asserts the `configContract` enum plus `Config["~standard"]` defaults, unknown-key preservation
+  and invalid-input issues.
 - `npm run check:ui`: 19 user-visible contracts; `npm run check:client`: the committed bundle
   matches the source fragments byte for byte (23 fragments).
 - A real `GET /api/config` on this machine returned `configContract = "standard"` (no
@@ -40,10 +41,9 @@ P3 items left over from the previous round, and adds a config-contract probe to 
 
 Or from npm: `"dsh-doc-ledger": "0.8.1"`.
 
-> 0.8.1 leaves `lib/**` untouched, so the engine fingerprint is unchanged: upgrading from 0.8.0
-> does **not** pay for another full cache replay. Upgrading from an older version still pauses once
-> (the engine fingerprint changes); afterwards `via` is persisted with the cache, so there is no
-> recurring cost.
+> 0.8.1 changes the no-evidence channel rule in `lib/ledger.js`, so the engine fingerprint moves.
+> Upgrading from 0.8.0 or older pauses once for a cache replay; afterwards `via` is persisted with
+> the cache, so the cost does not recur.
 
 ## User-visible behavior changes (P3 clean-up)
 
@@ -52,6 +52,8 @@ Or from npm: `"dsh-doc-ledger": "0.8.1"`.
   (their tooltips no longer masquerade as each other).
 - While loading or with an empty ledger, the 28 px compact filter row and its three zero-count chips
   are no longer drawn; they come back once data is ready and at least one family exists.
+- `literal`, missing-channel and `unknown` rows no longer offer a preview action that can only return
+  403; open-with and reveal remain available.
 
 ## Measured closures and what is still unverified (release gate)
 
@@ -79,11 +81,11 @@ Still not run (not evidence of passing):
 
 - **Firefox / Safari cross-engine re-test**: the F3 / F5 "does not happen" result holds for Chromium only and
   must not be extrapolated; the DSH desktop host is Electron/Chromium, which the run did cover.
-- **`/api/config.configContract === "schemastery+standard"` on a real Cordis host**: there is no
-  `@deepseek-ai/cordis` here, so only `"standard"` (one of the three legitimate states) is proven, and a fake
-  ctx must not stand in.
 - **The release actions themselves** (`npm publish` / `git tag v0.8.1` / `git push`): the truth is still
   `tag=absent` / `npm=unpublished`.
 
-A real Cordis install and the desktop (`dsh-app://app/`) slot props / iframe mount are likewise not run.
+A real Cordis and desktop (`dsh-app://app/`) run now covers tab mount, current/all sessions, language and
+theme switching, inferred rows without a preview action, and
+`/api/config.configContract === "standard"`. That host does not export Schemastery, so `"standard"` is a
+legitimate final state. Evidence is in `docs/file-origin-sample.md` section 7.
 The itemised checklist is [`acceptance-0.8.1.md`](acceptance-0.8.1.md).

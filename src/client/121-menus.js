@@ -24,32 +24,29 @@
       var list = Array.isArray(apps) ? apps : [];
       // A deleted file has no bytes for the host preview to read, so it keeps the modal (which
       // explains why) and the menu does not offer a dead action.
-      // A `literal`-only row is the scanner's guess (a bare string that looked like a path), and the
-      // host refuses to serve its bytes: preview routes answer 403 because "the session printed this
-      // string" is not evidence that it is one of the session's documents. The menu says so instead
-      // of offering an action that cannot work; "open with" and reveal stay available.
-      var guessed = file !== null && file !== undefined && file.via === "literal";
-      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && guessed !== true;
+      // Only dispatch/code rows carry evidence that the file was actually used. Literal guesses
+      // and rows whose channel is missing/unknown are refused by /api/file, so the menu must not
+      // offer an action that can only answer 403; "open with" and reveal stay available.
+      var verified = file !== null && file !== undefined && isPreviewableVia(file.via);
+      var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && verified === true;
       // A deleted file has no bytes for the host to render; it keeps the modal route even when
       // its extension is binary, so the menu never offers a dead action.
       var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
       var items = [];
       if (canHost && binary === false) {
         items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
-      } else if (guessed === true) {
+      } else if (file !== null && file !== undefined && file.exists !== false && verified !== true) {
         // Not a dead entry: a disabled row that explains WHY the preview is unavailable, so the
-        // reader learns the row is inferred rather than assuming the plugin is broken.
+        // reader learns the row lacks evidence rather than assuming the plugin is broken.
         items.push({ label: t("menu.previewGuessed"), title: t("menu.previewGuessedDetail"), labelOnly: true, "data-preview-guessed": "1" });
       }
       // A binary file has no readable raw text. Keep the "quick" action kind (the dispatcher
       // routes it) but name what it now does and why — the old label promised a text view and
       // delivered gibberish, and even offered to copy it (U10).
-      // P1-02: a `literal` row is the scanner's string guess, which the production host excludes
-      // from the /api/file preview whitelist. Offering a `quick` action here produced a menu item
-      // that could only ever answer 403 — the exact "looks usable, is dead" defect the guessed
-      // labelOnly row above is meant to explain. The explanation stays; the dead action does not.
-      // "open with" / reveal / copy below remain available on these rows.
-      if (guessed !== true) {
+      // A non-verified row is excluded from the /api/file preview whitelist. Offering a `quick`
+      // action here produced a menu item that could only ever answer 403 — the exact "looks
+      // usable, is dead" defect the labelOnly row above explains. "Open with" remains available.
+      if (verified === true || (file !== null && file !== undefined && file.exists === false)) {
         items.push({
           label: binary ? t("menu.hostPreview") : (canHost ? t("menu.quick") : t("menu.preview")),
           title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),

@@ -28,8 +28,9 @@
    `literal` 通道，那只是「这段程序 / 会话文本看起来像路径」的启发式猜测，不是实证；此前放行条件仅为
    「出现在任一缓存台账里」，于是 `GET /api/file?path=C:\Windows\win.ini` 实测回了 **200 和文件正文**。
    现在只有 `dispatch`（真实工具调用）或 `code`（程序文本里真的把该路径喂给了 fs / 工具调用）的行可预览；
-   `literal` 行保留 `/api/open` / `/api/openwith`（启动程序是用户动作，不是读文件），面板的预览入口对它置灰并说明原因。
-   两档都做小写归一（Windows 语义），且拒绝文案与「台账外路径」完全一致，不构成探测信号。
+   `literal`、缺失通道与 `unknown` 行保留 `/api/open` / `/api/openwith`（启动程序是用户动作，不是读文件），
+   面板不再提供只会返回 403 的预览入口。两档都做小写归一（Windows 语义）；台账内但未验证与台账外路径
+   各有明确说明，但都不会暴露台账外路径是否存在。
    判定是导出的纯函数 `ledgerPathGate()`，由 `file-uses-check` 与 `route-check` 各钉一道。
    **UNC / 网络路径单独设防（P1-01）**：台账里合法的 `\\host\share\x.md` 在 `/api/file`（含每个
    `offset` 续读段）与 `/api/open` 入口先经 `isLocalPath()`；不能同步 stat 的路径统一回

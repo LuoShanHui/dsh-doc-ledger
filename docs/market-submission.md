@@ -44,9 +44,10 @@
 一次性动作（仓库已完成，发布新版本时重复第 3–4 步）：
 
 1. `package.json` 没有 `"private": true` ✅；
-2. `"files"` 是**显式白名单**（`index.js`、`client.js`、`lib`、`tools` 的选择性子集、`README*.md`、`CHANGELOG.md`、
+2. `"files"` 是**显式白名单**（`index.js`、`client.js`、`lib`、`tools/report.mjs`、`README*.md`、`CHANGELOG.md`、
    `SECURITY.md`、`docs/i18n.md`、`docs/i18n-strings.md`、`docs/icon.svg` 与 `docs/*.png`），**不含 `docs/*.md` 全集** ✅：
-   README 引用的 9 张截图与 `docs/i18n.md` / `docs/i18n-strings.md` 会随包发布，验收清单与评审记录则刻意不进包；
+   README 引用的 18 张截图与 `docs/i18n.md` / `docs/i18n-strings.md` 会随包发布，验收清单、评审记录、
+   检查脚本与 harness 则刻意不进包；
 3. `npm login`（账号需开 2FA）→ `npm publish --access public`；
 4. 校验：`npm view dsh-doc-ledger version` 应回 **0.8.1**（发布前 registry 上是上一个已发布版本 0.8.0）。
    **注意**：`v0.8.0` tag 已存在但落后 HEAD 六个提交，0.8.1 尚未 tag、也未真机验收——

@@ -18,3 +18,7 @@ node_modules/
 # Working notes, QA logs and review deliverables kept on disk but out of the repo.
 # They are time-bound records of a review round, not part of the plugin.
 deliverables/
+
+# Expert-team run logs (role briefs, plans, retros) per analysis round. Same rule as above:
+# time-bound working records, not plugin source, and ~2 MB per round.
+team/

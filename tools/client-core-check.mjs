@@ -1481,7 +1481,7 @@ const menuOpts = (extra = {}) => Object.assign({
 
 check("menuItemsForFile: 顺序、删除态与收藏/备注条目", () => {
   restoreDictionary();
-  const file = { name: "a.md", path: "C:/w/a.md", exists: true };
+  const file = { name: "a.md", path: "C:/w/a.md", exists: true, via: "dispatch" };
   const items = f("menuItemsForFile")(file, [], menuOpts());
   const labels = items.filter((item) => item.label).map((item) => item.label);
   // The two read actions come first; copy-path is the closing entry of the file actions.
@@ -1497,6 +1497,13 @@ check("menuItemsForFile: 顺序、删除态与收藏/备注条目", () => {
   assert.equal(goneKinds.indexOf("preview"), -1, "已删除文件不得提供宿主预览（读了也是 404）");
   assert.ok(goneKinds.indexOf("restat") >= 0, "已删除文件必须有「重新检查存在状态」");
   assert.equal(gone[0].action.kind, "quick");
+  // Literal and unknown rows remain known/openable, but the host refuses their bytes.
+  for (const via of ["literal", "unknown", undefined]) {
+    const unverified = f("menuItemsForFile")({ name: "c.md", path: "C:/w/c.md", exists: true, via }, [], menuOpts());
+    assert.equal(unverified[0].labelOnly, true, via + " 来源不得提供可执行预览");
+    assert.equal(unverified.some((item) => item.action && item.action.kind === "quick"), false,
+      via + " 来源不得提供快速查看（只会 403）");
+  }
   // Without the host capability the first entry is the modal, labelled "预览".
   const noHost = f("menuItemsForFile")(file, [], menuOpts({ hostPreviewReady: () => false }));
   assert.equal(noHost[0].action.kind, "quick");
@@ -1510,7 +1517,7 @@ check("menuItemsForFile: 顺序、删除态与收藏/备注条目", () => {
 
 check("menuItemsForFile: 「打开方式」列表与默认标记", () => {
   restoreDictionary();
-  const file = { name: "a.md", path: "C:/w/a.md", exists: true };
+  const file = { name: "a.md", path: "C:/w/a.md", exists: true, via: "dispatch" };
   const apps = [{ exe: "code.exe", label: "VS Code", isDefault: true }, { exe: "notepad.exe", label: "记事本", isDefault: false }];
   const items = f("menuItemsForFile")(file, apps, menuOpts());
   const opens = items.filter((item) => item.action && item.action.kind === "open");

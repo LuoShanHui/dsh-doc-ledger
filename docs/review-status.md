@@ -6,21 +6,23 @@
 ## 0.8.1（承接版 + 三条 P3 收口 · 未发布 / unreleased）
 
 0.8.1 是**承接版**：`v0.8.0` tag 落后 HEAD 六个提交，0.8.0 段里写的 12-04 / 12-06 改动没有进已发布的
-0.8.0 产物，随本版发布；同时在 `/api/config` 补一个配置契约探测字段。本版只改文档与版本号之外
-的五个客户端分片（字典 `10-locale.js`、交互 `90-widgets.js`、渲染层 `100-sections.js`、
-预览 `119-preview.js`、主视图 `120-frame-inner.js`）+ `index.js`，不动 `engines`、不发布。
+0.8.0 产物，随本版发布；同时在 `/api/config` 补一个配置契约探测字段，并把预览证据改为
+fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改，发布动作仍待剩余 C 项验收。
 
 | 项 | 落点 | 验证 |
 |---|---|---|
 | T9-F2 短命节点不再登记 | `90-widgets.js` 新增 `ringOnEphemeral()`（不写 `HOVER_NODES`）；菜单项与预览下拉共 4 处改用它 | `client-core-check` 114 项；25 轮开关菜单的 Set 规模由 T4 实测 |
 | T9-F4 拆「保留搜索词」与「全部重置」 | `120-frame-inner.js` 新增 `clearFiltersKeepQuery()`；条件条 chip 只清类型 / 视图，0 行空态按钮清 query 与草稿并换「全部重置」文案 | `i18n-check` 420 keys / 364 referenced；真实点击行为由 T4 取证 |
 | T9R2-1 零数据 / 加载态不画死态行 | `barNoTypes` 守卫 → `display:none`，节点仍在树里 | `check:ui` 19 条无头契约；三态 `display` 读数由 T4 取证 |
-| `/api/config` 契约探测 | `index.js` 加载期定格 `CONFIG_CONTRACT`，载荷新增 `configContract` 三态 | `route-check` 仍 59 项；本机实跑取值 `standard` |
-| 兼容层承接 | `withStandardSchema()` / `standardConfigValidator()` 同时兼容 Schemastery 与 Standard Schema | `route-check` 的配置 schema 断言 |
+| 预览证据 fail-closed | `/api/file` 只允许 `dispatch` / `code`；ledger 无证据时输出 `unknown`；菜单不再提供确定 403 的预览入口 | `file-uses-check` 纯门禁 + `route-check` 真实 `/api/file` fixture + `client-core-check` 菜单用例 |
+| `/api/config` 契约探测 | `index.js` 加载期定格 `CONFIG_CONTRACT`，载荷新增 `configContract` 三态 | 同一 `/api/config` 检查块断言三态与 `Config["~standard"]` 默认值 / 未知键 / 非法输入；本机实跑取值 `standard` |
+| 兼容层承接 | `withStandardSchema()` / `standardConfigValidator()` 同时兼容 Schemastery 与 Standard Schema | `route-check` 直接调用 Standard Schema validate，并覆盖冻结元数据副本路径 |
+| npm 包收敛 | `files` 只保留运行时 / 报告 CLI / 必要文档；开发检查与 harness 不进包 | `npm run pack:smoke` 从真实 tarball 安装并验证导入、路由与产物字节 |
 
 验证（当前）：`npm test` **344 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
-`npm run check:client` 逐字节一致；`docs/acceptance-0.8.1.md` 真机清单**未勾选**——
-A 层证据由 T4 采集，B/C 层需真机，本轮文档收尾**未实跑**。
+`npm run check:client` 逐字节一致；`docs/acceptance-0.8.1.md` 的 **A 层六项与 B 层已勾选**，
+`npm run pack:smoke` 通过；C 层已实跑挂载 / 数据 / 语言 / 主题 / 筛选，焦点环与能力缺失降级仍未勾，
+发布状态保持 unreleased。
 
 > **状态口径**：0.8.1 与 0.8.0 目前都是 unreleased（代码完成、无 `v0.8.1` tag、npm 未发布 0.8.1）。
 > 详见 `CHANGELOG.md` 顶部、`docs/release-v0.8.1.md` 与 `docs/acceptance-0.8.1.md`。
@@ -155,8 +157,7 @@ npm run verify
 | 3.4 P2 i18n 动态前缀让死 key 检测失效 | 无条件展开 → 显式 `DYNAMIC_PREFIX`（theme id 从 `THEME_ORDER` 派生），表外无字面调用即判死键 | 实测临时加 `theme.timeline` 被拦下 |
 | 3.5 提示 `deliverables/` 已进 git | 保留追踪（不进 npm 包），并在本文件写明一行取消追踪的方法 | — |
 
-**仍需你/真机完成**：A 层勾选（`npm run acceptance:auto` 已可一键出结果）、B 层桌面转发链路复核
-（`docs/file-origin-sample.md`）、C 层目视、打 `v0.8.0` tag。
+**仍需你/真机完成**：C 层剩余焦点环与能力缺失降级检查；完成后才可打 `v0.8.1` tag 并发布。
 **原「桌面版 `file://` 支持范围」的待拍板项已由真机实测关闭**：桌面版是宿主私有协议 `dsh-app://app/`，
 链路本来就通；规则对 `dsh-app://app` 精确放行、对 `Origin: null` 仍拒绝（本机 `file://` 页面到不了回环）。
 仍待拍板：**0.8.0 是否发 npm**（0.6.1 / 0.7.0 未发 npm 的处理见第四轮复核 §4.3）。

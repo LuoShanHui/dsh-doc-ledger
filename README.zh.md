@@ -50,6 +50,10 @@
 }
 ```
 
+> **发布状态：** `0.8.1` 尚未发布。在 `v0.8.1` tag 和 npm 包真实可用前，请按验收清单里的本地路径方式安装，
+> 不要直接使用上面的 tag / npm spec。
+> npm 包只带运行时和静态报告 CLI；`npm test`、harness 与构建检查属于源码仓库工具。
+
 1. 加上面这行依赖（`#v0.8.1` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
    也发布了 npm 包，可以换成 `"dsh-doc-ledger": "0.8.1"`；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
@@ -172,9 +176,9 @@
    **预览用的是更窄的一档白名单**：台账里约 29% 的行来自 `literal` 通道，那只是「这段文本看起来像路径」的
    猜测，不是实证。旧规则仅要求「出现在任一缓存台账里」，于是 `GET /api/file?path=C:\Windows\win.ini`
    实测回了 200 和文件正文；现在只有 `dispatch`（真实工具调用）或 `code`（程序文本里真的把该路径喂给了
-   fs / 工具调用）的行可预览。`literal` 行保留 `/api/open` / `/api/openwith`（启动程序是用户动作，不是
-   读文件），面板的预览入口对它置灰并说明原因。两档都按 Windows 语义做大小写归一，且拒绝文案与
-   「台账外路径」完全一致，不泄漏信息。
+   fs / 工具调用）的行可预览。`literal`、缺失来源和 `unknown` 行保留 `/api/open` / `/api/openwith`
+   （启动程序是用户动作，不是读文件），面板不再提供只会失败的预览入口。两档都按 Windows 语义做
+   大小写归一；台账内但未验证与台账外路径各有明确说明，但都不会暴露台账外路径是否存在。
    `/icon` 只接受「打开方式」真正枚举出来的程序——提取图标会启动 PowerShell 进程。
 4. **启动程序必须是 POST**：`/api/open` 拒绝 GET，`<img src=...>`、链接、预取都不能把程序拉起来。
    客户端诊断口 `/api/_clienterror` 同理只收 POST（它是个只写的接收口），且请求体在**接收侧**封顶 64 KB
@@ -232,7 +236,7 @@
   firstUsedAt, lastUsedAt,      // 使用时间历史
   createdAt, updatedAt,          // 创建 / 更新时间
   created: "confirmed" | "inferred" | null,
-  via: "dispatch" | "code" | "literal",   // 数据通道（行级取「最不确定」的那个）
+  via: "dispatch" | "code" | "literal" | "unknown",   // 行级取「最不确定」的证据
   uses: [{ kind, op, time, seq, turn }] }   // 逐次时间轴，按需经 /api/file-uses 下发
 ```
 
@@ -248,6 +252,8 @@
 - **失败调用**回滚：`tool/result` 带 `isError` 的调用会从台账里剔除，不会把报错算成「使用过」。
   失败的 `run_code` 会按调用 id 把它那段程序产生的所有行一并回滚，而不是只回滚一个路径。
 - **工作目录**：初始取会话 header 的 `cwd`，随成功的 `working_directory` 调用切换，相对路径按当时的 cwd 归一化。
+- **预览证据**：只有 `dispatch` 与 `code` 行可经 `/api/file` 读取；`literal`、缺失和 `unknown`
+  仍可用于打开方式 / 定位，但不会被当成文件真的被读过 / 写过的证明。
 
 插件形态的 React 面板是**唯一在维护的 UI**；静态报告只在导出时用 `lib/ui.js` 拼一份自包含 HTML。
 旧的 `/doc-ledger/ui` 页面已下线（第二套 UI 没有打开方式、图标和拆分视图，重复维护没有收益）。
@@ -256,8 +262,8 @@ HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，
 落盘缓存 `ledgerForDisk()` 也刻意丢掉 `uses`（冷启动需要回放才能重建）。0.8.0 起这部分有了出口：
 
 - **`via`（数据通道）**已进 `finalize()`：文件级取该文件所有 use 里**最不确定**的那一档
-  （`literal` > `code` > `dispatch`），并随 `slimFile` / `ledgerForDisk` 一起下发和落盘，
-  启发式行在面板里带「文本推断 / 路径推断」标记。
+  （`literal` > `code` > `dispatch`；没有证据时为 `unknown`），并随 `slimFile` /
+  `ledgerForDisk` 一起下发和落盘。只有 `dispatch` / `code` 可预览，其余行在面板里不提供预览入口。
 - **`uses[]`（逐次时间轴）** 走按需接口 `GET /api/file-uses?path=&session=`：列表接口不再回灌全量、
   落盘缓存也不需要它；打开某行的「操作记录」抽屉时才回放**那一个**会话的日志（并短时缓存），
   请求带独立 ETag（不是快照的 `rev`——`rev` 刻意不含 uses，精确记录替换启发式记录时它不会变）。
@@ -762,7 +768,7 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
   钉住会话归属校验、跨会话聚合顺序、逐次字段白名单、ETag 304 与冷进程 404。
 - **文档一致性**（`tools/docs-consistency-check.mjs`）：断言总数由实际运行各支脚本派生，README 的
   逐支拆分数必须与之逐项相等；i18n key 数、CI 矩阵、防线数、主题数同理。
-- **路由头缺失 / 畸形矩阵**（`route-check` 32 项）：只带 Host、`same-site`、`none`、Origin 端口不一致、
+- **路由头缺失 / 畸形矩阵**（`route-check` 59 项）：只带 Host、`same-site`、`none`、Origin 端口不一致、
   外部 Referer、畸形 Origin、`Origin: null` 各自的行为被显式钉住。
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
@@ -832,6 +838,7 @@ lib/preview-text.js  预览解码：BOM / UTF-8 / 按行 GB18030 回退（纯函
 lib/session-log.js   宿主落盘日志格式的唯一绑定（zstd 多帧、projcache 元数据、会话目录遍历）；
                      由 tools/report.mjs 与 O11 对拍断言共用
 tools/build-client.mjs      确定性拼接 src/client/*.js -> client.js（--check 校验产物未漂移）
+tools/pack-smoke.mjs        从真实 npm tarball 安装到临时消费者，核对运行时 / 报告内容与产物字节
 tools/i18n-check.mjs        i18n 完整性回归：键集合 / 引用 / 占位符 / 复数覆盖
 tools/i18n-extract.mjs      抽取残留的硬编码中文串，生成 docs/i18n-strings.md
 tools/report.mjs     静态报告生成器（复用同一引擎）

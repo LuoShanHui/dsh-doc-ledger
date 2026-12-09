@@ -1138,3 +1138,12 @@
       return BINARY_PREVIEW_EXTS[ext] === true;
     }
 
+    /**
+     * The host only serves rows backed by exact dispatch or program-text evidence. Keep this
+     * predicate in one place so the row menu and preview guards cannot drift from
+     * `ledgerPathGate()`.
+     */
+    function isPreviewableVia(via) {
+      return via === "dispatch" || via === "code";
+    }
+

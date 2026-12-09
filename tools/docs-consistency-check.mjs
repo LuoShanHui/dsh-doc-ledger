@@ -194,6 +194,20 @@ check("UI 契约条数在所有文档里一致（headless-check 的实际条数�
     if (hit.value !== uiChecks) problems.push("CHANGELOG.md（当前版本段） states " + hit.raw);
   }
   assert.deepEqual(problems, [], "这些文档里的 UI 契约条数不是当前真源（" + uiChecks + "）：" + problems.join("; "));
+  // README's "Verified on this machine" section is a current-state claim, not a historical note.
+  // Derive these counts from the test files so a stale prose number cannot survive a green suite.
+  const countChecks = (rel) => [...read(rel).matchAll(/^\s*check\(/gm)].length;
+  const routeChecks = countChecks("tools/route-check.mjs");
+  const cacheChecks = countChecks("tools/cache-check.mjs");
+  const fileUsesChecks = countChecks("tools/file-uses-check.mjs");
+  const clientChecks = countChecks("tools/client-core-check.mjs");
+  const readme = read("README.md");
+  const readmeZh = read("README.zh.md");
+  assert.ok(readme.includes("security matrix: " + routeChecks + " assertions"), "README route count must match " + routeChecks);
+  assert.ok(readme.includes("cache decisions: " + cacheChecks + " assertions"), "README cache count must match " + cacheChecks);
+  assert.ok(readme.includes("operation-history route: " + fileUsesChecks + " assertions"), "README file-uses count must match " + fileUsesChecks);
+  assert.ok(readme.includes("client pure functions: " + clientChecks + " assertions"), "README client count must match " + clientChecks);
+  assert.ok(readmeZh.includes("route-check` " + routeChecks + " 项"), "中文 README 的 route-check 数字必须匹配 " + routeChecks);
 });
 
 /**
