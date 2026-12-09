@@ -864,10 +864,20 @@ check("P1-01：台账里的 UNC 行在预览 / 打开两条路由都返回统一
     assert.equal(preview.json.code, "UNVERIFIED_PATH");
     assert.match(preview.json.error, /未验证/);
     const open = await call("/api/open?mode=open&path=" + encodeURIComponent(uncPath), { method: "POST" });
+    // On Windows the UNC path IS absolute (node:path), so both routes reach the same non-local
+    // guard and must answer with the identical body. On POSIX \\\\nas\\share\\doc.md is not an
+    // absolute path at all, so /api/open stops one step earlier with 400 "路径必须是绝对路径" —
+    // still a 400 that never touches the filesystem, which is the security property this pins.
     assert.equal(open.status, 400, "UNC 打开不得触发 existsSync");
     assert.equal(open.json.ok, false);
-    assert.equal(open.json.code, preview.json.code, "两条路由必须是同一个错误码");
-    assert.equal(open.json.error, preview.json.error, "两条路由必须是同一句可渲染文案");
+    if (HOST_IS_WINDOWS) {
+      assert.equal(open.json.code, preview.json.code, "两条路由必须是同一个错误码");
+      assert.equal(open.json.error, preview.json.error, "两条路由必须是同一句可渲染文案");
+    } else {
+      // Platform-independent core: neither route may reach the SMB share.
+      assert.equal(preview.status, 400);
+      assert.match(open.json.error, /绝对路径|未验证/, "非 Windows 上也要在触碰文件系统前就拒绝：" + open.json.error);
+    }
     // A local row from the same ledger still previews: the guard is targeted, not a blanket deny.
     // Windows-only: on POSIX `isLocalPath()` is correctly false for /tmp/..., so the "previewable"
     // half of this contract has no meaning there (the plugin declares os: win32).

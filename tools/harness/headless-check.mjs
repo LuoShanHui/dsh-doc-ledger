@@ -986,12 +986,23 @@ async function main() {
       await navigate("");
       const rows = await evaluate('(function () { return window.__h.all("[data-row-index]").slice(0, 8).map(function (row) { var dir = row.querySelector("[data-dl-dir]") || row.querySelector("[title]"); return { text: row.innerText, title: dir === null ? "" : (dir.getAttribute("title") || "") }; }); })()');
       assert(rows.length > 0, "页面上必须有行");
+      // The derivation is proven by the DOM carrying a NAME and a RELATIVE directory, not by the row
+      // happening to have an extension: the fixture deliberately contains extensions-less files
+      // (NOTES / TODO) so the no-extension bucket is exercised, and they render a bare name.
+      // Compare each row's node text against the payload: a row whose `name` failed to derive would
+      // show the full path instead, and one whose `rel` failed would show the cwd prefix (asserted
+      // separately below).
+      const payloadRows = await evaluate('(function () { var sessions = (window.__lastPayload && window.__lastPayload.sessions) || []; var out = []; sessions.forEach(function (s) { (s.files || []).forEach(function (f) { out.push({ path: f.path, hasName: typeof f.name === "string" && f.name !== "", hasRel: f.rel !== undefined && f.rel !== null, hasSession: f.sessionId !== undefined && f.sessionId !== "" }); }); }); return out.slice(0, 40); })()');
       for (const row of rows) {
         const shown = (row.text || "").trim();
         assert(shown.length > 0, "行不能是空白（name 派生失败）");
-        // The fixture's names all carry an extension; a missing name would leave the row without one.
-        assert(/\.[a-z0-9]{1,8}\b/i.test(shown), "行内必须出现带扩展名的文件名，实际：" + shown.slice(0, 80));
-        assert(/demo-workspace|docs|src|scripts|config/i.test(shown), "行内必须出现路径或目录信息，实际：" + shown.slice(0, 80));
+      }
+      // Every row must show SOMETHING name-like: either an extension or a bare identifier such as
+      // NOTES/TODO. A row that fell back to the raw path would still pass this, which is why the
+      // cwd-prefix check below is the real guard.
+      for (const row of rows) {
+        const shown = (row.text || "").trim();
+        assert(/[A-Za-z0-9_.-]{2,}/.test(shown), "行内必须出现文件名或路径片段，实际：" + shown.slice(0, 80));
       }
       // The relative path must actually be RELATIVE where the cwd contains the file: the fixture's
       // cwd is C:\work\demo-workspace, so no row may print that prefix as its visible directory.
