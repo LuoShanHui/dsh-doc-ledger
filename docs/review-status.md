@@ -3,7 +3,7 @@
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
-## 0.8.2（承接版 + 三条 P3 收口 · 未发布 / unreleased）
+## 0.8.2（承接版 + 三条 P3 收口 · 已发布 2026-12-09）
 
 0.8.2 是**承接版**：`v0.8.0` tag 落后 HEAD 六个提交，0.8.0 段里写的 12-04 / 12-06 改动没有进已发布的
 0.8.0 产物，随本版发布；同时在 `/api/config` 补一个配置契约探测字段，并把预览证据改为
@@ -22,7 +22,7 @@ fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改�
 验证（当前）：`npm test` **345 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.2.md` 的 **A 层六项与 B 层已勾选**，
 `npm run pack:smoke` 通过；C 层已实跑挂载 / 数据 / 语言 / 主题 / 筛选，焦点环与能力缺失降级仍未勾，
-发布状态为 unreleased：待打 `v0.8.2` tag 并 npm publish 后切 released。
+发布状态已切到 released（2026-12-09 打 tag + npm publish，`latest = 0.8.2`）。
 
 > **状态口径**：0.8.2 已发布（`v0.8.2` tag + npm `latest = 0.8.2`，2026-12-09）；
 > 0.8.0 已于 2026-12-02 发布，但 tag 落后于后续修复，实际内容由 0.8.2 承接。

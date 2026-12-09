@@ -3,9 +3,10 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
-## [0.8.2] - 未发布（unreleased）
+## [0.8.2] - 2026-12-09 已发布（released）
 
-> **状态：未发布（unreleased）。** 本版是 0.8.1 的修订发布：0.8.1 已于 2026-12-09 发布，
+> **状态：已发布（released）。** 2026-12-09 打 `v0.8.2` tag 并发布到 npm（`latest = 0.8.2`）。
+> 本版是 0.8.1 的修订发布：0.8.1 已于 2026-12-09 发布，
 > 但随后发现两个只影响 CI 的问题并修复——Linux 上的平台依赖断言、以及 `color-mix()`
 > 不受支持时焦点环被整条丢弃。为把 CI 修复与 `color-mix` 兜底一并交付，0.8.2 承接
 > `v0.8.1..HEAD` 的提交重新发布；0.8.1 保持原样不撤回（其运行时行为对绝大多数用户无差异）。
@@ -13,6 +14,7 @@
 > 承接内容：`v0.8.0..HEAD` 的十二个提交 —— 修复契约 v1.1、8 项交互优化、类型选择器、
 > 发布包收敛（39 文件 / 1.7 MB）、预览证据 fail-closed、`color-mix` 焦点环兜底、CI 修复。
 >
+> 产物：39 文件 / 1.7 MB packed / 2.5 MB unpacked，shasum `75efa288500548740be07f0c65b011733f9446dc`。
 > 验收：`npm run verify` 6 gate 全绿、`npm test` 345 项 / 15 支、`check:ui` 19 条、
 > `route-check` 59 项、`npm run pack:smoke` 从真实 tarball 安装通过、CI 三个 job 全绿。
 

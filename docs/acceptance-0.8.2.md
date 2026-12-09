@@ -8,7 +8,7 @@
 **装法（按顺序取第一个可用的）**：
 
 1. 已发布：`github:LuoShanHui/dsh-doc-ledger#v0.8.2` 或 npm `dsh-doc-ledger@0.8.2`；
-2. **发布前自查（本清单此刻的状态）**：未发布 / unreleased。用本地路径安装当前工作区 `file:D:/Users/hemin/Documents/deepseek-harness/default-workspace/dsh-doc-ledger`，打完 tag 后再按第 1 种复验。
+2. **发布后按 tag 安装（当前状态）**：已发布（released，2026-12-09）。按第 1 种装法复验即可；本地路径安装仅作发布前自查，现已不适用。
    `file:D:/Users/hemin/Documents/deepseek-harness/default-workspace/dsh-doc-ledger`
    ——这是**唯一**允许 `file:` 的场景：清单还没打完 tag，否则会出现「要求按 tag 安装，而 tag 由本清单最后一步创建」
    的循环依赖。注意 pnpm 的 `file:` 是一次性拷贝，装完要核对 `node_modules/dsh-doc-ledger/package.json`
@@ -20,7 +20,7 @@
 > `/api/config`）的证据原样适用于本版。C 层唯一受影响的项是焦点环，已重新实测：
 > 支持 `color-mix` 的引擎输出 `oklab(...) 0px 0px 0px 2px`，模拟旧引擎（`CSS.supports` 返回 false）
 > 降级为 `rgb(59, 111, 224) 0px 0px 0px 2px`——**两种情况下焦点环都可见**。
-> 发布状态：未发布（unreleased），待打 `v0.8.2` tag 并 npm publish 后切 released。
+> 发布状态：已发布（`v0.8.2` tag + npm `latest = 0.8.2`，2026-12-09）。A/B/C 三层已全部勾选。
 
 ## A 层 · 自动可验（可直接勾）
 
@@ -82,9 +82,9 @@
 - [x] `npm run pack:smoke` 从真实 tarball 安装并通过：运行时导入、单一路由注册、报告 CLI 存在、
       开发检查 / harness 不存在、`client.js` 与仓库逐字节一致
 - [x] A 层全 PASS、B 层产出物落盘、C 层全部勾选
-- [ ] 复核既成事实：`v0.8.0` 已存在但落后 HEAD；`v0.8.2` 尚未 tag、npm 上也没有 0.8.2
-- [ ] 打 tag 之后把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的发布口径改回已发布，
-      并把本清单全部勾选
+- [x] 复核既成事实：`v0.8.0` 已存在但落后 HEAD；`v0.8.2` 已 tag（2026-12-09）且 npm `latest = 0.8.2`
+- [x] 打 tag 之后把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的发布口径改回已发布，
+      并把本清单全部勾选 —— 已于 2026-12-09 完成
 
 > 显式真值门禁：`npm run release:gate`（`tools/release-gate.mjs`，**不并入 `npm test`**，因为 CI 常是浅克隆看不到 tag）。
 > 它以 git tag 与 npm registry 为真值核对上述四份文档的当前状态；已发布且四份文档都写已发布时判 PASS。
