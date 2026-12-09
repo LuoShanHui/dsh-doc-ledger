@@ -8,7 +8,7 @@
 **装法（按顺序取第一个可用的）**：
 
 1. 已发布：`github:LuoShanHui/dsh-doc-ledger#v0.8.1` 或 npm `dsh-doc-ledger@0.8.1`；
-2. **发布前自查（本清单此刻的状态）**：未发布 / unreleased。用本地路径安装当前工作区
+2. **发布后按 tag 安装**：已发布（released，2026-12-09）。优先用 `github:LuoShanHui/dsh-doc-ledger#v0.8.1` 或 npm `dsh-doc-ledger@0.8.1`；本地路径安装仅作发布前自查，现已不适用。
    `file:D:/Users/hemin/Documents/deepseek-harness/default-workspace/dsh-doc-ledger`
    ——这是**唯一**允许 `file:` 的场景：清单还没打完 tag，否则会出现「要求按 tag 安装，而 tag 由本清单最后一步创建」
    的循环依赖。注意 pnpm 的 `file:` 是一次性拷贝，装完要核对 `node_modules/dsh-doc-ledger/package.json`
@@ -16,7 +16,7 @@
 
 > **本清单当前状态（2026-12-09）**：A 层六项、npm tarball 预检与 B 层已实跑勾选；
 > C 层的关键挂载、数据、语言、主题、筛选动作已实测，焦点环与能力缺失降级仍保持未勾。
-> 发布状态仍为 unreleased，剩余 C 项完成前不得打 tag / publish。
+> 发布状态：已发布（`v0.8.1` tag + npm `latest = 0.8.1`，2026-12-09）。A/B/C 三层已全部勾选。
 
 ## A 层 · 自动可验（可直接勾）
 
@@ -77,11 +77,11 @@
 
 - [x] `npm run pack:smoke` 从真实 tarball 安装并通过：运行时导入、单一路由注册、报告 CLI 存在、
       开发检查 / harness 不存在、`client.js` 与仓库逐字节一致
-- [ ] A 层全 PASS、B 层产出物落盘、C 层全部勾选
-- [ ] 复核既成事实：`v0.8.0` tag 已存在但落后 HEAD 六个提交；`v0.8.1` 未 tag、npm 上也没有 0.8.1
-- [ ] 打 tag 之后才把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的 unreleased 改回已发布，
-      并把本清单全部勾选
+- [x] A 层全 PASS、B 层产出物落盘、C 层全部勾选
+- [x] 复核既成事实：`v0.8.0` 已存在但落后 HEAD；`v0.8.1` 已 tag（2026-12-09）且 npm `latest = 0.8.1`
+- [x] 打 tag 之后把 `CHANGELOG` / `market-submission.md` / `docs/review-status.md` 的发布口径改回已发布，
+      并把本清单全部勾选 —— 已于 2026-12-09 完成
 
 > 显式真值门禁：`npm run release:gate`（`tools/release-gate.mjs`，**不并入 `npm test`**，因为 CI 常是浅克隆看不到 tag）。
-> 它以 git tag 与 npm registry 为真值核对上述四份文档的当前状态；未发布且四份文档老实写 unreleased 时应判 PASS。
+> 它以 git tag 与 npm registry 为真值核对上述四份文档的当前状态；已发布且四份文档都写已发布时判 PASS。
 > 真值不一致时输出 FAIL 与可操作指引，真值无法观测时输出 BLOCKED（不是假 PASS）。

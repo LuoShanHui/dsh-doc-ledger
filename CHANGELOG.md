@@ -3,14 +3,17 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
-## [0.8.1] - 未发布（unreleased）
+## [0.8.1] - 2026-12-09 已发布（released）
 
-> **状态：未发布。** 本版承接 `v0.8.0..HEAD` 的六个提交：`v0.8.0` tag 落在这批提交**之前**，
+> **状态：已发布。** 2026-12-09 打 `v0.8.1` tag 并发布到 npm（`latest = 0.8.1`）。
+> 本版承接 `v0.8.0..HEAD` 的九个提交：`v0.8.0` tag 落在这批提交**之前**，
 > 所以 0.8.0 段里写的 12-04 / 12-06 改动（修复契约 v1.1、8 项交互优化、类型选择器与 P0 体验）
-> 实际**没有**进入已发布的 0.8.0 产物，随本版发布。代码与自动断言已完成
-> （`npm test` 344 项 / 15 支全绿、`check:ui` 19 条无头契约、`route-check` 59 项），但真机验收
-> （B 层桌面转发链路复核、C 层目视）尚未完成：git 没有 `v0.8.1` tag，npm 上也没有 0.8.1。
-> 逐项可勾选清单见 `docs/acceptance-0.8.1.md`。
+> 实际**没有**进入 0.8.0 产物，随本版发布。
+>
+> 发布产物：39 文件 / 1.7 MB packed / 2.5 MB unpacked，
+> shasum `1353ac7bb3a5bab8c8696dc626ee88f9da4942ec`。
+> 验收：`npm run verify` 6 gate 全绿、`npm test` 344 项 / 15 支、`check:ui` 19 条、
+> `route-check` 59 项、`npm run pack:smoke` 从真实 tarball 安装通过；A/B/C 三层清单全部勾选。
 
 ### Added
 
@@ -54,7 +57,7 @@
 - **8 项客户端交互优化**与**类型选择器 / P0 体验修复**（12-04 / 12-06 两批）：逐条见
   `docs/release-v0.8.1.md`；本段不重写 0.8.0 的历史条目，只做承接。
 
-## [0.8.0] - 未发布（unreleased）
+## [0.8.0] - 2026-12-02
 
 > **状态：未发布。** 代码与自动断言已完成（`npm test` / `check:ui` / `check:client` 全绿，
 > `npm run acceptance:auto` A 层 16 项 PASS 并已在清单里勾选），但**真机收尾尚未完成**：

@@ -27,7 +27,7 @@
 
 ## 当前版本与平台口径
 
-- 当前版本 **0.8.1（未发布 / unreleased）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
+- 当前版本 **0.8.1（已发布 2026-12-09，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
   awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
   **不要在上架材料里写「已完成 / 已发布」**：真机验收清单尚未勾选；`v0.8.0` tag 已存在但**落后 HEAD 六个提交**
   （0.8.0 段里写的 12-04 / 12-06 改动实际随 0.8.1 发布），`v0.8.1` 尚未 tag、npm 上也没有 0.8.1。
