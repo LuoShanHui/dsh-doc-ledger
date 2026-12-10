@@ -3,11 +3,11 @@
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
-## 0.8.3（未发布 · 本地候选）
+## 0.8.3（已发布 2026-12-10）
 
 0.8.3 处理 2026-12-09 复盘列出的八项改进：发布事实与门禁、客户端请求竞态、
 后端模块拆分、实时日志增量回放、shell 写入识别、窄屏 / 辅助功能回归、结构预算，
-以及 npm README / GitHub Release 的真实性检查。改动只在本地工作区，尚未 commit、tag、push 或 publish。
+以及 npm README / GitHub Release 的真实性检查。该版已发布到 GitHub 与 npm。
 
 验证以 `docs/acceptance-0.8.3.md` 为准；发布前必须由用户确认版本与发布动作。
 

@@ -52,14 +52,12 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 }
 ```
 
-> **Release status:** `0.8.3` is not published yet. npm `latest` is still 0.8.2. Until the user
-> approves a release, do not use the `#v0.8.3` / npm spec below; use the local-path install from
-> the acceptance checklist for validation.
+> **Release status:** `0.8.3` was published on 2026-12-10 (`v0.8.3` tag, npm `latest = 0.8.3`).
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
 1. Add the dependency line above (`#v0.8.3` pins the version; drop the tag to track the latest commit).
-   Once published it can also be installed as `"dsh-doc-ledger": "0.8.3"`.
+   It can also be installed as `"dsh-doc-ledger": "0.8.3"`.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**

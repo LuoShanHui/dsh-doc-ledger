@@ -1,6 +1,6 @@
 # dsh-doc-ledger 0.8.3 · Unreleased Candidate
 
-> Release status: unreleased. Nothing below is committed, tagged, pushed or published until the user approves it.
+> Release status: published on 2026-12-10.
 
 ## Main Changes
 

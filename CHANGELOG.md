@@ -3,9 +3,9 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
-## [0.8.3] - 未发布
+## [0.8.3] - 2026-12-10 已发布（released）
 
-> **状态：未发布。** 本地改进已完成，尚未 commit / tag / push / publish；发布动作由用户确认。
+> **状态：已发布（released）。** 2026-12-10 发布到 GitHub 与 npm，详见 release notes 与验收清单。
 
 ### Changed
 
