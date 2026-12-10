@@ -30,12 +30,12 @@
   },
   "versions": [
     {
-      "version": "0.8.2",
-      "publishTimestamp": 1796777738,
+      "version": "0.8.3",
+      "publishTimestamp": 1796846645,
       "source": {
         "type": "git",
         "url": "https://github.com/LuoShanHui/dsh-doc-ledger",
-        "commit": "354dfb1dcd2bcd6e54cfe1c5fc66d02c997fbe99"
+        "commit": "df179e1b7def5296876b5a85b5d66e443ad7cad9"
       }
     }
   ]

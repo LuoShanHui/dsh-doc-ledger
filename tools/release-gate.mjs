@@ -81,8 +81,11 @@ function documentClaims() {
   })();
   const review = read("docs/review-status.md");
   const acceptanceAll = read("docs/acceptance-" + VERSION + ".md");
+  // The checklist's install instructions mention both "before release" and "after release".
+  // Its authoritative state is the top status block, so read that first instead of latching onto
+  // whichever instructional line happens to contain "发布前自查".
   const acceptanceLines = acceptanceAll.split(/\r?\n/)
-    .filter((line) => /发布前自查|打 tag 之后/.test(line)).join("\n");
+    .find((line) => /^> \*\*状态[:：]/.test(line)) ?? "";
   const market = read("docs/market-submission.md");
   const marketLine = headingOf(market, new RegExp("当前版本.*" + VERSION.replace(/\./g, "\\.")));
   return [
