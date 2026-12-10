@@ -1048,6 +1048,167 @@ async function main() {
       assert(tabFocus === true, "Tab 关闭菜单后焦点必须交回发起行，实际 " + await evaluate('document.activeElement.tagName'));
     });
 
+    await check("响应式与辅助功能：520/720/1280 无横向溢出，减少动效与高对比度媒体查询生效", async () => {
+      const viewport = async function (width, height) {
+        await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      };
+      for (const width of [520, 720, 1280]) {
+        await viewport(width, 780);
+        await navigate("");
+        await waitFor('window.__h.all("[data-row-index]").length > 0', "rows at " + width + "px");
+        const audit = await evaluate(`(function () {
+          var visible = [].slice.call(document.querySelectorAll("button, [role=button], input")).filter(function (node) {
+            var r = node.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          });
+          return {
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            outside: visible.filter(function (node) {
+              var r = node.getBoundingClientRect();
+              return r.left < -1 || r.right > window.innerWidth + 1;
+            }).map(function (node) { return (node.textContent || node.getAttribute("aria-label") || node.tagName).trim().slice(0, 40); })
+          };
+        })()`);
+        assert(audit.overflow <= 1, width + "px 视口出现横向溢出：" + audit.overflow);
+        assert(audit.outside.length === 0, width + "px 视口有控件越界：" + JSON.stringify(audit.outside));
+      }
+
+      await viewport(520, 780);
+      await navigate("");
+      await waitFor('window.__h.q("[data-row-index]") !== null', "a row for the narrow preview");
+      await evaluate('window.__h.key(window.__h.q("[data-row-index]"), "Enter", { shiftKey: true }); true');
+      await waitFor('window.__h.q("[role=dialog]") !== null', "the preview dialog at 520px");
+      const modal = await evaluate('(function () { var d = window.__h.q("[role=dialog]"); var r = d.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, overflow: d.scrollWidth - d.clientWidth, viewport: window.innerWidth }; })()');
+      assert(modal.left >= -1 && modal.right <= modal.viewport + 1, "预览弹窗必须完整落在 520px 视口内：" + JSON.stringify(modal));
+      assert(modal.overflow <= 1, "预览弹窗内部不得横向溢出：" + JSON.stringify(modal));
+      await evaluate('(function () { var close = [].slice.call(window.__h.q("[role=dialog]").querySelectorAll("button")).find(function (button) { return button.textContent.trim() === "关闭"; }); if (!close) throw new Error("preview close button not found"); window.__h.click(close); return true; })()');
+
+      await cdp.send("Emulation.setEmulatedMedia", {
+        features: [
+          { name: "prefers-reduced-motion", value: "reduce" },
+          { name: "forced-colors", value: "active" }
+        ]
+      });
+      await navigate("");
+      const motion = await evaluate('(function () { var b = window.__h.q("[data-refresh]"); var s = getComputedStyle(b); return { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, forced: matchMedia("(forced-colors: active)").matches, transition: s.transitionDuration, css: document.getElementById("doc-ledger-scrollbars").textContent }; })()');
+      await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+      await viewport(980, 980);
+      assert(motion.reduced === true && motion.forced === true, "媒体查询模拟没有生效：" + JSON.stringify({ reduced: motion.reduced, forced: motion.forced }));
+      assert(parseFloat(motion.transition) <= 0.00001 || motion.transition === "0s", "减少动效时 transition 必须接近 0：" + motion.transition);
+      assert(/prefers-reduced-motion/.test(motion.css) && /forced-colors/.test(motion.css), "辅助功能样式必须实际注入");
+    });
+
+    await check("切出再切回：搜索、卡片展开、滚动与数据快照不丢，后台静默刷新", async () => {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 520, height: 420, deviceScaleFactor: 1, mobile: false });
+      await navigate("");
+      await waitFor('window.__h.q("[data-card]") !== null', "the initial card");
+      const initialRows = await evaluate('window.__h.all("[data-row-index]").length');
+      await evaluate(`(function () {
+        var input = document.querySelector("input");
+        var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(input, "order");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`);
+      await sleep(250);
+      await waitFor('window.__h.all("[data-row-index]").length < ' + initialRows, "the filtered rows");
+      await evaluate('window.__h.click(window.__h.q("[data-card] > [role=button]")); true');
+      await waitFor('window.__h.q("[data-card] > [role=button]").getAttribute("aria-expanded") === "false"', "the collapsed card");
+
+      await evaluate(`(function () {
+        var original = window.fetch;
+        window.__memoryOriginalFetch = original;
+        window.__memoryFetchCount = 0;
+        window.fetch = function (input, init) {
+          var url = String(input);
+          if (url.indexOf("/api/all") < 0) return original.apply(window, arguments);
+          window.__memoryFetchCount += 1;
+          var args = arguments;
+          return new Promise(function (resolve, reject) {
+            setTimeout(function () {
+              original.apply(window, args).then(resolve, reject);
+            }, 250);
+          });
+        };
+        return true;
+      })()`);
+      await evaluate('window.__setFrameMounted(false); true');
+      await waitFor('window.__h.q("[data-card]") === null', "the unmounted panel");
+      await evaluate('window.__setFrameMounted(true); true');
+      await waitFor('window.__h.q("[data-card]") !== null', "the restored panel");
+      const restored = await evaluate('(function () { var input = document.querySelector("input"); var head = window.__h.q("[data-card] > [role=button]"); return { query: input.value, open: head.getAttribute("aria-expanded"), loading: window.__h.q("[data-loading]") !== null, fetches: window.__memoryFetchCount }; })()');
+      assert(restored.query === "order", "搜索词必须恢复，实际 " + JSON.stringify(restored));
+      assert(restored.open === "false", "卡片折叠状态必须恢复，实际 " + JSON.stringify(restored));
+      assert(restored.loading === false, "有内存快照时重新挂载不得出现冷加载态");
+      assert(restored.fetches >= 1, "重新挂载仍必须在后台请求最新数据");
+      await sleep(350);
+      await evaluate('window.fetch = window.__memoryOriginalFetch; delete window.__memoryOriginalFetch; delete window.__memoryFetchCount; true');
+
+      await evaluate(`(function () {
+        var input = document.querySelector("input");
+        var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(input, "");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`);
+      await sleep(250);
+      const head = await evaluate('window.__h.q("[data-card] > [role=button]").getAttribute("aria-expanded")');
+      if (head !== "true") await evaluate('window.__h.click(window.__h.q("[data-card] > [role=button]")); true');
+      await waitFor('window.__h.q("[data-card] > [role=button]").getAttribute("aria-expanded") === "true"', "the expanded card");
+      await waitFor('window.__h.q("[data-row-index]") !== null', "the restored rows");
+      const scrollBefore = await evaluate('(function () { var list = [].slice.call(document.querySelectorAll("[data-dl-scroll]")).find(function (node) { return node.querySelector("[data-card]"); }); if (!list || list.scrollHeight <= list.clientHeight) return -1; var target = Math.min(180, list.scrollHeight - list.clientHeight); list.scrollTop = target; list.dispatchEvent(new Event("scroll", { bubbles: true })); return target; })()');
+      assert(scrollBefore > 0, "测试窗口必须产生可滚动列表");
+      await sleep(80);
+      await evaluate('window.__setFrameMounted(false); true');
+      await waitFor('window.__h.q("[data-card]") === null', "the second unmount");
+      await evaluate('window.__setFrameMounted(true); true');
+      await waitFor('window.__h.q("[data-card]") !== null', "the second restore");
+      await sleep(250);
+      const scrollAfter = await evaluate('(function () { var list = [].slice.call(document.querySelectorAll("[data-dl-scroll]")).find(function (node) { return node.querySelector("[data-card]"); }); return list ? list.scrollTop : -1; })()');
+      assert(Math.abs(scrollAfter - scrollBefore) <= 2, "滚动位置必须恢复：" + scrollBefore + " -> " + scrollAfter);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 980, height: 980, deviceScaleFactor: 1, mobile: false });
+    });
+
+    await check("请求竞态：较慢的旧刷新不能覆盖后发的新刷新", async () => {
+      await navigate("");
+      await waitFor('window.__h.all("[data-row-index]").length > 0', "the initial current-session rows");
+      await evaluate(`(function () {
+        var original = window.fetch;
+        var seen = 0;
+        window.__dlRaceOriginalFetch = original;
+        window.__dlRaceSeen = function () { return seen; };
+        window.fetch = function (input, init) {
+          var url = String(input);
+          if (url.indexOf("/api/all?scope=current") < 0) return original.apply(window, arguments);
+          seen += 1;
+          var ordinal = seen;
+          return original.apply(window, arguments).then(function (response) {
+            return response.json().then(function (payload) {
+              var session = payload && payload.data && payload.data.sessions && payload.data.sessions[0];
+              if (session) session.title = ordinal === 1 ? "STALE_RACE_RESPONSE" : "CURRENT_RACE_RESPONSE";
+              if (payload && payload.data) payload.data.rev = ordinal === 1 ? "stale-race-rev" : "current-race-rev";
+              var rebuilt = new Response(JSON.stringify(payload), {
+                status: response.status,
+                statusText: response.statusText,
+                headers: { "content-type": "application/json" }
+              });
+              if (ordinal !== 1) return rebuilt;
+              return new Promise(function (resolve) { setTimeout(function () { resolve(rebuilt); }, 450); });
+            });
+          });
+        };
+        return true;
+      })()`);
+      await evaluate('window.__h.click(window.__h.q("[data-refresh]")); true');
+      await sleep(20);
+      await evaluate('window.__h.click(window.__h.q("[data-refresh]")); true');
+      await sleep(700);
+      const race = await evaluate('(function () { var text = window.__h.text(); var seen = window.__dlRaceSeen(); window.fetch = window.__dlRaceOriginalFetch; delete window.__dlRaceOriginalFetch; delete window.__dlRaceSeen; return { seen: seen, current: text.indexOf("CURRENT_RACE_RESPONSE") >= 0, stale: text.indexOf("STALE_RACE_RESPONSE") >= 0, text: text.slice(0, 500) }; })()');
+      assert(race.seen === 2, "竞态场景必须真正发出两次 current 请求，实际 " + race.seen);
+      assert(race.current === true, "后发的新刷新响应必须落地");
+      assert(race.stale === false, "慢的旧刷新响应不得覆盖新响应");
+    });
+
     if (failures.length > 0) {
       console.log("\nfailed - " + failures.length + " headless UI checks");
       for (const failure of failures) console.log("  ! " + failure);

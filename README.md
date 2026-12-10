@@ -48,17 +48,18 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.3"
 }
 ```
 
-> **Release status:** `0.8.2` is not published yet. Until `v0.8.2` and the npm package exist,
-> use the local-path install in the acceptance checklist instead of the tag/npm spec above.
+> **Release status:** `0.8.3` is not published yet. npm `latest` is still 0.8.2. Until the user
+> approves a release, do not use the `#v0.8.3` / npm spec below; use the local-path install from
+> the acceptance checklist for validation.
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
-1. Add the dependency line above (`#v0.8.2` pins the version; drop the tag to track the latest commit).
-   It is also published to npm, so `"dsh-doc-ledger": "0.8.2"` works too.
+1. Add the dependency line above (`#v0.8.3` pins the version; drop the tag to track the latest commit).
+   Once published it can also be installed as `"dsh-doc-ledger": "0.8.3"`.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
@@ -72,7 +73,7 @@ under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
 > injection) and has only been verified on DSH `>=0.2.0-rc.1 <0.3.0-0`. When the host changes those
 > interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.8.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.2.md) — is the 0.8.2 release gate.
+> [`docs/acceptance-0.8.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.3.md) — is the 0.8.3 release gate.
 > [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
 
 ## What it does
@@ -138,10 +139,10 @@ start.
 
 1. Add one GitHub-hosted dependency to the `dependencies` of
    `~/.dsh/profiles/<profile>/package.json` (pnpm clones the repo itself, **no local clone needed**;
-   `#v0.8.2` pins the version, dropping the tag tracks the development head):
+   `#v0.8.3` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.3"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -154,7 +155,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.8.2"
+   "dsh-doc-ledger": "0.8.3"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -236,8 +237,9 @@ one of them. That assertion count is derived from the script's real output by
 - **Lazy card mounting**: cards far from the viewport show only a title, and rows are built once you scroll or
   focus them. Dragging the scrollbar to the far end shows a few frames of titles before the rows fill in; that
   is the price of "build on demand" against a full first frame for 43 expanded cards.
-- **The ledger is inferred, not a complete record**: shell redirection (`git diff > x.diff`), archives and
-  writes without a path argument may be missing. A fixed coverage note sits under the summary line and in
+- **The ledger is inferred, not a complete record**: literal shell redirections and common PowerShell
+  writers are captured through the program-text channel; dynamic targets, archives and writes without
+  a path argument may still be missing. A fixed coverage note sits under the summary line and in
   every export header; the "Inferred only" filter shows the guessed rows on their own.
 - **`exists` is cached for 20 seconds**: a deterministic per-path TTL jitter was tried and
   **rolled back after measurement** - under the real ~16 s fold cadence it never lowered the
@@ -253,9 +255,9 @@ one of them. That assertion count is derived from the script's real output by
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
-- **Files created by a shell do not count as created**: a file written by `git diff > x.diff`, PowerShell
-  redirection or an unzip has no path argument to capture, so it only shows up under "used" once something
-  reads it. Covering that would require the runtime to report shell file writes.
+- **Shell-created files are inferred**: a literal `git diff > x.diff` or `Set-Content -Path x.md` is captured
+  as a program-text write. Targets held in shell variables, produced by archive extraction, or written
+  without a path argument may still be missing.
 - **A whole-file write counts as creation**: if a program overwrites an existing file without reading it
   first (PTC's `fs.writeFileSync` allows this), it is recorded as created. Checked against file birth times
   across all 64 sessions on this machine: 0 false positives.
@@ -863,15 +865,15 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - cache decisions: 19 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
 - the operation-history route: 16 assertions against the real handler on a real HTTP server (session
   ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
-- client pure functions: 114 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+- client pure functions: 115 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
 - i18n: 420 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified (the 0.8.2 release gate; see the itemised checklist in
-[`docs/acceptance-0.8.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.2.md)):
+Not verified (the 0.8.3 release gate; see the itemised checklist in
+[`docs/acceptance-0.8.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.3.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
@@ -917,8 +919,12 @@ any extra round trip.
 ```
 index.js             host plugin: routes, snapshots and caches, registry enumeration, icon extraction
 client.js            client plugin: the sidebar tab (assembled from src/client/*.js — do not edit by hand)
-src/client/*.js      client sources, 23 fragments by responsibility; run npm run build:client after editing
+src/client/*.js      client sources, 24 fragments by responsibility; run npm run build:client after editing
 lib/ledger.js        engine: events -> per-file ledger (pure functions, no dependencies)
+lib/runtime-config.js config schema, defaults / clamping and package facts
+lib/request-security.js loopback Host, Origin / Referer and host-protocol checks
+lib/path-policy.js   local-path, query-param, extension and fingerprint pure functions
+lib/origin-sample.js bounded desktop request-header evidence recorder
 lib/ui.js            static report only: assembles a self-contained HTML file
 lib/ui.css           static report only
 lib/ui.client.js     static report only: list / sort / search in the browser
@@ -930,28 +936,29 @@ tools/pack-smoke.mjs        installs the real npm tarball in a disposable consum
 tools/i18n-check.mjs        i18n integrity: key sets, references, placeholders, plural coverage
 tools/i18n-extract.mjs      extracts remaining hard-coded Chinese strings into docs/i18n-strings.md
 tools/report.mjs     static report generator (reuses the same engine)
-tools/ledger-scan-check.mjs    engine regression: 20 assertions (16 PTC scenarios, file:// URI expansion, Windows case identity)
+tools/ledger-scan-check.mjs    engine regression: 21 assertions (PTC scenarios, file:// URI expansion, Windows case identity, shell writes)
 tools/preview-decode-check.mjs decoder regression: 13 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
 tools/route-check.mjs          host route and security regression: 59 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist, UNC guard and paged preview)
 tools/file-uses-check.mjs      operation-history route: 16 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the preview-evidence boundary)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 19 assertions
-tools/perf-check.mjs           runtime performance invariants: uniform 20 s stat TTL + batch LRU and rollback reverse-assertions, snapshot TTL knob + data version, memo dependencies, concurrency + page-size clamps, session-list reuse + scope=current short path, single-encode body cache, the slimmed row contract: 8 assertions
+tools/perf-check.mjs           runtime performance invariants: stat TTL / LRU, snapshot TTL + data version, memo dependencies, concurrency and page clamps, session-list reuse, single-encode body cache, slimmed rows, bounded tab snapshots without payload cloning: 9 assertions
 tools/verify.mjs                single serial verification gate (npm run verify); isolates DOC_LEDGER_UI_PORT 8897 / 8898 between check:ui and acceptance:auto
-tools/release-gate.mjs         explicit release-state gate (npm run release:gate): git tag + npm registry truth vs the four documents, with --self-test; never part of npm test
-tools/client-core-check.mjs    client pure functions: 114 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, dead-code guard)
-tools/theme-check.mjs          theme factory: 14 assertions (two themes, dead-preset removal, key parity, pairwise distinct, N1 scrollbar colors, N3 hover colors, N4 drawer grip from theme, no font/fontWeight shorthand mix)
+tools/release-gate.mjs         release-state gate: tag / npm / GitHub Release / npm README / repository READMEs; --self-test runs in npm test
+tools/structure-check.mjs      structural budgets for line counts, useState and apply() length
+tools/client-core-check.mjs    client pure functions: 115 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, bounded UI memory, dead-code guard)
+tools/theme-check.mjs          theme factory: 15 assertions (two themes, dead-preset removal, key parity, distinct palettes, N1 / N3 / N4 and color-mix fallback)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
 tools/release-notes-check.mjs  release-note parity: English twin, structure, tag-pinned images
 tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon for awesome-lint
-tools/report-check.mjs         static report generation, operation-detail export, the zstd/engines contract and the O11 parity check (report rows vs engine rows for one log)
+tools/report-check.mjs         static report generation, incremental zstd tail decoding, engines contract and O11 parity: 7 assertions
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 19 user-visible contracts (npm run check:ui; a hard CI gate, failures retried once)
+tools/harness/headless-check.mjs headless UI regression: 22 user-visible contracts (race, tab-remount, responsive and accessibility checks included; hard CI gate)
 ```
 
-`npm test` runs fifteen check scripts in order (engine 20 + decoder 13 + routes/security 59 + operation history 16 + cache 19 + perf 8 + client 114 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 33 + registry 4 + report 6 + docs consistency 20 = **345 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 420 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs seventeen check scripts in order (engine 21 + decoder 13 + routes/security 59 + operation history 16 + cache 19 + perf 9 + client 115 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 37 + registry 4 + report 7 + release-gate self-test 9 + structural budgets 4 + docs consistency 20 = **366 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 420 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
 `npm run verify` is the single local gate: it executes `npm run check` (the whole `node --check` syntax sweep) → `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 

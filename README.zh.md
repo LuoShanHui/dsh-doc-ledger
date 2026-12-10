@@ -46,16 +46,16 @@
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.3"
 }
 ```
 
-> **发布状态：** `0.8.2` 尚未发布。在 `v0.8.2` tag 和 npm 包真实可用前，请按验收清单里的本地路径方式安装，
-> 不要直接使用上面的 tag / npm spec。
+> **发布状态：** `0.8.3` 尚未发布。当前 npm `latest` 仍是 0.8.2；在用户确认前不要使用下面的
+> `#v0.8.3` / npm spec，发布前请按验收清单里的本地路径方式安装。
 > npm 包只带运行时和静态报告 CLI；`npm test`、harness 与构建检查属于源码仓库工具。
 
-1. 加上面这行依赖（`#v0.8.2` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
-   也发布了 npm 包，可以换成 `"dsh-doc-ledger": "0.8.2"`；
+1. 加上面这行依赖（`#v0.8.3` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
+   发布后也可以换成 `"dsh-doc-ledger": "0.8.3"`；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
 
@@ -64,7 +64,7 @@
 
 > 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入），
 > 只在 DSH `>=0.2.0-rc.1 <0.3.0-0` 上验证过；宿主改接口时这个插件需要跟着改。
-> 安装验收清单见 [`docs/acceptance-0.8.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.2.md)，它是 0.8.2 的发布门禁。
+> 安装验收清单见 [`docs/acceptance-0.8.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.3.md)，它是 0.8.3 的发布门禁。
 > 评审逐项落地情况（做了什么、怎么验、哪些明确没做及原因）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
 
 ## 它做什么
@@ -106,10 +106,10 @@
 所以不要把包直接 `cp` 进 `node_modules/`：下次启动它会消失。
 
 1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 里加一行 GitHub 托管依赖
-   （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.8.2` 固定版本，省掉 tag 就跟开发版）：
+   （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.8.3` 固定版本，省掉 tag 就跟开发版）：
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.2"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.3"
    ```
 
    想改代码或内网环境，就改成指向本地目录：
@@ -122,7 +122,7 @@
    少了 clone 仓库这一步；内网或镜像源上可能还没同步）：
 
    ```json
-   "dsh-doc-ledger": "0.8.2"
+   "dsh-doc-ledger": "0.8.3"
    ```
 
 2. 用运行时自带的 pnpm 安装（`<runtime>` 换成你的运行时目录；**复用已有的 store**，
@@ -194,8 +194,9 @@
   找不到这个结构（换 `DSH_HOME`、运行时改布局）就自动退回到原来的 TTL 失效，功能不受影响，只是慢一点。
 - **卡片懒挂载**：离视口很远的卡片只有标题，行要等滚动/聚焦上来才构建。
   拖滚动条瞬移时，会先看到几帧标题、随后补齐；这是用「按需构建」换 43 张卡全展开的首帧。
-- **台账是推断出来的，不是完整记录**：shell 重定向（`git diff > x.diff`）、解压、以及没有路径参数的写入
-  可能未收录。面板摘要行下方有一条常驻的覆盖说明，导出产物头部也带同一句；「仅推断」筛选可以只看推断行。
+- **台账是推断出来的，不是完整记录**：字面量 shell 重定向与常见 PowerShell 写入现在会记入程序文本通道；
+  动态变量目标、解压，以及没有路径参数的写入仍可能未收录。面板摘要行下方有一条常驻的覆盖说明，
+  导出产物头部也带同一句；「仅推断」筛选可以只看推断行。
 - **`exists` 有 20 秒缓存**：逐路径抖动 TTL 曾试过，但**实测无效已回退**——真实 ~16 s 折叠节奏下
   峰值始终是 2 051 次，反而让 10 次静默轮询的 `statSync` 总数从 4 102 涨到 5 608。刚在磁盘上删掉的
   文件，最长要等一个 stat TTL 加一个快照 TTL 才显示成「已删除」（缺省约 24 s）；
@@ -206,8 +207,8 @@
   （0.7.0 修的一致性问题）。
 - **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（420 个 key），跟随宿主的界面语言；数据本身
   （会话标题、文件名、路径、程序名）按原样显示、不翻译。实现与校验见 [`docs/i18n.md`](docs/i18n.md)。
-- **shell 产生的文件不算创建**：PTC 程序里用 `git diff > x.diff`、PowerShell 重定向、解压等命令写出的文件，
-  没有路径参数可抓，只会因为后续被读而出现在「使用过」。要覆盖得让运行时把 Shell 的文件写入也报上来。
+- **shell 产生的文件是推断创建**：PTC 程序里能直接看出的 `git diff > x.diff`、`Set-Content -Path x.md`
+  会记为程序文本写；目标在 shell 变量里、由解压生成或完全不经过路径参数时仍可能漏记。
 - **整文件写入即视为创建**：如果某个程序不读就直接覆盖一个已存在的文件（PTC 的 `fs.writeFileSync` 允许），
   这个文件会被记成该会话「创建」。本机用「文件出生时间早于会话开始」反查过全部 64 个会话，
   0 例误报（能被 `stat` 到的文件都对得上）。
@@ -323,8 +324,8 @@ HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，
   右侧的「▾ 全部展开 / ▴ 全部折叠」用同一套动作样式，靠右对齐。
 - **筛选反馈**：一旦有搜索 / 类型 / 已删除 / 仅推断任一条件，摘要行后面追加「筛选后 X 个文件 / Y 个会话」，
   不再出现「筛出 25 行、摘要还写着 43 个会话」的割裂。
-- **覆盖说明常驻**：摘要行下方固定一行小字「本台账基于工具调用推断：shell 重定向 / 解压 / 无路径参数的
-  写入可能未收录」——可信度是这类工具的前提，不能只写在 README 里（评审 #1 的 P0 部分）。
+- **覆盖说明常驻**：摘要行下方固定一行小字，说明字面量 shell 写入可识别，而动态目标 / 解压 /
+  无路径参数的写入仍可能未收录——可信度是这类工具的前提，不能只写在 README 里（评审 #1 的 P0 部分）。
 - **点击行**：默认交给 DSH 自己的「文档预览」在右侧栏打开（Markdown 渲染、图片、PDF、Office、表格、语法高亮都由宿主负责，
   见下一节）；`Shift+回车` 或菜单里的「快速查看」则是本篇自己的弹窗。
   两条入口的差别不再靠猜：右键菜单两项带副标题（「在宿主文档预览里渲染」/「在插件弹窗里看原文」），
@@ -773,7 +774,7 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
 
-未验证（0.8.2 发布门禁，逐项清单见 [`docs/acceptance-0.8.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.2.md)）：
+未验证（0.8.3 发布门禁，逐项清单见 [`docs/acceptance-0.8.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.3.md)）：
 
 - 真实 Cordis 运行时下的 slot props 与 iframe 挂载（无头回归用的是假 ctx + 真 `client.js`）；
 - 桌面版面板 UI 的加载：**链路本身已验证**（页面是 `dsh-app://app/`，宿主把 `/doc-ledger/*` 转发到回环端口，
@@ -816,9 +817,11 @@ PTC 会话的日志里没有逐个 `read`/`write` 的 `tool/call`，只有一段
 - 第一次接触是 `edit`（改不存在的文件没有意义）或先读过再写 → `null`（修改）；
 - 有 `deliverables/presented` → `confirmed`（创建）。
 
-**仍然记不到的**：程序里通过 shell 间接产生文件（`git diff > x.diff`、PowerShell 重定向、`unzip` 之类），
+**现在能记到的**：shell 重定向里能直接读出的目标，以及 `Set-Content` / `Add-Content` / `Out-File` /
+`Export-Csv` / `Tee-Object` 等常见 PowerShell 写入参数。
+
+**仍然记不到的**：目标藏在 shell 变量、命令替换里，或由 `unzip` / `Expand-Archive` 之类批量展开产生，
 以及完全不经过路径参数的读写。这条是运行时边界，除非 PTC 运行时把 fs 也代理出来。
-在一台 43 个会话的机器上，这类残留约 79 行（多是 `git diff` 导出的 `.diff`），它们只会出现在「使用过」。
 
 ## 当前会话怎么定位
 
@@ -829,8 +832,12 @@ PTC 会话的日志里没有逐个 `read`/`write` 的 `tool/call`，只有一段
 ```
 index.js             host 插件：路由、快照与缓存、注册表枚举、图标抽取
 client.js            客户端插件：Sidebar tab（由 src/client/*.js 拼接生成，勿直接编辑）
-src/client/*.js      客户端源码分片（23 个，按职责切分；改这里再 npm run build:client）
+src/client/*.js      客户端源码分片（24 个，按职责切分；改这里再 npm run build:client）
 lib/ledger.js        引擎：事件折叠 -> 文件台账（纯函数，无依赖）
+lib/runtime-config.js 配置 schema、默认值 / 钳制与包元数据
+lib/request-security.js 回环 Host、Origin / Referer 与宿主私有协议判定
+lib/path-policy.js   本地路径、查询参数、扩展名与摘要指纹的纯函数
+lib/origin-sample.js 桌面链路请求头采样（有界、去重、可测试）
 lib/ui.js            仅静态报告用：把数据拼成自包含 HTML
 lib/ui.css           仅静态报告用
 lib/ui.client.js     仅静态报告用：浏览器端清单/排序/搜索
@@ -842,28 +849,29 @@ tools/pack-smoke.mjs        从真实 npm tarball 安装到临时消费者，核
 tools/i18n-check.mjs        i18n 完整性回归：键集合 / 引用 / 占位符 / 复数覆盖
 tools/i18n-extract.mjs      抽取残留的硬编码中文串，生成 docs/i18n-strings.md
 tools/report.mjs     静态报告生成器（复用同一引擎）
-tools/ledger-scan-check.mjs    引擎回归：20 项（16 个 PTC 场景 + file:// URI 解析 + Windows 大小写同一性）
+tools/ledger-scan-check.mjs    引擎回归：21 项（16 个 PTC 场景 + file:// URI 解析 + Windows 大小写同一性 + shell 写入）
 tools/preview-decode-check.mjs 解码回归：13 个编码场景（含 latin1 误判与半个 UTF-8 尾部的鬼影汉字）
 tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合成台账（npm run harness）
 tools/route-check.mjs          宿主路由与安全回归：59 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
 tools/file-uses-check.mjs      操作记录路由回归：16 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404、预览白名单的 literal 边界）
 tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分 + 网络路径 stat 守卫：19 项
-tools/perf-check.mjs           运行时性能不变量：统一 20 s stat TTL + 批量 LRU 与回退反向断言、快照 TTL 旋钮 + 数据版本、memo 依赖、并发与页大小钳制、会话列表复用 + scope=current 短路、响应体单次编码、行载荷瘦身契约：8 项
+tools/perf-check.mjs           运行时性能不变量：stat TTL / LRU、快照 TTL + 数据版本、memo 依赖、并发与页大小钳制、会话列表复用、响应体单次编码、行载荷瘦身、切 tab 双快照不克隆：9 项
 tools/verify.mjs                单一串行验证门禁（npm run verify）：把 check:ui / acceptance:auto 分到 8897 / 8898 两个 DOC_LEDGER_UI_PORT
-tools/release-gate.mjs         显式发布状态门禁（npm run release:gate）：git tag + npm registry 真值核对四份文档，支持 --self-test，不并入 npm test
-tools/client-core-check.mjs    客户端纯函数回归：114 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、死代码守卫）
-tools/theme-check.mjs          主题工厂回归：14 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token、N1 滚动条颜色、N3 hover 颜色、N4 抽屉手柄取自主题）
+tools/release-gate.mjs         显式发布状态门禁（npm run release:gate）：tag / npm / GitHub Release / npm README / 仓库 README 对账；--self-test 进入 npm test
+tools/structure-check.mjs      结构预算：派生主文件行数、useState 数与 apply() 长度
+tools/client-core-check.mjs    客户端纯函数回归：115 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、有界 UI 内存、死代码守卫）
+tools/theme-check.mjs          主题工厂回归：15 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token、N1 / N3 / N4 与 color-mix 兜底）
 tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳，按分区选择；文件大小后缀）
 tools/readme-check.mjs         双语 README 一致性：小节、互链、锚点、图片存在性、语言前缀、npm files 覆盖
 tools/acceptance-auto.mjs     发布门禁 A 层：跑四个门禁并打印可勾选的 PASS 表（npm run acceptance:auto）
 tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18n key 数、CI 矩阵、防线数、版本 / os / 主题数全部从单一真源派生
-tools/harness/headless-check.mjs 无头 UI 回归：19 条用户可见契约（npm run check:ui，CI 硬门禁，失败重试一次）
+tools/harness/headless-check.mjs 无头 UI 回归：22 条用户可见契约（含请求竞态、切 tab 恢复与响应式 / 辅助功能）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
 tools/registry-check.mjs       市场条目：图标路径真实存在、awesome 列表要位图
-tools/report-check.mjs         静态报告生成 + zstd / engines 契约 + O11 对拍（同一份日志在报告与引擎两侧的行必须一致）
+tools/report-check.mjs         静态报告生成 + zstd 增量尾读 / engines 契约 + O11 对拍：7 项
 ```
 
-`npm test` 依次跑十五支检查（引擎 20 + 解码 13 + 路由/安全 59 + 操作记录 16 + 缓存 19 + 性能 8 + 客户端 114 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 33 + 市场条目 4 + 报告 6 + 文档一致性 20 = **345 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 420 个 key。
+`npm test` 依次跑十七支检查（引擎 21 + 解码 13 + 路由/安全 59 + 操作记录 16 + 缓存 19 + 性能 9 + 客户端 115 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 37 + 市场条目 4 + 报告 7 + 发布门禁自测 9 + 结构预算 4 + 文档一致性 20 = **366 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 420 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 `npm run verify` 是本地的**单一验证门禁**：严格按 `npm run check`（全量 `node --check` 语法扫描）→

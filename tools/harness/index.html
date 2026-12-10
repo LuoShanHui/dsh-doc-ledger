@@ -118,7 +118,11 @@
   var Frame = window.__slots.Frame;
   if (!Frame) { document.getElementById("root").textContent = "Frame was not registered"; return; }
   var session = new URLSearchParams(location.search).get("session") || "session-a";
-  ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Frame, { sessionId: session }));
+  var root = ReactDOM.createRoot(document.getElementById("root"));
+  window.__setFrameMounted = function (mounted) {
+    root.render(mounted ? React.createElement(Frame, { sessionId: session }) : null);
+  };
+  window.__setFrameMounted(true);
 })();
 </script>
 </body>

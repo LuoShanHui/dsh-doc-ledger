@@ -39,6 +39,7 @@ const manifest = [
   "80-core.js",          // defaultDir, sortFiles, termsOf, matches, mergeSessions, iconUrl
   "90-widgets.js",       // AppIcon, useHandlers, SearchBox, focus helpers, onActivate
   "100-sections.js",     // Section, Menu, panelRect, labelOf, Frame
+  "109-ui-memory.js",    // bounded in-memory interaction state across tab remounts
   "110-frame.js",        // PREF_PREFIX, loadPref, savePref
   "113-mounting.js",     // useCardMounting: lazy row mounting + chunked expand-all
   "114-data.js",         // useLedgerData: snapshot fetching, view caches, revision skip, poll loop

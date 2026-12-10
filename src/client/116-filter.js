@@ -12,7 +12,7 @@
      * Everything derived (families, extensions, the memoised `typeSet` / `extSet`) is returned too:
      * the panel should not re-derive the same three shapes at its own call site.
      */
-    function useFilterState() {
+    function useFilterState(sessionId) {
       var typeFilterState = react.useState(function () {
         var savedFamilies = loadPref("typeFilter", []);
         var families = {};
@@ -37,7 +37,7 @@
       var setTypeFilter = typeFilterState[1];
       // Whether the extension row is showing everything. Transient on purpose: it answers "let me
       // look at the rest", not "remember this view", so it resets with the panel.
-      var extExpandedState = react.useState(false);
+      var extExpandedState = useMemoryState(sessionId, "filter.extExpanded", false);
       var extExpanded = extExpandedState[0];
       var setExtExpanded = extExpandedState[1];
 
@@ -49,13 +49,13 @@
       // remember flag itself stay persistent as before.
       var rememberState = react.useState(function () { return loadPref("rememberViews", false) === true; });
       var rememberViews = rememberState[0];
-      var deletedState = react.useState(function () {
+      var deletedState = useMemoryState(sessionId, "filter.deletedOnly", function () {
         return rememberViews === true && loadPref("viewDeleted", false) === true;
       });
-      var inferredState = react.useState(function () {
+      var inferredState = useMemoryState(sessionId, "filter.inferredOnly", function () {
         return rememberViews === true && loadPref("viewInferred", false) === true;
       });
-      var favouriteOnlyState = react.useState(function () {
+      var favouriteOnlyState = useMemoryState(sessionId, "filter.favouriteOnly", function () {
         return rememberViews === true && loadPref("viewFavourite", false) === true;
       });
       // Persist the three view toggles only while the reader has asked to remember them. The

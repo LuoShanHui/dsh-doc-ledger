@@ -3,6 +3,24 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
+## [0.8.3] - 未发布
+
+> **状态：未发布。** 本地改进已完成，尚未 commit / tag / push / publish；发布动作由用户确认。
+
+### Changed
+
+- 发布门禁同时核对 tag、npm version、GitHub Release、npm README 和两版仓库 README；
+  验收输出按 CHANGELOG 真实状态打印 `released` 或 `pending`。
+- 客户端 `/api/all` 请求增加“最新请求胜出”的序号与 AbortController，旧响应不能覆盖新刷新。
+- 后端拆出 runtime-config、request-security、path-policy、origin-sample 模块；
+  `index.js` 由 3413 行降到约 3000 行。
+- 标准 zstd 日志按 append frame 增量回放：实时会话只解压尾部新 frame，尾部损坏时自动全量回退。
+- 程序扫描器识别字面量 shell 重定向与常见 PowerShell 写入，并排除 JS 比较 / 箭头函数误报。
+- 无头 UI 回归覆盖 520 / 720 / 1280 视口、窄屏预览、减少动效和强制高对比度。
+- 新增结构预算门禁，派生主文件行数、`useState` 数与 `apply()` 长度，替代失真的手写数字。
+- 切出再切回文档台账时保留搜索、类型/视图筛选、卡片与分区展开、显示更多、当前行、滚动位置
+  和 current/all 数据快照；回归采用后台静默刷新，交互状态按会话最多保留四份。
+
 ## [0.8.2] - 2026-12-09 已发布（released）
 
 > **状态：已发布（released）。** 2026-12-09 打 `v0.8.2` tag 并发布到 npm（`latest = 0.8.2`）。

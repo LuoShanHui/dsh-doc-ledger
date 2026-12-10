@@ -87,10 +87,11 @@ check("A3 统一 20 s stat TTL + 批量 LRU，抖动与 v2 复杂机制已回退
 // --- A2: snapshot TTL knob + TTL & data version, rev / channelRev untouched -------------------
 check("A2 快照 TTL 旋钮（缺省 9 000、0..30 000）+ 数据版本，rev / channelRev 契约不变", () => {
   const source = read("index.js");
+  const configSource = read("lib/runtime-config.js");
   // The knob: default still 9 000; invalid AND out-of-range values fall back rather than clamp
   // into a surprising "cache disabled" or "stale for 30 s" state.
-  assert.match(source, /const SNAPSHOT_TTL_DEFAULT_MS = 9000;/, "缺省必须是 9 000");
-  assert.match(source, /const SNAPSHOT_TTL_MAX_MS = 30 \* 1000;/, "上界必须是 30 000");
+  assert.match(configSource, /const SNAPSHOT_TTL_DEFAULT_MS = 9000;/, "缺省必须是 9 000");
+  assert.match(configSource, /const SNAPSHOT_TTL_MAX_MS = 30 \* 1000;/, "上界必须是 30 000");
   for (const bad of [undefined, null, "", "abc", NaN, Infinity, true, false, {}, [], 2.5, -1, 30001]) {
     assert.equal(snapshotTtlMsFromConfig(bad), 9000, "非法 / 越界值必须回落 9 000：" + String(bad));
   }
@@ -307,6 +308,15 @@ check("§4.2 行载荷不再下发 name / rel / sessionId（客户端可派生�
   // And the view memo must run it, or the hydration would exist but never happen.
   const frame = read("src/client/120-frame-inner.js");
   assert.match(frame, /hydrateSessions\(Array\.isArray\(sourcePayload\.sessions\)/, "view memo 必须调用 hydrateSessions");
+});
+
+check("切 tab 数据快照固定为 current + all 两份，不克隆大 payload", () => {
+  const source = read("src/client/114-data.js");
+  assert.match(source, /var LEDGER_VIEW_MEMORY = \{ current: null, all: null \}/,
+    "客户端数据快照必须是固定两份，不能按会话无限增长");
+  assert.match(source, /payload: payload/, "快照必须保存响应对象引用");
+  assert.equal(/structuredClone\s*\(|JSON\.parse\s*\(\s*JSON\.stringify/.test(source), false,
+    "切换 tab 的热路径不得复制整份 ledger payload");
 });
 
 for (const [name, body] of cases) {

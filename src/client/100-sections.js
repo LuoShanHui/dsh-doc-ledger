@@ -62,14 +62,14 @@
       var files = session.files || [];
       // Every hook runs before the early return: a card that starts out empty and later
       // matches must not change the hook order.
-      var limitState = react.useState({});
+      var limitState = useMemoryState(props.stateKey, "card.limits:" + props.scope + ":" + props.sessionId, function () { return {}; });
       var limits = limitState[0];
       var setLimits = limitState[1];
       // Roving tabindex for the rows of THIS card: exactly one row is Tab-reachable, and
       // ArrowUp/Down/Home/End move between rows. Without it, an expanded "all sessions" view
       // puts ~900 tab stops between the search box and the next control.
       var cardRef = react.useRef(null);
-      var rowState = react.useState(null);
+      var rowState = useMemoryState(props.stateKey, "card.activeRow:" + props.scope + ":" + props.sessionId, null);
       var activeRow = rowState[0];
       var setActiveRow = rowState[1];
       var rowCursor = 0;

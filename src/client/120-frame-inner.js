@@ -11,7 +11,7 @@
       // U8: the search text is a condition-bar term like any other. It is transient by default
       // (a remembered drill-down would reopen the panel already narrowed), but when the reader
       // opts in with "记住视图" it is restored alongside the view toggles (see the effect below).
-      var queryState = react.useState(function () {
+      var queryState = useMemoryState(sessionId, "view.query", function () {
         return loadPref("rememberViews", false) === true ? loadPref("queryText", "") : "";
       });
       var query = queryState[0];
@@ -29,7 +29,7 @@
 
       // Sort + layout preferences live in 117-prefs.js (O06 slice 3): one hook owns the defaults,
       // the persistence and the shapes, instead of five useState calls and five save effects here.
-      var prefs = useViewPreferences();
+      var prefs = useViewPreferences(sessionId);
       var usedSort = prefs.usedSort;
       var setUsedSort = prefs.setUsedSort;
       var createdSort = prefs.createdSort;
@@ -96,7 +96,7 @@
       // The type filter (both levels), the extension expansion and the three view toggles live in
       // 116-filter.js (O06 slice 6). Everything derived comes back with the state, so the panel
       // does not re-derive the same shapes at its own call site.
-      var filters = useFilterState();
+      var filters = useFilterState(sessionId);
       var typeFilter = filters.typeFilter;
       var families = filters.families;
       var selectedExts = filters.selectedExts;
@@ -226,7 +226,9 @@
        * keyed by scope first: `{ current: {...}, all: {...} }`. A session id is only meaningful
        * inside the scope that listed it, so nothing can leak across.
        */
-      var cardOpenState = react.useState({ current: {}, all: {} });
+      var cardOpenState = useMemoryState(sessionId, "view.cardOpen", function () {
+        return { current: {}, all: {} };
+      });
       var cardOpenAll = cardOpenState[0];
       var setCardOpenRaw = cardOpenState[1];
       var cardOpen = cardOpenAll[scope] || {};
@@ -245,7 +247,7 @@
         });
       }, []);
 
-      var sectionOpenState = react.useState({});
+      var sectionOpenState = useMemoryState(sessionId, "view.sectionOpen", function () { return {}; });
       var sectionOpen = sectionOpenState[0];
       var setSectionOpen = sectionOpenState[1];
 
@@ -767,10 +769,17 @@
       var revRef = ledgerData.revRef;
 
       // The all-sessions payload is only fetched when the view asks for it.
+      var allScopeFetchedRef = react.useRef(null);
       react.useEffect(function () {
-        if (scope !== "all" || allData.status !== "idle") return;
-        fetchScope("all", function () { return true; }, {});
-      }, [scope, allData.status]);
+        if (scope !== "all") {
+          allScopeFetchedRef.current = null;
+          return;
+        }
+        var fetchKey = String(sessionId) + ":all:" + sessionLimit;
+        if (allScopeFetchedRef.current === fetchKey) return;
+        allScopeFetchedRef.current = fetchKey;
+        fetchScope("all", function () { return true; }, { silent: allData.payload !== null });
+      }, [scope, sessionLimit, sessionId]);
 
       // Closing the preview catches up on whatever the poll skipped while it was open.
       react.useEffect(function () {
@@ -1235,6 +1244,8 @@
             onClick: function (event) { event.stopPropagation(); openExportMenu(event); }
           }, t("toolbar.exportShort")),
           h("button", {
+            type: "button",
+            "data-refresh": "1",
             style: S.button,
             onClick: function () {
               fetchScope(scope === "all" ? "all" : "current", function () { return true; }, { force: true, silent: true });
@@ -1376,7 +1387,9 @@
         cardOpen: cardOpen,
         setCardOpen: setCardOpen,
         everyOpen: everyOpen,
-        measuredOn: [ready, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites && splitWrites.bySession, sessions.length]
+        stateKey: sessionId,
+        scope: scope,
+        measuredOn: [ready, sessionId, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites && splitWrites.bySession, sessions.length]
       });
       var listRef = mounting.listRef;
       var mountedRef = mounting.mountedRef;
@@ -1517,6 +1530,8 @@
           onMount: function () { mountCard(index); },
           key: session.sessionId,
           sessionId: session.sessionId,
+          stateKey: sessionId,
+          scope: scope,
           session: session,
           // The whole condition set, not four loose fields: a new term reaches every card
           // automatically.

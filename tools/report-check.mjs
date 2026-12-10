@@ -133,6 +133,29 @@ check("O11：日志里没有 session 事件时，报告用 projcache 播种 head
   assert.equal(session.files[0].path, "C:\\work\\a.md", "相对路径按播种的 cwd 解析");
 });
 
+check("增量回放：只解压 append 的 zstd frame，并从已提交的 offset 继续", async () => {
+  const file = join(work, "append-only.zstd");
+  const one = Buffer.from(
+    JSON.stringify({ type: "session", seq: 1, time: 1, data: { id: "append", cwd: "C:\\work" } }) + "\n" +
+    JSON.stringify({ type: "tool/call", seq: 2, time: 2, data: { name: "read", callId: "a", arguments: JSON.stringify({ file_path: "a.md" }) } }) + "\n",
+    "utf8"
+  );
+  const two = Buffer.from(
+    JSON.stringify({ type: "tool/call", seq: 3, time: 3, data: { name: "write", callId: "b", arguments: JSON.stringify({ file_path: "b.md" }) } }) + "\n",
+    "utf8"
+  );
+  writeFileSync(file, zstdCompressSync(one));
+  const { decodeLogSince } = await import(pathToFileURL(join(root, "lib", "session-log.js")).href);
+  const first = decodeLogSince(file, 0);
+  assert.equal(first.events.length, 2, "第一次应读到完整首帧");
+  assert.equal(first.reset, false);
+  writeFileSync(file, Buffer.concat([zstdCompressSync(one), zstdCompressSync(two)]));
+  const second = decodeLogSince(file, first.nextOffset);
+  assert.deepEqual(second.events.map((event) => event.seq), [3], "尾部只能解出新追加的事件");
+  assert.ok(second.nextOffset > first.nextOffset, "offset 必须向前推进");
+  assert.equal(second.reset, false, "完整尾帧不应触发全量回退");
+});
+
 check("CI 矩阵不得低于 engines 声明的下限", () => {
   // The matrix used to run 18/20/22 while `engines` said >=22.15, so two of the three legs
   // failed for a reason that had nothing to do with the change under test. Pin the two together.

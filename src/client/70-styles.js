@@ -285,6 +285,15 @@
       "[data-dl-hover-chip=\"on\"]:hover { background: var(--dl-hover-chip-on) !important; }"
     ].join("\n");
 
+    var A11Y_CSS = [
+      "@media (prefers-reduced-motion: reduce) {",
+      "  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }",
+      "}",
+      "@media (forced-colors: active) {",
+      "  button:focus-visible, [role=\"button\"]:focus-visible, [data-row-index]:focus-visible { outline: 2px solid CanvasText !important; outline-offset: 2px !important; }",
+      "}"
+    ].join("\n");
+
     /**
      * Install the one injected <style> tag (N1 scrollbars + N3 hover), idempotently. Best effort
      * on odd hosts. The name is kept from N1 — it already owns the tag and its theme-check guard.
@@ -301,7 +310,7 @@
         tag.setAttribute("data-doc-ledger", "1");
         head.appendChild(tag);
       }
-      var css = SCROLLBAR_CSS + "\n" + HOVER_CSS;
+      var css = SCROLLBAR_CSS + "\n" + HOVER_CSS + "\n" + A11Y_CSS;
       if ((tag.textContent || "").indexOf(css) < 0) tag.textContent = css;
     }
 

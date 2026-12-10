@@ -581,7 +581,7 @@ window.__ModuleLoader__.load({
       "filter.inferred": "仅推断",
       "filter.inferredTitle": "只看引擎按启发式推断出来的行（创建状态为 inferred，或仅由程序文本推断）",
       "filter.inferredEmpty": "已开启「仅推断」，但当前筛选条件下没有推断行",
-      "summary.coverage": "本台账基于工具调用推断：shell 重定向 / 解压 / 无路径参数的写入可能未收录。",
+      "summary.coverage": "本台账基于工具调用推断：字面量 shell 写入可识别；动态目标 / 解压 / 无路径参数的写入可能未收录。",
       "summary.generatedAt": "生成于 {time}",
       "summary.updatedNow": "刚刚更新",
       "summary.updatedSeconds": "更新于 {n} 秒前",
@@ -611,7 +611,7 @@ window.__ModuleLoader__.load({
       "section.loadingRows_other": "… {n} 行（滚动到附近时构建）",
       "export.metaHeader": "# 文档台账导出 · {scope} · {time}",
       "export.metaFilters": "# 筛选：{filters}",
-      "export.metaCoverage": "# 覆盖说明：台账基于工具调用推断；shell 重定向 / 解压 / 无路径参数的写入可能未收录。",
+      "export.metaCoverage": "# 覆盖说明：台账基于工具调用推断；字面量 shell 写入可识别，动态目标 / 解压 / 无路径参数的写入可能未收录。",
       "export.metaQuery": "搜索「{q}」",
       "export.metaDateInvalid": "日期条件未生效（写法无法识别，未参与筛选）：{terms}；示例 before:2026-11-20",
       "export.metaDateBasis": "日期口径：最近活动（最后使用 / 更新 / 创建取最晚），非创建时间",
@@ -1024,7 +1024,7 @@ window.__ModuleLoader__.load({
       "filter.inferred": "Inferred only",
       "filter.inferredTitle": "Only rows the engine inferred heuristically (created is inferred, or supported only by program text)",
       "filter.inferredEmpty": "Inferred-only is on, but no inferred row matches the rest of the filter",
-      "summary.coverage": "This ledger is inferred from tool calls: shell redirection, archives and writes without a path argument may be missing.",
+      "summary.coverage": "This ledger is inferred from tool calls: literal shell writes are recognized; dynamic targets, archives and writes without a path argument may be missing.",
       "summary.generatedAt": "generated at {time}",
       "summary.updatedNow": "updated just now",
       "summary.updatedSeconds": "updated {n}s ago",
@@ -1054,7 +1054,7 @@ window.__ModuleLoader__.load({
       "section.loadingRows_other": "… {n} rows (built when scrolled nearby)",
       "export.metaHeader": "# Doc ledger export · {scope} · {time}",
       "export.metaFilters": "# Filters: {filters}",
-      "export.metaCoverage": "# Coverage: this ledger is inferred from tool calls; shell redirection, archives and writes without a path argument may be missing.",
+      "export.metaCoverage": "# Coverage: this ledger is inferred from tool calls; literal shell writes are recognized, while dynamic targets, archives and writes without a path argument may be missing.",
       "export.metaQuery": "search \"{q}\"",
       "export.metaDateInvalid": "Date condition not applied (unrecognised, excluded from filtering): {terms}; example before:2026-11-20",
       "export.metaDateBasis": "Date basis: last activity (latest of last used / updated / created), not creation time",
@@ -1764,6 +1764,15 @@ window.__ModuleLoader__.load({
       "[data-dl-hover-chip=\"on\"]:hover { background: var(--dl-hover-chip-on) !important; }"
     ].join("\n");
 
+    var A11Y_CSS = [
+      "@media (prefers-reduced-motion: reduce) {",
+      "  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }",
+      "}",
+      "@media (forced-colors: active) {",
+      "  button:focus-visible, [role=\"button\"]:focus-visible, [data-row-index]:focus-visible { outline: 2px solid CanvasText !important; outline-offset: 2px !important; }",
+      "}"
+    ].join("\n");
+
     /**
      * Install the one injected <style> tag (N1 scrollbars + N3 hover), idempotently. Best effort
      * on odd hosts. The name is kept from N1 — it already owns the tag and its theme-check guard.
@@ -1780,7 +1789,7 @@ window.__ModuleLoader__.load({
         tag.setAttribute("data-doc-ledger", "1");
         head.appendChild(tag);
       }
-      var css = SCROLLBAR_CSS + "\n" + HOVER_CSS;
+      var css = SCROLLBAR_CSS + "\n" + HOVER_CSS + "\n" + A11Y_CSS;
       if ((tag.textContent || "").indexOf(css) < 0) tag.textContent = css;
     }
 
@@ -3878,14 +3887,14 @@ window.__ModuleLoader__.load({
       var files = session.files || [];
       // Every hook runs before the early return: a card that starts out empty and later
       // matches must not change the hook order.
-      var limitState = react.useState({});
+      var limitState = useMemoryState(props.stateKey, "card.limits:" + props.scope + ":" + props.sessionId, function () { return {}; });
       var limits = limitState[0];
       var setLimits = limitState[1];
       // Roving tabindex for the rows of THIS card: exactly one row is Tab-reachable, and
       // ArrowUp/Down/Home/End move between rows. Without it, an expanded "all sessions" view
       // puts ~900 tab stops between the search box and the next control.
       var cardRef = react.useRef(null);
-      var rowState = react.useState(null);
+      var rowState = useMemoryState(props.stateKey, "card.activeRow:" + props.scope + ":" + props.sessionId, null);
       var activeRow = rowState[0];
       var setActiveRow = rowState[1];
       var rowCursor = 0;
@@ -4353,6 +4362,84 @@ window.__ModuleLoader__.load({
       return spec.key;
     }
 
+    /**
+     * Bounded in-memory state for panel interactions that should survive a tab unmount.
+     *
+     * This is deliberately not localStorage: these values are valid for the current DSH process,
+     * while a reload should start from the persisted long-term preferences. Four sessions cover
+     * normal back-and-forth switching without retaining an unbounded map of card/filter objects.
+     */
+    var UI_MEMORY_MAX_SESSIONS = 4;
+    var UI_MEMORY_ENTRIES = Object.create(null);
+    var UI_MEMORY_ORDER = [];
+
+    function uiMemoryToken(sessionId) {
+      var value = sessionId === null || sessionId === undefined ? "" : String(sessionId);
+      return value === "" ? "__no_session__" : value;
+    }
+
+    function uiMemoryEntry(sessionId) {
+      var token = uiMemoryToken(sessionId);
+      var entry = UI_MEMORY_ENTRIES[token];
+      if (entry === undefined) {
+        if (UI_MEMORY_ORDER.length >= UI_MEMORY_MAX_SESSIONS) {
+          var oldest = UI_MEMORY_ORDER.shift();
+          if (oldest !== undefined) delete UI_MEMORY_ENTRIES[oldest];
+        }
+        entry = { values: Object.create(null) };
+        UI_MEMORY_ENTRIES[token] = entry;
+      } else {
+        var at = UI_MEMORY_ORDER.indexOf(token);
+        if (at >= 0) UI_MEMORY_ORDER.splice(at, 1);
+      }
+      UI_MEMORY_ORDER.push(token);
+      return entry;
+    }
+
+    function uiMemoryRead(sessionId, key, fallback) {
+      var entry = uiMemoryEntry(sessionId);
+      return Object.prototype.hasOwnProperty.call(entry.values, key)
+        ? entry.values[key]
+        : (typeof fallback === "function" ? fallback() : fallback);
+    }
+
+    function uiMemoryWrite(sessionId, key, value) {
+      uiMemoryEntry(sessionId).values[key] = value;
+    }
+
+    /**
+     * useState variant backed by the bounded process memory. The value effect is intentionally
+     * cheap: it stores a reference, never clones the object. Session changes flush the previous
+     * value under its old key before loading the new session's value.
+     */
+    function useMemoryState(sessionId, key, initialValue) {
+      var token = uiMemoryToken(sessionId);
+      var state = react.useState(function () {
+        return uiMemoryRead(token, key, initialValue);
+      });
+      var valueRef = react.useRef(state[0]);
+      valueRef.current = state[0];
+      var tokenRef = react.useRef(token);
+
+      react.useEffect(function () {
+        uiMemoryWrite(tokenRef.current, key, valueRef.current);
+      }, [state[0]]);
+
+      react.useEffect(function () {
+        if (tokenRef.current === token) return;
+        uiMemoryWrite(tokenRef.current, key, valueRef.current);
+        tokenRef.current = token;
+        state[1](uiMemoryRead(token, key, initialValue));
+      }, [token, key]);
+
+      react.useEffect(function () {
+        return function () {
+          uiMemoryWrite(tokenRef.current, key, valueRef.current);
+        };
+      }, [key]);
+
+      return state;
+    }
     function Frame(props) {
       try {
         return FrameInner(props);
@@ -4407,6 +4494,9 @@ window.__ModuleLoader__.load({
       var setCardOpen = opts.setCardOpen;
       var everyOpen = opts.everyOpen === true;
       var measuredOn = Array.isArray(opts.measuredOn) ? opts.measuredOn : [];
+      var stateKey = opts.stateKey;
+      var scope = opts.scope === "all" ? "all" : "current";
+      var scrollKey = "scroll:" + scope;
 
       var listRef = react.useRef(null);
       var mountedRef = react.useRef(new Set());
@@ -4415,6 +4505,10 @@ window.__ModuleLoader__.load({
       var setMountTick = mountTickState[1];
       /** The in-flight "expand every card" job, so a second click can cancel it. */
       var expandJobRef = react.useRef(null);
+      var pendingScrollRef = react.useRef(uiMemoryRead(stateKey, scrollKey, null));
+      var restoreRafRef = react.useRef(null);
+      var lastScopeRef = react.useRef(scope);
+      var lastStateKeyRef = react.useRef(stateKey);
       /** True while a chunked expansion runs, so the button can offer "全部折叠" again. */
       var bulkState = react.useState(false);
       var bulkBusy = bulkState[0];
@@ -4469,13 +4563,56 @@ window.__ModuleLoader__.load({
         if (scrollRafRef.current !== null) return;
         scrollRafRef.current = requestAnimationFrame(function () {
           scrollRafRef.current = null;
+          var list = listRef.current;
+          if (list !== null && list !== undefined) uiMemoryWrite(stateKey, scrollKey, list.scrollTop);
           settleMount();
         });
       };
 
+      react.useEffect(function () {
+        if (lastScopeRef.current === scope && lastStateKeyRef.current === stateKey) return;
+        lastScopeRef.current = scope;
+        lastStateKeyRef.current = stateKey;
+        pendingScrollRef.current = uiMemoryRead(stateKey, "scroll:" + scope, null);
+      }, [scope, stateKey]);
+
       // Re-measure when the list itself changes (data, filter, a card or all cards toggled).
       // Deliberately not on every render: a sync cascade would mount the whole list again.
-      react.useEffect(function () { settleMount(); }, measuredOn);
+      react.useEffect(function () {
+        var list = listRef.current;
+        var restoring = false;
+        if (list !== null && list !== undefined && pendingScrollRef.current !== null) {
+          restoring = true;
+          var target = Math.max(0, Number(pendingScrollRef.current) || 0);
+          var attempts = 0;
+          var restore = function () {
+            restoreRafRef.current = null;
+            var node = listRef.current;
+            if (node === null || node === undefined || pendingScrollRef.current === null) return;
+            node.scrollTop = target;
+            settleMount();
+            attempts += 1;
+            if (Math.abs(node.scrollTop - target) > 2 && attempts < 6) {
+              restoreRafRef.current = requestAnimationFrame(restore);
+            } else {
+              pendingScrollRef.current = null;
+            }
+          };
+          restore();
+        }
+        if (restoring !== true) settleMount();
+      }, measuredOn);
+
+      react.useEffect(function () {
+        return function () {
+          var list = listRef.current;
+          if (list !== null && list !== undefined) uiMemoryWrite(stateKey, scrollKey, list.scrollTop);
+          if (restoreRafRef.current !== null) cancelAnimationFrame(restoreRafRef.current);
+          restoreRafRef.current = null;
+          if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+          scrollRafRef.current = null;
+        };
+      }, [stateKey, scrollKey]);
 
       var mountCard = function (index) {
         if (index === undefined || index === null) return;
@@ -4583,6 +4720,31 @@ window.__ModuleLoader__.load({
       };
     }
     /**
+     * One current-scope and one all-scope payload are enough to make tab switching feel stable.
+     * Keeping only two entries is the performance boundary: ledger payloads can be hundreds of
+     * kilobytes, and an unbounded per-session client cache would duplicate the host's cache in
+     * the renderer. The payload object is stored by reference and never cloned.
+     */
+    var LEDGER_VIEW_MEMORY = { current: null, all: null };
+
+    function ledgerViewMemoryRead(target, sessionId, limit) {
+      var entry = LEDGER_VIEW_MEMORY[target];
+      if (entry === null || entry === undefined) return null;
+      if (entry.sessionId !== (sessionId || "")) return null;
+      if (target === "all" && entry.limit !== (Number(limit) || 0)) return null;
+      return entry;
+    }
+
+    function ledgerViewMemoryWrite(target, sessionId, limit, payload) {
+      LEDGER_VIEW_MEMORY[target] = {
+        sessionId: sessionId || "",
+        limit: target === "all" ? (Number(limit) || 0) : 0,
+        payload: payload,
+        at: Date.now()
+      };
+    }
+
+    /**
      * The snapshot data layer: fetching, the two view caches, the revision skip and the poll loop
      * (O06 slice 7).
      *
@@ -4607,11 +4769,21 @@ window.__ModuleLoader__.load({
       var previewRef = opts.previewRef;
       var previewWasOpen = opts.previewWasOpen;
       var autoRef = opts.autoRef;
+      var initialCurrentMemory = ledgerViewMemoryRead("current", sessionId, 0);
+      var initialAllMemory = ledgerViewMemoryRead("all", sessionId, sessionLimit);
 
-      var dataState = react.useState({ status: "loading" });
+      var dataState = react.useState(function () {
+        return initialCurrentMemory === null
+          ? { status: "loading" }
+          : { status: "ok", payload: initialCurrentMemory.payload };
+      });
       var data = dataState[0];
       var setData = dataState[1];
-      var allDataState = react.useState({ status: "idle", payload: null });
+      var allDataState = react.useState(function () {
+        return initialAllMemory === null
+          ? { status: "idle", payload: null }
+          : { status: "ok", payload: initialAllMemory.payload };
+      });
       var allData = allDataState[0];
       var setAllData = allDataState[1];
       var offlineState = react.useState(null);
@@ -4621,10 +4793,31 @@ window.__ModuleLoader__.load({
       var scopeRef = react.useRef(opts.scope);
       scopeRef.current = opts.scope;
       // Last revision per view: a poll that brings the same revision must not re-render the list.
-      var revRef = react.useRef({});
+      var revRef = react.useRef({
+        current: initialCurrentMemory?.payload?.rev,
+        all: initialAllMemory?.payload?.rev
+      });
       // Fingerprint of the data-channel column only (see index.js channelRev): kept apart from
       // revRef so "a row became exact" does not look like "the whole table changed".
-      var channelRevRef = react.useRef({});
+      var channelRevRef = react.useRef({
+        current: initialCurrentMemory?.payload?.channelRev,
+        all: initialAllMemory?.payload?.channelRev
+      });
+      // A slow response from an older refresh must never overwrite the newer one. Each target has
+      // its own monotonic fence and in-flight abort handle; the session id is part of the guard
+      // because a manual fetch can outlive the effect that started it.
+      var requestSeqRef = react.useRef({ current: 0, all: 0 });
+      var requestAbortRef = react.useRef({ current: null, all: null });
+      var sessionRef = react.useRef(sessionId);
+      sessionRef.current = sessionId;
+
+      var cancelRequest = function (target) {
+        var pending = requestAbortRef.current[target];
+        requestAbortRef.current[target] = null;
+        if (pending !== null && pending !== undefined) {
+          try { pending.abort(); } catch (error) { /* already settled */ }
+        }
+      };
 
       /**
        * options.silent: keep the current payload on screen while the new one arrives. Polling must
@@ -4633,6 +4826,12 @@ window.__ModuleLoader__.load({
        */
       var fetchScope = function (target, alive, fetchOptions) {
         var settings = fetchOptions || {};
+        var requestedSession = sessionId;
+        var sequence = (requestSeqRef.current[target] || 0) + 1;
+        requestSeqRef.current[target] = sequence;
+        cancelRequest(target);
+        var controller = typeof AbortController === "function" ? new AbortController() : null;
+        requestAbortRef.current[target] = controller;
         var query = target === "current" && sessionId
           ? "?scope=current&session=" + encodeURIComponent(sessionId)
           : "?scope=all";
@@ -4643,8 +4842,11 @@ window.__ModuleLoader__.load({
         if (settings.silent !== true) {
           setter(function (previous) { return { status: "loading", payload: previous ? previous.payload : null }; });
         }
-        getJson("/api/all" + query).then(function (payload) {
+        getJson("/api/all" + query, controller === null ? undefined : { signal: controller.signal }).then(function (payload) {
           if (!alive()) return;
+          if (requestSeqRef.current[target] !== sequence) return;
+          if (sessionRef.current !== requestedSession) return;
+          ledgerViewMemoryWrite(target, requestedSession, target === "all" ? limit : 0, payload);
           setOffline(null);
           var unchanged = payload.rev !== undefined && payload.rev === revRef.current[target];
           var channelUnchanged = payload.channelRev === undefined || payload.channelRev === channelRevRef.current[target];
@@ -4668,6 +4870,9 @@ window.__ModuleLoader__.load({
           report("data", target + " ok sessions=" + (payload.sessions || []).length + " partial=" + (payload.partial === true) + " rev=" + payload.rev);
         }).catch(function (error) {
           if (!alive()) return;
+          if (requestSeqRef.current[target] !== sequence) return;
+          if (error && error.name === "AbortError") return;
+          if (sessionRef.current !== requestedSession) return;
           // A failed background refresh keeps the last good payload; the summary line says so
           // instead of silently showing stale data.
           if (settings.silent === true) {
@@ -4677,14 +4882,33 @@ window.__ModuleLoader__.load({
           }
           setter({ status: "error", message: (error && error.message) || String(error) });
           report("data-error", (error && error.stack) || error);
+        }).finally(function () {
+          if (requestSeqRef.current[target] === sequence) requestAbortRef.current[target] = null;
         });
       };
 
       react.useEffect(function () {
         var live = true;
         var alive = function () { return live; };
-        setAllData({ status: "idle", payload: null });
-        fetchScope("current", alive, {});
+        var currentMemory = ledgerViewMemoryRead("current", sessionId, 0);
+        var allMemory = ledgerViewMemoryRead("all", sessionId, sessionLimit);
+        if (currentMemory === null) {
+          setData({ status: "loading" });
+        } else {
+          setData({ status: "ok", payload: currentMemory.payload });
+        }
+        revRef.current.current = currentMemory?.payload?.rev;
+        channelRevRef.current.current = currentMemory?.payload?.channelRev;
+        if (allMemory === null) {
+          setAllData({ status: "idle", payload: null });
+          revRef.current.all = undefined;
+          channelRevRef.current.all = undefined;
+        } else {
+          setAllData({ status: "ok", payload: allMemory.payload });
+          revRef.current.all = allMemory.payload?.rev;
+          channelRevRef.current.all = allMemory.payload?.channelRev;
+        }
+        fetchScope("current", alive, { silent: currentMemory !== null });
         // Poll the cheap scope only, never while hidden, never while a preview is open, and not at
         // all when the user turned auto-refresh off.
         var timer = setInterval(function () {
@@ -4696,6 +4920,15 @@ window.__ModuleLoader__.load({
         }, 8000);
         return function () { live = false; clearInterval(timer); };
       }, [sessionId]);
+
+      react.useEffect(function () {
+        return function () {
+          cancelRequest("current");
+          cancelRequest("all");
+          requestSeqRef.current.current += 1;
+          requestSeqRef.current.all += 1;
+        };
+      }, []);
 
       return {
         data: data,
@@ -5205,7 +5438,7 @@ window.__ModuleLoader__.load({
      * Everything derived (families, extensions, the memoised `typeSet` / `extSet`) is returned too:
      * the panel should not re-derive the same three shapes at its own call site.
      */
-    function useFilterState() {
+    function useFilterState(sessionId) {
       var typeFilterState = react.useState(function () {
         var savedFamilies = loadPref("typeFilter", []);
         var families = {};
@@ -5230,7 +5463,7 @@ window.__ModuleLoader__.load({
       var setTypeFilter = typeFilterState[1];
       // Whether the extension row is showing everything. Transient on purpose: it answers "let me
       // look at the rest", not "remember this view", so it resets with the panel.
-      var extExpandedState = react.useState(false);
+      var extExpandedState = useMemoryState(sessionId, "filter.extExpanded", false);
       var extExpanded = extExpandedState[0];
       var setExtExpanded = extExpandedState[1];
 
@@ -5242,13 +5475,13 @@ window.__ModuleLoader__.load({
       // remember flag itself stay persistent as before.
       var rememberState = react.useState(function () { return loadPref("rememberViews", false) === true; });
       var rememberViews = rememberState[0];
-      var deletedState = react.useState(function () {
+      var deletedState = useMemoryState(sessionId, "filter.deletedOnly", function () {
         return rememberViews === true && loadPref("viewDeleted", false) === true;
       });
-      var inferredState = react.useState(function () {
+      var inferredState = useMemoryState(sessionId, "filter.inferredOnly", function () {
         return rememberViews === true && loadPref("viewInferred", false) === true;
       });
-      var favouriteOnlyState = react.useState(function () {
+      var favouriteOnlyState = useMemoryState(sessionId, "filter.favouriteOnly", function () {
         return rememberViews === true && loadPref("viewFavourite", false) === true;
       });
       // Persist the three view toggles only while the reader has asked to remember them. The
@@ -5356,7 +5589,7 @@ window.__ModuleLoader__.load({
       modified: { key: "updatedAt", dir: "desc" }
     };
 
-    function useViewPreferences() {
+    function useViewPreferences(sessionId) {
       var usedSortState = react.useState(function () { return loadPref("usedSort", SORT_DEFAULTS.used); });
       var createdSortState = react.useState(function () { return loadPref("createdSort", SORT_DEFAULTS.created); });
       var modifiedSortState = react.useState(function () { return loadPref("modifiedSort", SORT_DEFAULTS.modified); });
@@ -5376,7 +5609,7 @@ window.__ModuleLoader__.load({
        */
       var storedSplit = loadPref("splitWrites", false);
       var splitDefault = typeof storedSplit === "boolean" ? storedSplit : false;
-      var splitWritesState = react.useState(function () {
+      var splitWritesState = useMemoryState(sessionId, "view.splitWrites", function () {
         return { bySession: Object.create(null), fallback: splitDefault };
       });
       var separateState = react.useState(function () { return loadPref("separate", true) !== false; });
@@ -5910,6 +6143,15 @@ window.__ModuleLoader__.load({
             tabIndex: -1,
             onClick: function (event) { event.stopPropagation(); },
             onKeyDown: function (event) {
+              // Escape closes the dialog: the overlay's click-to-dismiss is unreachable from the
+              // keyboard, and the note editor (120-frame-inner.js) already closes on Escape.
+              // The focus is moved into this box when the dialog opens, so the event lands here.
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setPreview(null);
+                return;
+              }
               if (event.key !== "Tab") return;
               // Keep Tab inside the dialog: a preview must not move focus behind the overlay.
               var node = event.currentTarget;
@@ -6205,7 +6447,7 @@ window.__ModuleLoader__.load({
       // U8: the search text is a condition-bar term like any other. It is transient by default
       // (a remembered drill-down would reopen the panel already narrowed), but when the reader
       // opts in with "记住视图" it is restored alongside the view toggles (see the effect below).
-      var queryState = react.useState(function () {
+      var queryState = useMemoryState(sessionId, "view.query", function () {
         return loadPref("rememberViews", false) === true ? loadPref("queryText", "") : "";
       });
       var query = queryState[0];
@@ -6223,7 +6465,7 @@ window.__ModuleLoader__.load({
 
       // Sort + layout preferences live in 117-prefs.js (O06 slice 3): one hook owns the defaults,
       // the persistence and the shapes, instead of five useState calls and five save effects here.
-      var prefs = useViewPreferences();
+      var prefs = useViewPreferences(sessionId);
       var usedSort = prefs.usedSort;
       var setUsedSort = prefs.setUsedSort;
       var createdSort = prefs.createdSort;
@@ -6278,7 +6520,7 @@ window.__ModuleLoader__.load({
       // Visual theme: card (default) / compact. Persisted like the other preferences;
       // setStyleTheme rebuilds S and re-renders via useStyles().
       /** Stamped by tools/build-client.mjs as an ISO minute so a stale bundle is obvious. */
-      var BUILD_TAG = "2026-12-09 16:05";
+      var BUILD_TAG = "2026-12-10 10:19";
 
       var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
       var theme = themeState[0];
@@ -6290,7 +6532,7 @@ window.__ModuleLoader__.load({
       // The type filter (both levels), the extension expansion and the three view toggles live in
       // 116-filter.js (O06 slice 6). Everything derived comes back with the state, so the panel
       // does not re-derive the same shapes at its own call site.
-      var filters = useFilterState();
+      var filters = useFilterState(sessionId);
       var typeFilter = filters.typeFilter;
       var families = filters.families;
       var selectedExts = filters.selectedExts;
@@ -6420,7 +6662,9 @@ window.__ModuleLoader__.load({
        * keyed by scope first: `{ current: {...}, all: {...} }`. A session id is only meaningful
        * inside the scope that listed it, so nothing can leak across.
        */
-      var cardOpenState = react.useState({ current: {}, all: {} });
+      var cardOpenState = useMemoryState(sessionId, "view.cardOpen", function () {
+        return { current: {}, all: {} };
+      });
       var cardOpenAll = cardOpenState[0];
       var setCardOpenRaw = cardOpenState[1];
       var cardOpen = cardOpenAll[scope] || {};
@@ -6439,7 +6683,7 @@ window.__ModuleLoader__.load({
         });
       }, []);
 
-      var sectionOpenState = react.useState({});
+      var sectionOpenState = useMemoryState(sessionId, "view.sectionOpen", function () { return {}; });
       var sectionOpen = sectionOpenState[0];
       var setSectionOpen = sectionOpenState[1];
 
@@ -6961,10 +7205,17 @@ window.__ModuleLoader__.load({
       var revRef = ledgerData.revRef;
 
       // The all-sessions payload is only fetched when the view asks for it.
+      var allScopeFetchedRef = react.useRef(null);
       react.useEffect(function () {
-        if (scope !== "all" || allData.status !== "idle") return;
-        fetchScope("all", function () { return true; }, {});
-      }, [scope, allData.status]);
+        if (scope !== "all") {
+          allScopeFetchedRef.current = null;
+          return;
+        }
+        var fetchKey = String(sessionId) + ":all:" + sessionLimit;
+        if (allScopeFetchedRef.current === fetchKey) return;
+        allScopeFetchedRef.current = fetchKey;
+        fetchScope("all", function () { return true; }, { silent: allData.payload !== null });
+      }, [scope, sessionLimit, sessionId]);
 
       // Closing the preview catches up on whatever the poll skipped while it was open.
       react.useEffect(function () {
@@ -7429,6 +7680,8 @@ window.__ModuleLoader__.load({
             onClick: function (event) { event.stopPropagation(); openExportMenu(event); }
           }, t("toolbar.exportShort")),
           h("button", {
+            type: "button",
+            "data-refresh": "1",
             style: S.button,
             onClick: function () {
               fetchScope(scope === "all" ? "all" : "current", function () { return true; }, { force: true, silent: true });
@@ -7570,7 +7823,9 @@ window.__ModuleLoader__.load({
         cardOpen: cardOpen,
         setCardOpen: setCardOpen,
         everyOpen: everyOpen,
-        measuredOn: [ready, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites && splitWrites.bySession, sessions.length]
+        stateKey: sessionId,
+        scope: scope,
+        measuredOn: [ready, sessionId, scope, separate, query, typeSet, deletedOnly, cardOpen, splitWrites && splitWrites.bySession, sessions.length]
       });
       var listRef = mounting.listRef;
       var mountedRef = mounting.mountedRef;
@@ -7711,6 +7966,8 @@ window.__ModuleLoader__.load({
           onMount: function () { mountCard(index); },
           key: session.sessionId,
           sessionId: session.sessionId,
+          stateKey: sessionId,
+          scope: scope,
           session: session,
           // The whole condition set, not four loose fields: a new term reaches every card
           // automatically.

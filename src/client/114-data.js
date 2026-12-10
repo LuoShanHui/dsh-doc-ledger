@@ -1,4 +1,29 @@
     /**
+     * One current-scope and one all-scope payload are enough to make tab switching feel stable.
+     * Keeping only two entries is the performance boundary: ledger payloads can be hundreds of
+     * kilobytes, and an unbounded per-session client cache would duplicate the host's cache in
+     * the renderer. The payload object is stored by reference and never cloned.
+     */
+    var LEDGER_VIEW_MEMORY = { current: null, all: null };
+
+    function ledgerViewMemoryRead(target, sessionId, limit) {
+      var entry = LEDGER_VIEW_MEMORY[target];
+      if (entry === null || entry === undefined) return null;
+      if (entry.sessionId !== (sessionId || "")) return null;
+      if (target === "all" && entry.limit !== (Number(limit) || 0)) return null;
+      return entry;
+    }
+
+    function ledgerViewMemoryWrite(target, sessionId, limit, payload) {
+      LEDGER_VIEW_MEMORY[target] = {
+        sessionId: sessionId || "",
+        limit: target === "all" ? (Number(limit) || 0) : 0,
+        payload: payload,
+        at: Date.now()
+      };
+    }
+
+    /**
      * The snapshot data layer: fetching, the two view caches, the revision skip and the poll loop
      * (O06 slice 7).
      *
@@ -23,11 +48,21 @@
       var previewRef = opts.previewRef;
       var previewWasOpen = opts.previewWasOpen;
       var autoRef = opts.autoRef;
+      var initialCurrentMemory = ledgerViewMemoryRead("current", sessionId, 0);
+      var initialAllMemory = ledgerViewMemoryRead("all", sessionId, sessionLimit);
 
-      var dataState = react.useState({ status: "loading" });
+      var dataState = react.useState(function () {
+        return initialCurrentMemory === null
+          ? { status: "loading" }
+          : { status: "ok", payload: initialCurrentMemory.payload };
+      });
       var data = dataState[0];
       var setData = dataState[1];
-      var allDataState = react.useState({ status: "idle", payload: null });
+      var allDataState = react.useState(function () {
+        return initialAllMemory === null
+          ? { status: "idle", payload: null }
+          : { status: "ok", payload: initialAllMemory.payload };
+      });
       var allData = allDataState[0];
       var setAllData = allDataState[1];
       var offlineState = react.useState(null);
@@ -37,10 +72,31 @@
       var scopeRef = react.useRef(opts.scope);
       scopeRef.current = opts.scope;
       // Last revision per view: a poll that brings the same revision must not re-render the list.
-      var revRef = react.useRef({});
+      var revRef = react.useRef({
+        current: initialCurrentMemory?.payload?.rev,
+        all: initialAllMemory?.payload?.rev
+      });
       // Fingerprint of the data-channel column only (see index.js channelRev): kept apart from
       // revRef so "a row became exact" does not look like "the whole table changed".
-      var channelRevRef = react.useRef({});
+      var channelRevRef = react.useRef({
+        current: initialCurrentMemory?.payload?.channelRev,
+        all: initialAllMemory?.payload?.channelRev
+      });
+      // A slow response from an older refresh must never overwrite the newer one. Each target has
+      // its own monotonic fence and in-flight abort handle; the session id is part of the guard
+      // because a manual fetch can outlive the effect that started it.
+      var requestSeqRef = react.useRef({ current: 0, all: 0 });
+      var requestAbortRef = react.useRef({ current: null, all: null });
+      var sessionRef = react.useRef(sessionId);
+      sessionRef.current = sessionId;
+
+      var cancelRequest = function (target) {
+        var pending = requestAbortRef.current[target];
+        requestAbortRef.current[target] = null;
+        if (pending !== null && pending !== undefined) {
+          try { pending.abort(); } catch (error) { /* already settled */ }
+        }
+      };
 
       /**
        * options.silent: keep the current payload on screen while the new one arrives. Polling must
@@ -49,6 +105,12 @@
        */
       var fetchScope = function (target, alive, fetchOptions) {
         var settings = fetchOptions || {};
+        var requestedSession = sessionId;
+        var sequence = (requestSeqRef.current[target] || 0) + 1;
+        requestSeqRef.current[target] = sequence;
+        cancelRequest(target);
+        var controller = typeof AbortController === "function" ? new AbortController() : null;
+        requestAbortRef.current[target] = controller;
         var query = target === "current" && sessionId
           ? "?scope=current&session=" + encodeURIComponent(sessionId)
           : "?scope=all";
@@ -59,8 +121,11 @@
         if (settings.silent !== true) {
           setter(function (previous) { return { status: "loading", payload: previous ? previous.payload : null }; });
         }
-        getJson("/api/all" + query).then(function (payload) {
+        getJson("/api/all" + query, controller === null ? undefined : { signal: controller.signal }).then(function (payload) {
           if (!alive()) return;
+          if (requestSeqRef.current[target] !== sequence) return;
+          if (sessionRef.current !== requestedSession) return;
+          ledgerViewMemoryWrite(target, requestedSession, target === "all" ? limit : 0, payload);
           setOffline(null);
           var unchanged = payload.rev !== undefined && payload.rev === revRef.current[target];
           var channelUnchanged = payload.channelRev === undefined || payload.channelRev === channelRevRef.current[target];
@@ -84,6 +149,9 @@
           report("data", target + " ok sessions=" + (payload.sessions || []).length + " partial=" + (payload.partial === true) + " rev=" + payload.rev);
         }).catch(function (error) {
           if (!alive()) return;
+          if (requestSeqRef.current[target] !== sequence) return;
+          if (error && error.name === "AbortError") return;
+          if (sessionRef.current !== requestedSession) return;
           // A failed background refresh keeps the last good payload; the summary line says so
           // instead of silently showing stale data.
           if (settings.silent === true) {
@@ -93,14 +161,33 @@
           }
           setter({ status: "error", message: (error && error.message) || String(error) });
           report("data-error", (error && error.stack) || error);
+        }).finally(function () {
+          if (requestSeqRef.current[target] === sequence) requestAbortRef.current[target] = null;
         });
       };
 
       react.useEffect(function () {
         var live = true;
         var alive = function () { return live; };
-        setAllData({ status: "idle", payload: null });
-        fetchScope("current", alive, {});
+        var currentMemory = ledgerViewMemoryRead("current", sessionId, 0);
+        var allMemory = ledgerViewMemoryRead("all", sessionId, sessionLimit);
+        if (currentMemory === null) {
+          setData({ status: "loading" });
+        } else {
+          setData({ status: "ok", payload: currentMemory.payload });
+        }
+        revRef.current.current = currentMemory?.payload?.rev;
+        channelRevRef.current.current = currentMemory?.payload?.channelRev;
+        if (allMemory === null) {
+          setAllData({ status: "idle", payload: null });
+          revRef.current.all = undefined;
+          channelRevRef.current.all = undefined;
+        } else {
+          setAllData({ status: "ok", payload: allMemory.payload });
+          revRef.current.all = allMemory.payload?.rev;
+          channelRevRef.current.all = allMemory.payload?.channelRev;
+        }
+        fetchScope("current", alive, { silent: currentMemory !== null });
         // Poll the cheap scope only, never while hidden, never while a preview is open, and not at
         // all when the user turned auto-refresh off.
         var timer = setInterval(function () {
@@ -112,6 +199,15 @@
         }, 8000);
         return function () { live = false; clearInterval(timer); };
       }, [sessionId]);
+
+      react.useEffect(function () {
+        return function () {
+          cancelRequest("current");
+          cancelRequest("all");
+          requestSeqRef.current.current += 1;
+          requestSeqRef.current.all += 1;
+        };
+      }, []);
 
       return {
         data: data,

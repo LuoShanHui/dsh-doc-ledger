@@ -44,13 +44,14 @@ assert.ok(toolPaths.length >= 12, "npm test should name every check script");
 
 /** Run one check script and return the number of assertions it reports (i18n counts as 1 suite). */
 function suiteCount(rel) {
+  const args = rel.endsWith("release-gate.mjs") ? ["--self-test"] : [];
   if (rel === "tools/i18n-check.mjs") {
-    const run = spawnSync(process.execPath, [join(root, rel)], { cwd: root, encoding: "utf8" });
+    const run = spawnSync(process.execPath, [join(root, rel), ...args], { cwd: root, encoding: "utf8" });
     assert.equal(run.status, 0, rel + " failed while deriving the suite total: " + (run.stderr || "").slice(0, 400));
     assert.match(run.stdout, /^ok - \d+ i18n keys/m, rel + " must print its key count");
     return 1;
   }
-  const run = spawnSync(process.execPath, [join(root, rel)], { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  const run = spawnSync(process.execPath, [join(root, rel), ...args], { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   assert.equal(run.status, 0, rel + " failed while deriving the suite total: " + (run.stderr || "").slice(0, 400));
   const match = String(run.stdout).match(/^ok - (\d+) /m);
   assert.ok(match !== null, rel + " must end with an 'ok - N ...' summary line");
@@ -633,9 +634,11 @@ check("桌面版机制口径一致：dsh-app 私有协议 + 白名单，且文�
   // across every current document, the current CHANGELOG section and the source comments, with
   // only explicit negations exempted — no phrase list a new edit could slip past.
   const server = read("index.js");
-  assert.match(server, /export function isHostProtocolUrl/, "host-protocol allowlist must exist");
-  assert.match(server, /url\.protocol === "dsh-app:"/, "allowlist must check the scheme exactly");
-  assert.match(server, /url\.host === "app"/, "allowlist must check the host exactly (no prefix match)");
+  const securitySource = read("lib/request-security.js");
+  assert.match(server, /from "\.\/lib\/request-security\.js"/, "index.js must wire the security module");
+  assert.match(securitySource, /export function isHostProtocolUrl/, "host-protocol allowlist must exist");
+  assert.match(securitySource, /url\.protocol === "dsh-app:"/, "allowlist must check the scheme exactly");
+  assert.match(securitySource, /url\.host === "app"/, "allowlist must check the host exactly (no prefix match)");
   assert.match(server, /observed/, "/api/config must report what it observed");
 
   // A line that ties 桌面版 / desktop to `file://` is stale unless it is a negation or a rewrite of

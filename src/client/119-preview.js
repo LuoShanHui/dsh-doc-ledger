@@ -263,6 +263,15 @@
             tabIndex: -1,
             onClick: function (event) { event.stopPropagation(); },
             onKeyDown: function (event) {
+              // Escape closes the dialog: the overlay's click-to-dismiss is unreachable from the
+              // keyboard, and the note editor (120-frame-inner.js) already closes on Escape.
+              // The focus is moved into this box when the dialog opens, so the event lands here.
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setPreview(null);
+                return;
+              }
               if (event.key !== "Tab") return;
               // Keep Tab inside the dialog: a preview must not move focus behind the overlay.
               var node = event.currentTarget;

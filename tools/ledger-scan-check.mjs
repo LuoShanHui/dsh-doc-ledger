@@ -377,6 +377,28 @@ if (fs.existsSync(p)) { fs.readFileSync(p, "utf8"); }
 }
 
 {
+  // Shell writes were previously invisible because only fs calls and path literals were scanned.
+  const code = [
+    'await tools.shell({ command: "git diff > review.diff" });',
+    'await tools.shell({ command: "echo ok >> logs/build.log" });',
+    'await tools.shell({ command: "Set-Content -Path C:\\\\work\\\\notes.md -Value hello" });',
+    'const compared = "not-a-file.txt" > 1;',
+    'const fn = (x) => "also-not-a-file.txt";'
+  ].join("\n");
+  const found = scanProgram(code);
+  const writes = new Map(found.filter((entry) => entry.op === "write").map((entry) => [entry.path, entry]));
+  assert.equal(writes.get("review.diff")?.via, "code", "相对重定向目标必须记为程序文本写");
+  assert.equal(writes.get("logs/build.log")?.kind, "write", "追加重定向也是写");
+  assert.equal([...writes.values()].find((entry) => entry.path.endsWith("\\notes.md"))?.op, "write", "PowerShell Set-Content 必须被识别");
+  assert.equal(writes.has("not-a-file.txt"), false, "JS 比较运算不能被当成 shell 重定向");
+  assert.equal(writes.has("also-not-a-file.txt"), false, "箭头函数不能被当成 shell 重定向");
+  const ledger = ledgerOf([program(code, 1000)]);
+  assert.equal(ledger.files.find((entry) => entry.name === "review.diff")?.created, "inferred");
+  assert.equal(ledger.files.find((entry) => entry.name === "notes.md")?.created, "inferred");
+  cases.push("Shell 重定向 / PowerShell 写入进入台账，JS 比较与箭头函数不误报");
+}
+
+{
   // P3-01: one file with more uses than the engine's spread-argument limit used to throw
   // RangeError in finalize(), which dropped the whole session (and, via P2-02's old swallow,
   // left the panel showing "no documents"). 200k uses is above V8's ~125k argument ceiling.

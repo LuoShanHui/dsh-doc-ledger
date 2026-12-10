@@ -1,7 +1,18 @@
-# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2）
+# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3）
 
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
+
+## 0.8.3（未发布 · 本地候选）
+
+0.8.3 处理 2026-12-09 复盘列出的八项改进：发布事实与门禁、客户端请求竞态、
+后端模块拆分、实时日志增量回放、shell 写入识别、窄屏 / 辅助功能回归、结构预算，
+以及 npm README / GitHub Release 的真实性检查。改动只在本地工作区，尚未 commit、tag、push 或 publish。
+
+验证以 `docs/acceptance-0.8.3.md` 为准；发布前必须由用户确认版本与发布动作。
+
+验证（当前工作区）：`npm test` **366 项 / 17 支**，`npm run check:ui` **22 条**无头契约，
+`npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
 
 ## 0.8.2（承接版 + 三条 P3 收口 · 已发布 2026-12-09）
 
@@ -13,15 +24,15 @@ fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改�
 |---|---|---|
 | T9-F2 短命节点不再登记 | `90-widgets.js` 新增 `ringOnEphemeral()`（不写 `HOVER_NODES`）；菜单项与预览下拉共 4 处改用它 | `client-core-check` 114 项；25 轮开关菜单的 Set 规模由 T4 实测 |
 | T9-F4 拆「保留搜索词」与「全部重置」 | `120-frame-inner.js` 新增 `clearFiltersKeepQuery()`；条件条 chip 只清类型 / 视图，0 行空态按钮清 query 与草稿并换「全部重置」文案 | `i18n-check` 420 keys / 364 referenced；真实点击行为由 T4 取证 |
-| T9R2-1 零数据 / 加载态不画死态行 | `barNoTypes` 守卫 → `display:none`，节点仍在树里 | `check:ui` 19 条无头契约；三态 `display` 读数由 T4 取证 |
+| T9R2-1 零数据 / 加载态不画死态行 | `barNoTypes` 守卫 → `display:none`，节点仍在树里 | `check:ui` 当时十九条无头契约；三态 `display` 读数由 T4 取证 |
 | 预览证据 fail-closed | `/api/file` 只允许 `dispatch` / `code`；ledger 无证据时输出 `unknown`；菜单不再提供确定 403 的预览入口 | `file-uses-check` 纯门禁 + `route-check` 真实 `/api/file` fixture + `client-core-check` 菜单用例 |
 | `/api/config` 契约探测 | `index.js` 加载期定格 `CONFIG_CONTRACT`，载荷新增 `configContract` 三态 | 同一 `/api/config` 检查块断言三态与 `Config["~standard"]` 默认值 / 未知键 / 非法输入；本机实跑取值 `standard` |
 | 兼容层承接 | `withStandardSchema()` / `standardConfigValidator()` 同时兼容 Schemastery 与 Standard Schema | `route-check` 直接调用 Standard Schema validate，并覆盖冻结元数据副本路径 |
 | npm 包收敛 | `files` 只保留运行时 / 报告 CLI / 必要文档；开发检查与 harness 不进包 | `npm run pack:smoke` 从真实 tarball 安装并验证导入、路由与产物字节 |
 
-验证（当前）：`npm test` **345 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
+验证（0.8.2 当时）：`npm test` **三百四十五项 / 十五支**，`npm run check:ui` **十九条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.2.md` 的 **A 层六项与 B 层已勾选**，
-`npm run pack:smoke` 通过；C 层已实跑挂载 / 数据 / 语言 / 主题 / 筛选，焦点环与能力缺失降级仍未勾，
+`npm run pack:smoke` 通过；C 层已实跑挂载 / 数据 / 语言 / 主题 / 筛选 / 焦点环 / 能力缺失降级，
 发布状态已切到 released（2026-12-09 打 tag + npm publish，`latest = 0.8.2`）。
 
 > **状态口径**：0.8.2 已发布（`v0.8.2` tag + npm `latest = 0.8.2`，2026-12-09）；
@@ -52,7 +63,7 @@ fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改�
 | ⑩ O05 缓存失效依赖图 | `CACHE_GRAPH` + 单一 `invalidate(reason)` 入口 | `cache-check` 18 项（含 3 条不变式 + rev / channelRev 拆分） |
 | O06 状态机（可行内核 + 第一次切片） | `deriveViewState()` 收敛派生视图状态；`115-overlays.js` 移出抽屉 / 收藏 / 备注（`useState` 35 → 32） | `client-core-check` 3 组组合断言 + 1 条切片守卫 |
 
-验证（当前）：`npm test` **345 项 / 15 支**，`npm run check:ui` **19 条**无头契约，
+验证（0.8.0 当时）：`npm test` **三百四十五项 / 十五支**，`npm run check:ui` **十九条**无头契约，
 `npm run check:client` 逐字节一致；`docs/acceptance-0.8.0.md` 真机清单**0 项勾选**。
 
 运行时性能优化（2026-11-30）：已完成产品裁决，**有条件放行**，见
@@ -60,8 +71,8 @@ fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改�
 （3 条【验收】FAIL 如实保留，未恒真化）——放行是**产品决策覆盖验收结论，不是验收转绿**，
 不改变本条的已发布口径。
 
-> **状态口径**：三个版本的代码与自动断言都完成了，但**都没有真机验收**；`v0.8.0` 后来打了 tag
-> （落后 HEAD 六个提交，npm 也已发布 0.8.0），0.8.2 仍未 tag、未发布，因此都是 unreleased。
+> **状态口径**：本段记录的是 0.8.0 当时的状态；`v0.8.0` 后来打了 tag（落后 HEAD 六个提交，
+> npm 也已发布 0.8.0）。0.8.2 已于 2026-12-09 打 tag 并发布，当前终态见顶部状态说明。
 > 详见 `CHANGELOG.md` 顶部与 `docs/acceptance-0.8.2.md`。
 
 ## 落地复核（2026-11-23）的整改
@@ -116,7 +127,7 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 | **P0-5 检查器把「未发布」写成永久硬断言，改文档会让 `npm test` 变红** | 改成**两终态状态机**：`unreleased`（须有挂起计时 + 责任人 + 清单未全部勾选）或 `released`（当前段标题必须是日期 + `review-status` 写明已发布 + 清单全部勾选）；同时删掉「必须打 `v0.7.0`」的硬编码 | 反向探针：标题改成日期而清单留 19 项未勾 → **失败**（「已发布后清单必须全部勾选，未勾 19 项」）；补齐后 → **通过** |
 | **P1-6 / P1-7 R4 残留 14 处 + CHANGELOG 自相矛盾** | CHANGELOG 顶部状态、两条 release note、`review-status` 的「待你拍板」、`tools/harness/README`、README 导出段、`120-frame-inner.js` 与 `index.js` 注释全部改为 `dsh-app://app/` 口径；CHANGELOG 的「15 处全部改正」改为如实说明「11-23 改主段落，11-25 又找出 14 处」 | 见下一行的扫描断言 |
 | **P1-8 R4 断言只查 4 条短语黑名单** | 改为对 `currentDocs()` + 当前 CHANGELOG 段 + `index.js` / `120-frame-inner.js` / `harness/README` 做**正则扫描**（桌面版|desktop 与 file:// 同行，仅豁免「不是 / 推翻 / 当时 / 原 / 已作废」等否定语境）；删掉要求清单必含 `file:` 的反向旧断言 | 反向探针：新建 `docs/probe-r4.md` 写旧措辞 → **失败**；在 CHANGELOG 当前段插一行旧措辞 → **失败** |
-| **P1-9 数字漂移换形态复发（82 → 91 溜过 `statedNumbers`）** | 新增 `statedEvolution()`（匹配 N → M 单位，取目标值 M）与一条按**套件名**匹配的 label N → M 断言；修正 `release-v0.8.0` 的 91 → 105、16 → 18，CHANGELOG 的 88 → 105、16 → 18 | 反向探针：把 CHANGELOG 的 `客户端纯函数 82 → 114` 改回 82 → 91 → **失败** |
+| **P1-9 数字漂移换形态复发（82 → 91 溜过 `statedNumbers`）** | 新增 `statedEvolution()`（匹配 N → M 单位，取目标值 M）与一条按**套件名**匹配的 label N → M 断言；修正 `release-v0.8.0` 的 91 → 105、16 → 18，CHANGELOG 的 88 → 105、16 → 18 | 反向探针：把 CHANGELOG 的 `客户端纯函数 82 → 115` 改回 82 → 91 → **失败** |
 | **P1-10 英文 README 仍说 advisory** | 英文版两处改为 hard gate，并把断言扩到**两版 README 的措辞**（不只读 `ci.yml`） | `npm test` |
 | **P0-4 验收清单循环依赖** | 装法改为两段：已发布用 tag/npm；**发布前自查**用本地路径（并注明这是唯一允许 `file:` 的场景），发布收尾加「顺序不可反」说明 | 文档自述 + `npm test` |
 | **P1-12 npm 包 78 个文件、含内部文档与本机路径** | `files` 从整个 `docs` 改为显式白名单（保留 i18n 文档、图标、16 张截图；排除验收清单 / review-status / 采样记录 / 上架材料 / i18n-plan）；README 里指向内部文档的链接改为 GitHub 绝对 URL，包内不再断链 | `npm pack --dry-run`：78 → **56 文件**；新增断言按 glob 语义核对 README 链接的每个 `docs/` 资源都在白名单里（反向探针：加一条指向 `docs/review-status.md` 的相对链接 → **失败**） |
@@ -135,7 +146,7 @@ npm run verify
 `verify` 严格串行执行 `npm test` → `check:client` → `check:ui` → `acceptance:auto` → `check:docs`，
 并通过 `DOC_LEDGER_UI_PORT` 把两个会占用 UI 端口的步骤分到 8897 / 8898（并行会撞 `EADDRINUSE` 假红）。
 
-预期：`npm test` **345 项 / 15 支**、`check:ui` **19 条**、`check:client` 逐字节一致（23 分片）、
+预期（当时）：`npm test` **三百四十五项 / 十五支**、`check:ui` **十九条**、`check:client` 逐字节一致（二十三分片）、
 `acceptance:auto` A 层 **16 项 PASS** 并打印 `发布状态：pending N / 45 天`。
 任何一项非零退出都不要继续后面的发布步骤。
 
@@ -158,20 +169,24 @@ npm run verify
 | 3.4 P2 i18n 动态前缀让死 key 检测失效 | 无条件展开 → 显式 `DYNAMIC_PREFIX`（theme id 从 `THEME_ORDER` 派生），表外无字面调用即判死键 | 实测临时加 `theme.timeline` 被拦下 |
 | 3.5 提示 `deliverables/` 已进 git | 保留追踪（不进 npm 包），并在本文件写明一行取消追踪的方法 | — |
 
-**仍需你/真机完成**：C 层剩余焦点环与能力缺失降级检查；完成后才可打 `v0.8.2` tag 并发布。
+**后续状态**：C 层剩余焦点环与能力缺失降级检查已在 0.8.2 发布前完成；`v0.8.2` 已打 tag
+并发布到 npm。
 **原「桌面版 `file://` 支持范围」的待拍板项已由真机实测关闭**：桌面版是宿主私有协议 `dsh-app://app/`，
 链路本来就通；规则对 `dsh-app://app` 精确放行、对 `Origin: null` 仍拒绝（本机 `file://` 页面到不了回环）。
 仍待拍板：**0.8.0 是否发 npm**（0.6.1 / 0.7.0 未发 npm 的处理见第四轮复核 §4.3）。
 
 ### 状态机现状（诚实口径）
 
-八次切片后：`120-frame-inner.js` **1470 行 / 14 个 `useState`**（评审建议 <1500 已达标），
-状态分散到八个单一职责 hook（113-mounting 2 / 114-data 3 / 115-overlays 3 / 116-filter 5 /
-117-prefs 5 / 119-preview 3，118-export 与 121-menus 无状态）。
+早期八次切片曾把 `120-frame-inner.js` 降到约 1470 行，但后续能力继续进入这个文件，当前实际已超过
+2000 行，旧的「<1500 已达标」说法不再成立。现在不再手写容易漂移的行数，而由
+`npm run check:structure` 从源码派生行数、`useState` 数与 `apply()` 长度，并按评审后的预算阻止继续膨胀。
+状态仍分散在八个单一职责 hook（113-mounting / 114-data / 115-overlays / 116-filter /
+117-prefs / 119-preview 等），下一步应继续把组件树拆出去，而不是再抄一组手写数字。
 
 **但别误读成「状态总量下降了」**：全仓库面板侧 `useState` 合计仍是 **35 个**（只比上一轮的 36 少 1），
 因为 0.8.0 新增的抽屉 / 收藏 / 备注 / 搜索 / 下载这些能力本身的 state 还在。真正变化的是**形状**：
-没有任何组件再持有超过 14 个自由状态，每个 hook 只回答一个问题，八组「禁止回迁」守卫防止增长反弹。
+`FrameInner` 当前有 10 个 `useState`；可跨 tab 恢复的交互状态改由有界内存 hook 保存，
+每个 hook 仍只回答一个问题，八组「禁止回迁」守卫防止增长反弹。
 这正是复核报告说的「从不可控变成可分批偿还」——下一步若还要降总量，得靠 `useReducer` 合并
 （例如把 116-filter 的 5 个开关 + 117-prefs 的 5 个偏好并成一个 reducer），那是独立的一步。
 
@@ -180,7 +195,7 @@ npm run verify
 | 项 | 状态 | 原因 |
 |---|---|---|
 | **O05 的 A 方案全量**（落盘介质收敛到单一目录 + manifest、`dependsOn` 驱动自动传播） | 只做声明化 + 不变式 | 评审自己标为「性能回归风险最高」，要求先用 `?timing=1` 与真机数字对拍；本版没有真机基线，动热路径等于盲改 |
-| **O06 的 A 方案全量**（`useReducer` + 全量重切 3-4 分片） | 已做 `deriveViewState` + **八次切片**：115-overlays（抽屉 / 收藏备注）、118-export（导出纯函数）、117-prefs（排序 / 布局偏好）、119-preview（快速查看对话框）、121-menus（三份菜单模型纯函数化）、116-filter（类型筛选 + 三个视图开关）、114-data（快照数据层 / 轮询）、113-mounting（懒挂载 + 分块展开）| `120-frame-inner.js` 2239 → **1470 行**（**低于评审建议的 <1500**）、`useState` 35 → **14**（−34.3% / −60%），八组禁止回迁守卫。`useReducer` 仍未换，但状态已经分散到八个单一职责 hook，后续可以按需收敛|
+| **O06 的 A 方案全量**（`useReducer` + 全量重切 3-4 分片） | 已做 `deriveViewState` + **八次切片**：115-overlays（抽屉 / 收藏备注）、118-export（导出纯函数）、117-prefs（排序 / 布局偏好）、119-preview（快速查看对话框）、121-menus（三份菜单模型纯函数化）、116-filter（类型筛选 + 三个视图开关）、114-data（快照数据层 / 轮询）、113-mounting（懒挂载 + 分块展开）| 当前 `120-frame-inner.js` 仍超过 2000 行，但 `FrameInner` 已降到 10 个 `useState`，八组禁止回迁守卫保留。`useReducer` 与剩余组件树拆分仍未完成，`check:structure` 先防止回涨 |
 | **#4 完整 IA 减法**（删第二 / 三行 UI、删同家族互斥规则） | 0.7.0 已做「默认简单态」子集 | 完整减法要重做状态机（依赖 O06 全量），且评审要求「先减法后重切」；与稳定版目标冲突时优先不引入新缺陷 |
 | **#13 批量多选**（Shift / Ctrl + 批量动作） | 只做收藏 / 备注 | 与 roving tabindex 焦点模型冲突，a11y 回归面大；评审明确降到 P2 |
 | **O11 的 A 方案全量**（删 `lib/ui.*` 第二套渲染，报告只吃 `/api/all` 快照） | 只做数据入口收敛 | 删第二套渲染会失去「完全离线、不依赖插件已安装」的能力，评审给的取舍是倾向 A 但需产品确认；本版先把宿主格式绑定收敛到一处 |

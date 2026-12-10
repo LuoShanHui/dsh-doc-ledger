@@ -23,153 +23,57 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { buildLedger } from "./lib/ledger.js";
+import { applyEvent, buildLedger, createLedger, finalize } from "./lib/ledger.js";
+import { ORIGIN_SAMPLE_SEEN_MAX, originHeaderSample, recordOriginSample } from "./lib/origin-sample.js";
+import {
+  batchItems,
+  isLocalPath,
+  ledgerExtensions,
+  nonLocalPathProblem,
+  previewIntParam,
+  statRevOf
+} from "./lib/path-policy.js";
 import { countLines, decodePreview } from "./lib/preview-text.js";
+import { decodeLogSince } from "./lib/session-log.js";
+import { isHostProtocolUrl, isLoopbackHost, originProblem } from "./lib/request-security.js";
+import {
+  CONFIG_CONTRACT,
+  CONFIG_SCHEMA_FIELDS,
+  Config,
+  MAX_PREVIEW_BYTES,
+  PLUGIN_DSH_RANGE,
+  PLUGIN_OS,
+  PLUGIN_VERSION,
+  maxSessionsFromConfig,
+  replayConcurrencyFromConfig,
+  snapshotTtlMsFromConfig
+} from "./lib/runtime-config.js";
+
+export {
+  CONFIG_SCHEMA_FIELDS,
+  Config,
+  buildConfigSchema,
+  maxSessionsFromConfig,
+  replayConcurrencyFromConfig,
+  snapshotTtlMsFromConfig,
+  withStandardSchema
+} from "./lib/runtime-config.js";
+export { isHostProtocolUrl } from "./lib/request-security.js";
+export {
+  batchItems,
+  isLocalPath,
+  ledgerExtensions,
+  nonLocalPathProblem,
+  previewIntParam,
+  statRevOf
+} from "./lib/path-policy.js";
+export { ORIGIN_SAMPLE_SEEN_MAX, originHeaderSample, recordOriginSample } from "./lib/origin-sample.js";
 
 export const name = "doc-ledger";
 export const inject = ["webServer"];
 
 const execFileAsync = promisify(execFile);
 
-/**
- * The package manifest is the single source for facts the host has to report about itself:
- * version, the declared DSH compatibility window and the supported OS list. Reading it here
- * means /api/config cannot disagree with what was published (docs-consistency-check asserts the
- * same numbers against README / market material).
- */
-const PACKAGE = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
-const PLUGIN_VERSION = String(PACKAGE.version ?? "");
-const PLUGIN_OS = Array.isArray(PACKAGE.os) ? PACKAGE.os.slice() : [];
-const PLUGIN_DSH_RANGE = String(PACKAGE.dsh?.compatibility?.dsh ?? PACKAGE.engines?.dsh ?? "");
-
-/**
- * Config schema (P3-04).
- *
- * The five tunables used to be raw, undocumented config keys: a typo was silently ignored and
- * the defaults/ranges existed only inside the `...FromConfig` clamp functions. `Config` makes the
- * contract discoverable without adding a dependency — when the host provides Schemastery through
- * its own `@deepseek-ai/cordis` export we hand it a real `Schema.object`; when a host/test process
- * has no cordis installed (this project has zero runtime dependencies on purpose) the same
- * metadata is exported as a plain frozen descriptor, so tooling can still read the source of truth.
- *
- * The clamp functions below stay authoritative at runtime: config may come from YAML as a string
- * and a hostile value must never become a huge fan-out. Schema and clamps are pinned to agree by
- * tools/perf-check.mjs.
- */
-export const CONFIG_SCHEMA_FIELDS = Object.freeze({
-  maxSessions: Object.freeze({ type: "number", default: 40, min: 1, max: 300 }),
-  replayConcurrency: Object.freeze({ type: "number", default: 4, min: 1, max: 16 }),
-  snapshotTtlMs: Object.freeze({ type: "number", default: 9000, min: 0, max: 30000 }),
-  debug: Object.freeze({ type: "boolean", default: false }),
-  basePath: Object.freeze({ type: "string", default: "/doc-ledger" })
-});
-
-/** Load Schemastery from the host, never from a newly declared dependency. */
-let HostSchema = null;
-try {
-  const cordis = await import("@deepseek-ai/cordis");
-  HostSchema = cordis.Schema ?? cordis.default?.Schema ?? null;
-} catch {
-  HostSchema = null;
-}
-
-/**
- * Standard Schema v1 validator (cordis 4.1+).
- *
- * cordis 4.0 moved plugin config validation from Schemastery to Standard Schema:
- * `resolveConfig()` calls `runtime.Config["~standard"].validate(config)`. A plugin that
- * exports a plain metadata object therefore crashes the whole entry with
- * "Cannot read properties of undefined (reading 'validate')" and never registers its
- * routes. This validator keeps every unknown key, fills documented defaults, and never
- * rejects a partially specified config (the runtime clamps stay authoritative).
- */
-function standardConfigValidator(fields) {
-  return {
-    version: 1,
-    vendor: "dsh-doc-ledger",
-    validate(value) {
-      const input = value === undefined || value === null ? {} : value;
-      if (typeof input !== "object" || Array.isArray(input)) {
-        return { issues: [{ message: "配置必须是一个对象" }] };
-      }
-      const out = { ...input };
-      for (const [name, field] of Object.entries(fields)) {
-        if (out[name] === undefined && field.default !== undefined) out[name] = field.default;
-      }
-      return { value: out };
-    }
-  };
-}
-
-/**
- * Make any schema usable by cordis >= 4.1 (Standard Schema) without breaking older
- * Schemastery hosts: attach `~standard` in place when possible, otherwise return a copy
- * (only for the metadata fallback shape, where a copy is safe).
- */
-export function withStandardSchema(schema, fields = CONFIG_SCHEMA_FIELDS) {
-  if (schema === null || schema === undefined) return { "~standard": standardConfigValidator(fields) };
-  if (schema["~standard"]) return schema;
-  try {
-    schema["~standard"] = standardConfigValidator(fields);
-    return schema;
-  } catch {
-    if (schema.type === "object" && schema.fields) {
-      return { ...schema, "~standard": standardConfigValidator(fields) };
-    }
-    return schema;
-  }
-}
-
-/** Build either a real `Schema.object` or a metadata-only fallback from ONE field table. */
-export function buildConfigSchema(Schema, fields = CONFIG_SCHEMA_FIELDS) {
-  if (Schema !== null && Schema !== undefined && typeof Schema.object === "function") {
-    const shaped = {};
-    for (const [name, field] of Object.entries(fields)) {
-      let node = field.type === "boolean"
-        ? Schema.boolean()
-        : field.type === "string"
-          ? Schema.string()
-          : Schema.number();
-      if (node !== null && typeof node.default === "function") node = node.default(field.default);
-      if (field.min !== undefined && node !== null && typeof node.min === "function") node = node.min(field.min);
-      if (field.max !== undefined && node !== null && typeof node.max === "function") node = node.max(field.max);
-      shaped[name] = node;
-    }
-    return Schema.object(shaped);
-  }
-  return Object.freeze({ type: "object", fields: Object.freeze({ ...fields }) });
-}
-
-export const Config = withStandardSchema(buildConfigSchema(HostSchema));
-
-/**
- * Which config contracts this process can actually honour, frozen at load time.
- *
- * `Config` above always carries a Standard Schema validator (`withStandardSchema` attaches
- * `~standard` even to the metadata fallback), so a cordis >= 4.1 host can validate our config
- * either way. What differs is the METADATA half: a real `Schema.object` only exists when the host
- * exported cordis' Schemastery, and an older host still validates against that shape. Reporting a
- * single state for both cases would hide exactly the fact this probe exists to expose, so the
- * value is one of three strings:
- *   - "schemastery+standard": the host exported `Schema.object` AND `~standard` is attached;
- *   - "standard": no Schemastery in this host, the metadata fallback + `~standard` carry it;
- *   - "none": no validator at all.
- *
- * "none" stays in the enum but is UNREACHABLE today: `withStandardSchema` returns
- * `{"~standard": …}` for a null schema and mutates (or copies) every other shape, so
- * `Config["~standard"]` can never be missing. The branch is kept so a future refactor that drops
- * the fallback reports the truth instead of silently claiming "standard".
- *
- * This is a `/api/config` PAYLOAD field, not a config key: it never enters
- * `CONFIG_SCHEMA_FIELDS`, `cordis.patch.yml` or the declared engines window.
- */
-const CONFIG_CONTRACT = Config !== null && Config !== undefined && Config["~standard"] !== undefined
-  ? (HostSchema !== null && HostSchema !== undefined && typeof HostSchema.object === "function"
-    ? "schemastery+standard"
-    : "standard")
-  : "none";
-
-const MAX_PREVIEW_BYTES = 200 * 1024;
 const BINARY_SNIFF = /[\u0000-\u0008\u000E-\u001F]/;
 const LIVE_TTL_MS = 5000;
 /**
@@ -203,30 +107,6 @@ const COLD_TTL_MS = 300000;
  * `rev` / `channelRev` / `generatedAt` / `truncated` / `maxSessions` live inside the cached payload
  * and are returned unchanged - the client's "same rev means skip the re-render" contract is intact.
  */
-const SNAPSHOT_TTL_DEFAULT_MS = 9000;
-/** Upper bound for `config.snapshotTtlMs`: above this a silent poll could be stale for minutes. */
-const SNAPSHOT_TTL_MAX_MS = 30 * 1000;
-
-/**
- * Clamp `config.snapshotTtlMs` to an integer in 0..30 000, falling back to 9 000.
- *
- * Pure and exported so `tools/perf-check.mjs` can pin the boundaries without starting a host.
- * `0` is a legitimate value: it disables snapshot reuse entirely (maximum disk freshness).
- * Non-numeric / NaN / Infinity / boolean / object values are invalid and fall back to the default;
- * numeric values outside the range also fall back to the default (no silent clamp surprises).
- *
- * @param {unknown} value raw config value (may be a string from YAML)
- * @returns {number} effective TTL in ms, always 0..30 000 and 9 000 for anything invalid
- */
-export function snapshotTtlMsFromConfig(value) {
-  if (typeof value === "boolean" || typeof value === "object") return SNAPSHOT_TTL_DEFAULT_MS;
-  if (value === undefined || value === null || value === "") return SNAPSHOT_TTL_DEFAULT_MS;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return SNAPSHOT_TTL_DEFAULT_MS;
-  if (parsed < 0 || parsed > SNAPSHOT_TTL_MAX_MS) return SNAPSHOT_TTL_DEFAULT_MS;
-  return parsed;
-}
-
 /**
  * Lifetime of one `exists`/`bytes` stat verdict; shared by every path.
  *
@@ -250,28 +130,6 @@ export function snapshotTtlMsFromConfig(value) {
 const EXISTS_TTL_MS = 20 * 1000;
 /** Bound on the in-memory stat verdict map; oldest entries are evicted in one batch, never wiped. */
 const EXISTS_CACHE_MAX = 4000;
-
-/** Cold-session replay fan-out stays at the measured 4 until a real-machine timing run says otherwise. */
-const REPLAY_CONCURRENCY_DEFAULT = 4;
-
-/**
- * Clamp `config.replayConcurrency` to an integer in 1..16, falling back to 4.
- *
- * Exposed as a pure function so the boundary is assertable without starting a host: the knob
- * exists for `timing=1` measurements, never to silently change the default.
- *
- * @param {unknown} value raw config value (may be a string from YAML)
- * @returns {number} the effective concurrency, always 1..16 and 4 for anything invalid
- */
-export function replayConcurrencyFromConfig(value) {
-  if (typeof value === "boolean" || typeof value === "object") return REPLAY_CONCURRENCY_DEFAULT;
-  if (value === undefined || value === null || value === "") return REPLAY_CONCURRENCY_DEFAULT;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 1 || parsed > 16) {
-    return REPLAY_CONCURRENCY_DEFAULT;
-  }
-  return parsed;
-}
 
 /**
  * The two path allowlists derived from a set of ledgers.
@@ -327,37 +185,6 @@ export function ledgerPathGate(ledgers) {
  * whenever a ledger changes (see the `sessions` cache in CACHE_GRAPH).
  */
 const SESSION_LIST_TTL_MS = 5000;
-
-/** Page size when the client asks for nothing (`config.maxSessions` overrides it). */
-const MAX_SESSIONS_DEFAULT = 40;
-/** Hard upper bound for one page; `/api/all?limit=` clamps to the same number. */
-const MAX_SESSIONS_MAX = 300;
-
-/**
- * Clamp `config.maxSessions` to an integer in 1..300, falling back to 40.
- *
- * The other two runtime knobs (`snapshotTtlMs`, `replayConcurrency`) have been pure clamped
- * functions pinned by `perf-check` for two releases; this one was a bare
- * `Number(config.maxSessions ?? 40)`, and every way of getting it wrong was silent:
- *
- *   maxSessions: 0        -> panel looks like an empty ledger (0 sessions)
- *   maxSessions: -5       -> 88 sessions on a 93-session install (`slice(0, -5)` semantics)
- *   maxSessions: NaN      -> 0, silently emptying the panel
- *   maxSessions: 10000    -> 93 (the intent "show everything" is really "bypass the 300 cap")
- *
- * Pure and exported so `tools/perf-check.mjs` can pin the boundaries without starting a host.
- *
- * @param {unknown} value raw config value (may be a string from YAML)
- * @returns {number} the effective page size, always an integer in 1..300, 40 for anything invalid
- */
-export function maxSessionsFromConfig(value) {
-  if (typeof value === "boolean" || typeof value === "object") return MAX_SESSIONS_DEFAULT;
-  if (value === undefined || value === null || value === "") return MAX_SESSIONS_DEFAULT;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return MAX_SESSIONS_DEFAULT;
-  if (parsed < 1 || parsed > MAX_SESSIONS_MAX) return MAX_SESSIONS_DEFAULT;
-  return parsed;
-}
 
 /** Session titles barely change; re-reading them is the slowest part of a full snapshot. */
 const TITLE_TTL_MS = 30 * 60 * 1000;
@@ -634,225 +461,6 @@ export function cacheGraphProblems() {
 }
 
 /**
- * Host-owned privileged schemes.
- *
- * `dsh-app://app` is DSH Desktop's own scheme: the shell registers it through
- * `registerSchemesAsPrivileged` as standard + secure + cors + fetch + codeCache, and its
- * renderer loads the panel from `dsh-app://app/`. Desktop support is therefore NOT `file://`
- * (measured 2026-11-23: the renderer command line carries `--standard-schemes=dsh-app`, and the
- * host forwards non-static paths to the loopback backend).
- *
- * Why allowing it is safe while allowing `null` is not:
- *  - `Origin` / `Referer` are forbidden headers: page script cannot set them, so an ordinary
- *    http(s) page can never produce this value;
- *  - a local `file://` page is an opaque origin — it sends `null`, never `dsh-app://app`;
- *  - only DSH's own renderer has this origin, and the host's own forwarder already checks it
- *    (`forwardWebRequest` rejects anything but absent / `dsh-app://app`), so this is depth, not
- *    the primary defence.
- *
- * **Exact literals only** — no prefix matching, no wildcard, no port. `dsh-app://evil`,
- * `dsh-app://app:8080` and `dsh-app://app.evil.test` all stay rejected.
- */
-export function isHostProtocolUrl(value) {
-  if (typeof value !== "string" || value === "") return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "dsh-app:" && url.host === "app";
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether a path can be stat'ed synchronously without risking a network stall.
- *
- * Measured on this machine (2026-11-25): one row whose path was `\\server\share\x.md` (a "literal"
- * guess extracted from a session that merely *mentioned* a network share) made `statSync` block for
- * **20 049 ms** — the full SMB timeout. Node is single-threaded, so that froze the whole host event
- * loop, including the HTTP server the panel is served from: the "load all sessions" view appeared
- * to hang, and even `/api/config` took >2 s to answer while it was in progress.
- *
- * Only drive-letter absolute paths are stat'ed. UNC / relative / device paths keep the ledger's own
- * verdict (`exists: null` = unknown) instead of blocking, so a row like that shows as unverified
- * rather than pretending to be deleted.
- */
-export function isLocalPath(value) {
-  return typeof value === "string" && /^[a-zA-Z]:[\\/]/.test(value);
-}
-
-/**
- * Unified answer for a path that cannot be touched synchronously (P1-01).
- *
- * Both the preview and the open route must return the SAME body shape and the SAME verdict text:
- * an UNC share is a legitimate ledger row, but its existence is explicitly UNVERIFIED here. The
- * old code called statSync / existsSync on it and blocked the single Node thread for the whole
- * SMB timeout (measured 20 049 ms), freezing every other route.
- */
-export function nonLocalPathProblem(path) {
-  return isLocalPath(path) ? "" : "非本地路径（UNC / 网络路径）未验证，不提供同步预览或打开";
-}
-
-/**
- * Coarse size fingerprint for contract v1.1's `statRev`.
- *
- * `rev` intentionally ignores bytes so a `via`-only change does not re-render the table; the
- * client needs a SECOND signal to refresh only the row-tail size when an external process rewrites
- * a document. FNV-1a over path+bytes is order-sensitive, stable across polls and changes whenever
- * any displayed size changes. `null` (unknown / deleted / stat failure) is hashed as its own token
- * so "gone" and "zero bytes" cannot collide.
- */
-export function statRevOf(sessions) {
-  let hash = 2166136261;
-  const mix = (text) => {
-    for (let i = 0; i < text.length; i += 1) {
-      hash ^= text.charCodeAt(i);
-      hash = Math.imul(hash, 16777619) >>> 0;
-    }
-  };
-  for (const session of Array.isArray(sessions) ? sessions : []) {
-    for (const file of session?.files ?? []) {
-      const bytes = file?.bytes;
-      mix(String(file?.path ?? "") + "=" + (Number.isFinite(bytes) ? String(bytes) : "n") + ";");
-    }
-  }
-  return hash >>> 0;
-}
-
-/** Parse one optional numeric query parameter; invalid input falls back to the 0.8.0 default. */
-export function previewIntParam(raw, fallback, min, max) {
-  if (raw === null || raw === undefined || raw === "") return fallback;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return fallback;
-  return Math.min(max, Math.max(min, parsed));
-}
-
-/** Extensions that actually occur as a file name suffix in the ledgers (P3-02 allowlist). */
-export function ledgerExtensions(paths) {
-  const exts = new Set();
-  for (const raw of Array.isArray(paths) ? paths : []) {
-    const name = String(raw ?? "").split(/[\\/]/).pop() ?? "";
-    const dot = name.lastIndexOf(".");
-    if (dot <= 0 || dot === name.length - 1) continue;
-    const ext = name.slice(dot + 1).toLowerCase();
-    if (/^[a-z0-9_+-]{1,16}$/.test(ext)) exts.add(ext);
-  }
-  return exts;
-}
-
-/** Split a batch into chunks of at most `size`, so icon extraction cannot fan out unbounded. */
-export function batchItems(items, size) {
-  const limit = Number.isInteger(size) && size > 0 ? size : 1;
-  const out = [];
-  for (let i = 0; i < items.length; i += limit) out.push(items.slice(i, i + limit));
-  return out;
-}
-
-/**
- * The desktop link evidence recorder.
- *
- * It used to record only the shapes the origin guard REJECTED, on the assumption that the desktop
- * was `file://` and might be blocked. The 2026-11-23 real-machine check reversed that premise: the
- * desktop renderer is `dsh-app://app/`, the host's forwarder strips `origin` / `sec-fetch-site`, and
- * the panel has been working all along. A rejection-only recorder therefore cannot answer "is the
- * desktop blocked?" — on a healthy desktop it never writes anything.
- *
- * So it now records BOTH outcomes:
- *  - a rejected request (any route) — the old behaviour, still useful for real attacks;
- *  - the first request that PASSES, gated on `debug: true` and on `/api/config` (see the dispatch),
- *    so a healthy desktop leaves one `PASS` sample with its real header shape.
- *
- * Bounded and best effort on purpose: at most `ORIGIN_SAMPLE_MAX` distinct shapes per process,
- * 200 chars per value, and a failure to write must never affect the response.
- */
-const ORIGIN_SAMPLE_MAX = 5;
-/**
- * P3-03: the in-memory dedup set needs its own ceiling. `ORIGIN_SAMPLE_MAX` bounds the 5 samples
- * on DISK, but the Set that decides "already written" was never trimmed: a probe loop with many
- * header shapes grew it without limit for the life of the process.
- */
-export const ORIGIN_SAMPLE_SEEN_MAX = 256;
-
-/**
- * Where the evidence file lives.
- *
- * Resolved per call, not at module load, so a test can point it at a temporary directory through
- * `DOC_LEDGER_SAMPLE_DIR`. Without that, every `npm test` run wrote its synthetic probe shapes into
- * the developer's real `~/.dsh/doc-ledger-origin-sample.json` — which is exactly how a machine's
- * genuine evidence gets evicted by test noise (found on 2026-11-25, after tests had overwritten it).
- */
-function originSampleDir(override) {
-  if (typeof override === "string" && override !== "") return override;
-  const env = process.env.DOC_LEDGER_SAMPLE_DIR;
-  if (typeof env === "string" && env !== "") return env;
-  return join(homedir(), ".dsh");
-}
-
-/** The header fields that decide an origin verdict, with long values truncated. */
-export function originHeaderSample(req, reason) {
-  const headers = req?.headers ?? {};
-  const pick = (name) => {
-    const value = headers[name];
-    if (value === undefined || value === null) return null;
-    return String(value).slice(0, 200);
-  };
-  return {
-    reason,
-    method: typeof req?.method === "string" ? req.method : null,
-    host: pick("host"),
-    origin: pick("origin"),
-    referer: pick("referer"),
-    "sec-fetch-site": pick("sec-fetch-site"),
-    "sec-fetch-mode": pick("sec-fetch-mode"),
-    "sec-fetch-dest": pick("sec-fetch-dest"),
-    "user-agent": pick("user-agent"),
-    hasAcceptEncoding: headers["accept-encoding"] !== undefined
-  };
-}
-
-/**
- * Record one rejected request shape, merging with what is already on disk.
- *
- * Exported with an explicit `dir` so `route-check` can prove the bounded merge against a
- * temporary directory instead of writing into the real `~/.dsh`.
- */
-export function recordOriginSample(req, reason, options = {}) {
-  const dir = originSampleDir(options.dir);
-  const file = join(dir, "doc-ledger-origin-sample.json");
-  const seen = options.seen ?? new Set();
-  const sample = originHeaderSample(req, reason);
-  const signature = JSON.stringify([sample.reason, sample.host, sample.origin, sample.referer, sample["sec-fetch-site"]]);
-  if (seen.has(signature)) return null;
-  const seenMax = Number.isInteger(options.maxSeen) && options.maxSeen > 0 ? options.maxSeen : ORIGIN_SAMPLE_SEEN_MAX;
-  // Evict the oldest signature first, in step with the disk samples (which keep the newest N).
-  if (seen.size >= seenMax) {
-    const oldest = seen.values().next().value;
-    if (oldest !== undefined) seen.delete(oldest);
-  }
-  seen.add(signature);
-  // The note states both outcomes on purpose: since the desktop design work this file records not
-  // only rejections but (with debug on) the first request that PASSED, which is the only way a
-  // healthy desktop leaves evidence at all.
-  let document = { note: "doc-ledger: request shapes seen by the origin guard (rejections, plus the first PASS when debug is on); paste the interesting ones into docs/file-origin-sample.md", samples: [] };
-  try {
-    if (existsSync(file)) {
-      const parsed = JSON.parse(readFileSync(file, "utf8"));
-      if (parsed !== null && typeof parsed === "object" && Array.isArray(parsed.samples)) document = parsed;
-    }
-  } catch {
-    /* a corrupt file is replaced, not repaired */
-  }
-  document.samples.push(sample);
-  if (document.samples.length > ORIGIN_SAMPLE_MAX) document.samples = document.samples.slice(-ORIGIN_SAMPLE_MAX);
-  try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, JSON.stringify(document, null, 2) + "\n", "utf8");
-  } catch {
-    return null;
-  }
-  return sample;
-}
-
-/**
  * Remove cache files that earlier versions wrote and nothing reads now.
  *
  * `doc-ledger-snapshot.json.gz` cached the whole `/api/all` response before per-session
@@ -925,67 +533,6 @@ export function apply(ctx, config = {}) {
   }
   /** sessionId -> { ledger, live, at } */
   const cache = new Map();
-
-  /** Host names this plugin answers to: the loopback literals the panel is served from. */
-  function isLoopbackHost(host) {
-    const name = String(host ?? "").trim().toLowerCase();
-    if (name === "") return false;
-    // Strip the port. A bracketed IPv6 literal keeps its brackets; "127.0.0.1:60580" -> "127.0.0.1".
-    const bare = name.startsWith("[") ? name.slice(0, name.indexOf("]") + 1) : name.split(":")[0];
-    return bare === "127.0.0.1" || bare === "localhost" || bare === "[::1]" || bare === "::1";
-  }
-
-  /**
-   * Reject anything that did not come from the panel on this loopback port.
-   *
-   * The guards, in the order they must run:
-   *  1. **Host must be a loopback literal.** This is the DNS-rebinding guard and it has to be
-   *     first: comparing `Origin` against the request's own `Host` proves nothing, because an
-   *     attacker page that resolves its domain to 127.0.0.1 sends `Host: attacker.test` *and*
-   *     `Origin: http://attacker.test` — equal, and both attacker-controlled. Measured before
-   *     this guard existed: `/api/file` returned the full body of a ledger document and
-   *     `/icon` launched PowerShell, all from a rebinding origin.
-   *  2. **Sec-Fetch-Site** must not be cross-site / same-site (a page the user visited).
-   *  3. **Origin / Referer**, when present, must name that same loopback host — or be the host's own
-   *     privileged scheme (`dsh-app://app`, the Desktop renderer). `Origin: null` is rejected
-   *     first: a local `file://` page cannot reach loopback anyway (measured: three fetch shapes
-   *     all failed inside the browser network stack, no request ever reached the server), so
-   *     allowing it would only widen the surface to sandboxed iframes and `data:` pages.
-   */
-  function originProblem(req) {
-    const headers = req?.headers ?? {};
-    const host = String(headers.host ?? "");
-    if (!isLoopbackHost(host)) return "Host: " + (host === "" ? "(missing)" : host);
-    const site = String(headers["sec-fetch-site"] ?? "").toLowerCase();
-    if (site === "cross-site" || site === "same-site") return "Sec-Fetch-Site: " + site;
-    const origin = headers.origin;
-    if (typeof origin === "string" && origin !== "") {
-      // `null` stays rejected BEFORE the host-protocol branch: it is the shape every local file
-      // and every sandboxed frame produces, and it cannot be told apart from an attacker's page.
-      if (origin === "null") return "Origin: null";
-      if (!isHostProtocolUrl(origin)) {
-        try {
-          if (new URL(origin).host !== host) return "Origin: " + origin;
-        } catch {
-          return "Origin: unparsable";
-        }
-      }
-    }
-    const referer = headers.referer;
-    if (typeof referer === "string" && referer !== "") {
-      // `referer` is the one browser header the host's forwarder does NOT strip (it removes host,
-      // origin, cookie and sec-fetch-site). Without this branch a future Electron that starts
-      // sending Referer would break the desktop build wholesale.
-      if (!isHostProtocolUrl(referer)) {
-        try {
-          if (new URL(referer).host !== host) return "Referer: " + referer;
-        } catch {
-          return "Referer: unparsable";
-        }
-      }
-    }
-    return "";
-  }
 
   /**
    * Paths this ledger knows about. Preview and open only ever address a document from the
@@ -1116,10 +663,16 @@ export function apply(ctx, config = {}) {
    * what actually moved instead of replaying every closed session on a 5 minute timer.
    * Returns id -> stamp, or null when the layout is not what we expect (fall back to TTL).
    */
+  let sessionLogIndexCache = { at: 0, map: null };
   function sessionLogIndex() {
+    const now = Date.now();
+    if (now - sessionLogIndexCache.at < 1000) return sessionLogIndexCache.map;
     try {
       const root = join(homedir(), ".dsh", "sessions");
-      if (!existsSync(root)) return null;
+      if (!existsSync(root)) {
+        sessionLogIndexCache = { at: now, map: null };
+        return null;
+      }
       const index = new Map();
       for (const project of readdirSync(root, { withFileTypes: true })) {
         if (!project.isDirectory()) continue;
@@ -1132,15 +685,23 @@ export function apply(ctx, config = {}) {
         for (const entry of entries) {
           if (!entry.isDirectory()) continue;
           try {
-            const info = statSync(join(root, project.name, entry.name, "session.v4.jsonl.zstd"));
-            index.set(entry.name, info.size + ":" + Math.round(info.mtimeMs));
+            const file = join(root, project.name, entry.name, "session.v4.jsonl.zstd");
+            const info = statSync(file);
+            index.set(entry.name, {
+              stamp: info.size + ":" + Math.round(info.mtimeMs),
+              file,
+              size: info.size,
+              mtime: info.mtimeMs
+            });
           } catch {
             /* a session without a log simply keeps using the TTL */
           }
         }
       }
-      return index.size > 0 ? index : null;
+      sessionLogIndexCache = { at: now, map: index.size > 0 ? index : null };
+      return sessionLogIndexCache.map;
     } catch {
+      sessionLogIndexCache = { at: now, map: null };
       return null;
     }
   }
@@ -1240,6 +801,7 @@ export function apply(ctx, config = {}) {
     const sessionId = record.id;
     const live = record.live;
     const stamp = options.stamp ?? null;
+    const log = options.log ?? null;
     const floor = Number.isFinite(options.floor) ? options.floor : 0;
     const hit = cache.get(sessionId);
     // Exact invalidation: the cached ledger is reused while the log bytes are the same,
@@ -1249,11 +811,52 @@ export function apply(ctx, config = {}) {
       return hit.ledger;
     }
     if (ledgerReusable(hit, { live, stamp, floor })) return hit.ledger;
-    // Folded inline on purpose: measured on this machine, handing the event array to a worker
-    // costs 451 ms of structured clone for a 21 391-event session, while the fold itself is
-    // 17 ms — the worker made every replay ~25x slower. The real cost of a replay is the
-    // host's own `readSession` decode (measured 446-1 800 ms), which a plugin cannot move.
-    const ledger = buildLedger(readEvents(await query.readSession(sessionId)), { header: record.header });
+    let ledger = null;
+    let state = null;
+    let logOffset = null;
+    // Standard host logs are multi-frame zstd appends. Keep the folded state and byte offset
+    // in memory so a live session pays only for the new tail instead of decoding the full log
+    // every time it changes. Any torn/replaced frame falls back to a full rebuild.
+    if (hit?.state && log?.file && hit.file === log.file && Number.isInteger(hit.offset)) {
+      try {
+        const tail = decodeLogSince(log.file, hit.offset);
+        if (tail.reset !== true && tail.events.length > 0) {
+          state = hit.state;
+          for (const event of tail.events) {
+            if (event.type !== "session") applyEvent(state, event);
+          }
+          ledger = finalize(state);
+          logOffset = tail.nextOffset;
+        }
+      } catch {
+        /* fall through to a full rebuild */
+      }
+    }
+    if (ledger === null && log?.file) {
+      try {
+        const full = decodeLogSince(log.file, 0);
+        if (full.reset !== true) {
+          state = createLedger(record.header);
+          for (const event of full.events) {
+            if (event.type !== "session") applyEvent(state, event);
+          }
+          ledger = finalize(state);
+          logOffset = full.nextOffset;
+        }
+      } catch {
+        /* host API remains the compatibility fallback */
+      }
+    }
+    if (ledger === null) {
+      // Folded inline on purpose: the host decode dominates (measured 446-1 800 ms), while the
+      // fold is ~17 ms and a worker's structured clone made it slower.
+      const events = readEvents(await query.readSession(sessionId));
+      state = createLedger(record.header);
+      for (const event of events) {
+        if (event.type !== "session") applyEvent(state, event);
+      }
+      ledger = finalize(state);
+    }
     const fingerprint = ledgerFingerprint(ledger);
     const unchanged = hit !== undefined && hit.fingerprint === fingerprint.key;
     const idle = unchanged ? Math.min((hit.idle ?? 0) + 1, 4) : 0;
@@ -1264,7 +867,18 @@ export function apply(ctx, config = {}) {
       else if (fingerprint.latest > 0 && Date.now() - fingerprint.latest > ABANDONED_IDLE_MS) ttl = COLD_TTL_MS;
       else ttl = Math.min(LIVE_TTL_MS * Math.pow(2, idle), 20 * 1000);
     }
-    cache.set(sessionId, { ledger, live, at: Date.now(), fingerprint: fingerprint.key, idle, ttl, stamp });
+    cache.set(sessionId, {
+      ledger,
+      live,
+      at: Date.now(),
+      fingerprint: fingerprint.key,
+      idle,
+      ttl,
+      stamp,
+      state,
+      offset: logOffset,
+      file: logOffset === null ? null : log?.file ?? null
+    });
     ledgerEpoch += 1;
     ledgerDirty = true;
     return ledger;
@@ -1593,7 +1207,12 @@ export function apply(ctx, config = {}) {
       const warnings = [];
       const ledgers = await mapPool(wanted, REPLAY_CONCURRENCY, async (record) => {
         try {
-          return await replay(query, record, { fresh: record.id === preferredId, stamp: logs?.get(record.id) ?? null, floor: options.floor ?? 0 });
+          return await replay(query, record, {
+            fresh: record.id === preferredId,
+            log: logs?.get(record.id) ?? null,
+            stamp: logs?.get(record.id)?.stamp ?? null,
+            floor: options.floor ?? 0
+          });
         } catch (error) {
           warnings.push({ sessionId: record.id, reason: String(error?.message ?? error).slice(0, 300) });
           return null;
@@ -2852,7 +2471,7 @@ export function apply(ctx, config = {}) {
       hit.at = Date.now();
       return hit.ledger;
     }
-    const stamp = sessionLogIndex()?.get(record.id) ?? null;
+    const stamp = sessionLogIndex()?.get(record.id)?.stamp ?? null;
     const key = record.id + "|" + (stamp ?? "no-index");
     const entry = usesCache.get(key);
     if (entry !== undefined && Date.now() - entry.at < USES_TTL_MS) return entry.ledger;

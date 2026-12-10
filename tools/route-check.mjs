@@ -1122,6 +1122,10 @@ check("P3-02：/fileicon 只接受台账中出现过的扩展名，批次受上�
     "C:\\work\\a.MD", "C:\\work\\b.txt", "C:\\work\\dockerfile", "C:\\work\\archive.tar.gz", "C:\\work\\noext", null
   ]);
   assert.deepEqual([...exts].sort(), ["gz", "md", "txt"]);
+  // The caller passes the path allowlist, which is a Set. An Array-only guard made every
+  // extension look absent from the ledger, so /fileicon answered 400 for every request.
+  const fromSet = ledgerExtensions(new Set(["C:\\work\\a.MD", "C:\\work\\b.txt"]));
+  assert.deepEqual([...fromSet].sort(), ["md", "txt"], "ledgerExtensions 必须接受 Set（路径白名单的真实类型）");
   const batches = batchItems(Array.from({ length: 21 }, (_, i) => i), 8);
   assert.deepEqual(batches.map((batch) => batch.length), [8, 8, 5], "图标提取必须分批，不能一次拉起 21 个进程");
   assert.deepEqual(batchItems([], 8), []);

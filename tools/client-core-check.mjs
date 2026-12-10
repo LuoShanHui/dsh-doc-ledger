@@ -17,7 +17,7 @@ import vm from "node:vm";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const dir = join(root, "src", "client");
-const SOURCES = ["05-runtime.js", "10-locale.js", "40-format.js", "50-host.js", "60-search.js", "80-core.js", "118-export.js", "121-menus.js"];
+const SOURCES = ["05-runtime.js", "10-locale.js", "40-format.js", "50-host.js", "60-search.js", "80-core.js", "109-ui-memory.js", "118-export.js", "121-menus.js"];
 // Minimal stand-ins for what the factory closure supplies.
 const reactStub = {
   createElement: (type, props, ...children) => ({ type, props: props ?? {}, children })
@@ -67,7 +67,8 @@ for (const name of [
   "sortSpecOf", "rowModeOf", "rowsReachable", "rowLimitOf", "clampRowIndex",
   "isActiveRow", "hasActiveRow", "nextRowLimit", "extOf", "fileIconUrl",
   "extensionCensus", "extensionChips", "foldCase", "parseQuery", "queryPlan", "fieldValueMatches",
-  "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType", "familiesOf", "extensionsOf", "typeSelections", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive", "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred", "freshnessOf"
+  "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType", "familiesOf", "extensionsOf", "typeSelections", "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive", "filterSignature", "deletedPasses", "countDeleted", "inferredPasses", "countInferred", "freshnessOf",
+  "uiMemoryRead", "uiMemoryWrite"
 ]) {
   assert.equal(typeof f(name), "function", "missing function from fragments: " + name);
 }
@@ -79,6 +80,21 @@ const file = (extra = {}) => Object.assign({
   category: "code", sessionTitle: "订单服务", reads: 1, writes: 0,
   firstUsedAt: 100, lastUsedAt: 200, createdAt: null, updatedAt: null, exists: true
 }, extra);
+
+check("UI memory: values survive reads/writes and the per-session LRU is hard-bounded", () => {
+  const write = f("uiMemoryWrite");
+  const read = f("uiMemoryRead");
+  write("session-a", "query", "order");
+  assert.equal(read("session-a", "query", ""), "order");
+  write("session-a", "query", "draft");
+  assert.equal(read("session-a", "query", ""), "draft");
+  for (const id of ["session-a", "session-b", "session-c", "session-d", "session-e"]) {
+    write(id, "cardOpen", true);
+  }
+  assert.equal(Object.keys(f("UI_MEMORY_ENTRIES")).length, 4, "UI memory must retain at most four sessions");
+  assert.equal(read("session-a", "cardOpen", false), false, "oldest session must be evicted");
+  assert.equal(read("session-e", "cardOpen", false), true, "newest session must survive");
+});
 
 // --- search grammar (#7) ----------------------------------------------------
 check("parseQuery: ext/type/session 前缀、同字段并集、-排除与普通词", () => {

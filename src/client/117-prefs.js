@@ -16,7 +16,7 @@
       modified: { key: "updatedAt", dir: "desc" }
     };
 
-    function useViewPreferences() {
+    function useViewPreferences(sessionId) {
       var usedSortState = react.useState(function () { return loadPref("usedSort", SORT_DEFAULTS.used); });
       var createdSortState = react.useState(function () { return loadPref("createdSort", SORT_DEFAULTS.created); });
       var modifiedSortState = react.useState(function () { return loadPref("modifiedSort", SORT_DEFAULTS.modified); });
@@ -36,7 +36,7 @@
        */
       var storedSplit = loadPref("splitWrites", false);
       var splitDefault = typeof storedSplit === "boolean" ? storedSplit : false;
-      var splitWritesState = react.useState(function () {
+      var splitWritesState = useMemoryState(sessionId, "view.splitWrites", function () {
         return { bySession: Object.create(null), fallback: splitDefault };
       });
       var separateState = react.useState(function () { return loadPref("separate", true) !== false; });

@@ -23,6 +23,9 @@
       var setCardOpen = opts.setCardOpen;
       var everyOpen = opts.everyOpen === true;
       var measuredOn = Array.isArray(opts.measuredOn) ? opts.measuredOn : [];
+      var stateKey = opts.stateKey;
+      var scope = opts.scope === "all" ? "all" : "current";
+      var scrollKey = "scroll:" + scope;
 
       var listRef = react.useRef(null);
       var mountedRef = react.useRef(new Set());
@@ -31,6 +34,10 @@
       var setMountTick = mountTickState[1];
       /** The in-flight "expand every card" job, so a second click can cancel it. */
       var expandJobRef = react.useRef(null);
+      var pendingScrollRef = react.useRef(uiMemoryRead(stateKey, scrollKey, null));
+      var restoreRafRef = react.useRef(null);
+      var lastScopeRef = react.useRef(scope);
+      var lastStateKeyRef = react.useRef(stateKey);
       /** True while a chunked expansion runs, so the button can offer "全部折叠" again. */
       var bulkState = react.useState(false);
       var bulkBusy = bulkState[0];
@@ -85,13 +92,56 @@
         if (scrollRafRef.current !== null) return;
         scrollRafRef.current = requestAnimationFrame(function () {
           scrollRafRef.current = null;
+          var list = listRef.current;
+          if (list !== null && list !== undefined) uiMemoryWrite(stateKey, scrollKey, list.scrollTop);
           settleMount();
         });
       };
 
+      react.useEffect(function () {
+        if (lastScopeRef.current === scope && lastStateKeyRef.current === stateKey) return;
+        lastScopeRef.current = scope;
+        lastStateKeyRef.current = stateKey;
+        pendingScrollRef.current = uiMemoryRead(stateKey, "scroll:" + scope, null);
+      }, [scope, stateKey]);
+
       // Re-measure when the list itself changes (data, filter, a card or all cards toggled).
       // Deliberately not on every render: a sync cascade would mount the whole list again.
-      react.useEffect(function () { settleMount(); }, measuredOn);
+      react.useEffect(function () {
+        var list = listRef.current;
+        var restoring = false;
+        if (list !== null && list !== undefined && pendingScrollRef.current !== null) {
+          restoring = true;
+          var target = Math.max(0, Number(pendingScrollRef.current) || 0);
+          var attempts = 0;
+          var restore = function () {
+            restoreRafRef.current = null;
+            var node = listRef.current;
+            if (node === null || node === undefined || pendingScrollRef.current === null) return;
+            node.scrollTop = target;
+            settleMount();
+            attempts += 1;
+            if (Math.abs(node.scrollTop - target) > 2 && attempts < 6) {
+              restoreRafRef.current = requestAnimationFrame(restore);
+            } else {
+              pendingScrollRef.current = null;
+            }
+          };
+          restore();
+        }
+        if (restoring !== true) settleMount();
+      }, measuredOn);
+
+      react.useEffect(function () {
+        return function () {
+          var list = listRef.current;
+          if (list !== null && list !== undefined) uiMemoryWrite(stateKey, scrollKey, list.scrollTop);
+          if (restoreRafRef.current !== null) cancelAnimationFrame(restoreRafRef.current);
+          restoreRafRef.current = null;
+          if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+          scrollRafRef.current = null;
+        };
+      }, [stateKey, scrollKey]);
 
       var mountCard = function (index) {
         if (index === undefined || index === null) return;
