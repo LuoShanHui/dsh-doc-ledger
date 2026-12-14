@@ -249,7 +249,7 @@ async function main() {
     }
     async function stampVersion() {
       // Only the plugin build string carries the "-harness" tag; the DSH compatibility range does
-      // not, so this cannot rewrite ">=0.2.0-rc.1 <0.3.0-0" into nonsense.
+      // not, so this cannot rewrite ">=0.2.0-rc.1" into nonsense.
       await evaluate('(function (v) { window.__h.all("[data-runtime-info]").forEach(function (n) { n.textContent = n.textContent.replace(/v?\\d+\\.\\d+\\.\\d+-harness/g, "v" + v); }); return true; })(' + JSON.stringify(VERSION) + ')');
     }
     async function ensureSeparate() {

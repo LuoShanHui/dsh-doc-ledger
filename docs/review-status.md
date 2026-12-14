@@ -1,7 +1,24 @@
-# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3）
+# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3 / 0.9.0）
 
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
+
+## 0.9.0（尚未发布）
+
+0.9.0 处理 2026-12-14 DSH 从 0.2.2-rc.5 升到 0.3.0-rc.1 后「插件整块消失」的事故，并把兼容性判据
+从版本号换成运行时探测：
+
+| 落地项 | 落点 | 验证 |
+|---|---|---|
+| 版本范围不再封顶 | `package.json` 的 `engines.dsh` / `dsh.compatibility.dsh` 均为 `>=0.2.0-rc.1` | `compat-check` 断言未来版本（`0.3.0` / `0.4.0-rc.1` / `1.0.0` / `2.7.3`）一律被接受 |
+| 宿主接口探测与适配 | `lib/host-compat.js`（`HOST_SURFACES` / `probeHostCompatibility` / `hostSessions` / `hostWebServer` / `registerRouteCompat`） | `compat-check` 三种假宿主 verdict + 宿主拒绝 `auth` 时自动退回；`/api/config` 的 `host.verdict` / `host.surfaces` / `routeAdaptation` |
+| 路由准入安全修复 | `lib/request-security.js` 的 `ROUTE_AUTH = "required"` 取代按 cookie 名字放行的 `routeAuthPolicy` | `route-check` 两条准入断言；伪造 `dsh-auth-*` / `dsh-desktop-session=` 实测回 401（旧实现回 200） |
+| 客户端能力降级 | `src/client/50-host.js` 的 `CLIENT_SURFACES`；`130-apply.js` 的 `exports.inject = []` + 逐能力 `ctx.inject` | `compat-check` 真实求值：缺全部必需服务时 `apply()` 不抛错、不注册插槽；变异测试改回非空 `inject` 会红 |
+| 客户端单点声明 | `CLIENT_SURFACES` 驱动 `hostPreviewReady()` / `canJumpToSession()` 与降级横幅 | `compat-check` 断言横幅不得回退到 `=== false` 自判；`client-core-check` 断言声明与访问器都有调用点 |
+
+验证（当前工作区）：`npm test` **397 项 / 20 支**，`npm run check:ui` **22 条**无头契约，
+`npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
+发布动作尚未执行：本版**尚未发布**到 GitHub Release 与 npm，验收清单见 `docs/acceptance-0.9.0.md`。
 
 ## 0.8.3（已发布 2026-12-10）
 
@@ -11,7 +28,7 @@
 
 验证以 `docs/acceptance-0.8.3.md` 为准；发布前必须由用户确认版本与发布动作。
 
-验证（当前工作区）：`npm test` **366 项 / 17 支**，`npm run check:ui` **22 条**无头契约，
+验证（当前工作区）：`npm test` **393 项 / 20 支**，`npm run check:ui` **22 条**无头契约，
 `npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
 
 ## 0.8.2（承接版 + 三条 P3 收口 · 已发布 2026-12-09）

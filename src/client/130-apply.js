@@ -50,15 +50,24 @@
     }
 
     function applyInner(ctx) {
+      hostCtx = ctx;
       enableDiagnostics();
       // N1: install the single scrollbar <style> tag before the panel renders. The rules are
       // static and read colours from CSS custom properties set inline on each scroll container,
       // so one tag serves every theme and both light/dark schemes; idempotent by id.
       try { installScrollbarStyles(); } catch (error) { /* cosmetic: never block mounting */ }
-      // Install the host translator BEFORE any dictionary registration / render, so
-      // evaluation-time constants (category labels, sort labels) and TabTitle all see it.
+
+      // The plugin MOUNTS even when a host client service is missing. `exports.inject` used to name
+      // slots / locale / sidebarRightTabs, so a host without any one of them left this fiber PENDING:
+      // no tab, no panel, and nothing in the log saying why. Every capability below now arrives
+      // through `ctx.inject([...])`, which runs when (and only when) that service exists; the ones
+      // that do not exist are recorded here so the log answers "why is my panel incomplete".
+      report("apply", "client-services-missing:" + (clientRequiredMissing(ctx) || "none"));
+
+      // Our own dictionaries back t() before the host translator exists (and in the harness /
+      // static report, which have no locale service at all).
       setFallback({ zh: zh, en: en });
-      setTranslator(ctx.locale.bind(NS), readActiveLocale(ctx));
+
       // Follow the host's appearance. DSH marks the scheme on <html>/<body> and emits
       // `theme/change`; the CSS variables the palette reads update by themselves, and this
       // listener repaints the panel so a derived value cannot lag behind.
@@ -89,26 +98,36 @@
         return undefined;
       }, "doc-ledger: os scheme change");
 
-      ctx.effect(function () {
-        return ctx.locale.register(NS, { zh: zh, en: en });
-      }, "doc-ledger: dictionaries");
+      // Locale is optional here: the bundle ships the same strings, so without the service the
+      // panel is still bilingual-by-dictionary (readActiveLocale falls back to `en`).
+      ctx.inject(["locale"], function (scoped) {
+        try {
+          setTranslator(scoped.locale.bind(NS), readActiveLocale(scoped));
+        } catch (error) {
+          report("locale-bind-error", (error && error.message) || error);
+        }
+        ctx.effect(function () {
+          return scoped.locale.register(NS, { zh: zh, en: en });
+        }, "doc-ledger: dictionaries");
 
-      // Follow language switches at runtime. Registering dictionaries does NOT emit
-      // locale/change (boot does that once per package), so listening here only reacts to a
-      // real switch; Intl.PluralRules is rebuilt for the new tag on the next t() call.
-      ctx.effect(function () {
-        if (typeof ctx.on !== "function") return undefined;
-        return ctx.on("locale/change", function (snapshot) {
-          try {
-            var next = snapshot !== null && typeof snapshot === "object" ? snapshot.active : snapshot;
-            setTranslator(ctx.locale.bind(NS), typeof next === "string" ? next : readActiveLocale(ctx));
-          } catch (error) {
-            report("locale-change-error", (error && error.message) || error);
-          }
-        });
-      }, "doc-ledger: locale change");
+        // Follow language switches at runtime. Registering dictionaries does NOT emit
+        // locale/change (boot does that once per package), so listening here only reacts to a
+        // real switch; Intl.PluralRules is rebuilt for the new tag on the next t() call.
+        ctx.effect(function () {
+          if (typeof scoped.on !== "function") return undefined;
+          return scoped.on("locale/change", function (snapshot) {
+            try {
+              var next = snapshot !== null && typeof snapshot === "object" ? snapshot.active : snapshot;
+              setTranslator(scoped.locale.bind(NS), typeof next === "string" ? next : readActiveLocale(scoped));
+            } catch (error) {
+              report("locale-change-error", (error && error.message) || error);
+            }
+          });
+        }, "doc-ledger: locale change");
+      });
 
-      function registerTab() {
+      /** Register the sidebar tab, tolerating the host's older field spellings. */
+      function registerTab(scoped) {
         var base = { id: TAB_ID, kind: KIND, title: function () { return t("tab.title"); } };
         var guide = {
           id: "ledger",
@@ -126,7 +145,7 @@
         var lastError = null;
         for (var i = 0; i < attempts.length; i++) {
           try {
-            return ctx.sidebarRightTabs.register(attempts[i]);
+            return scoped.sidebarRightTabs.register(attempts[i]);
           } catch (error) {
             lastError = error;
           }
@@ -134,57 +153,55 @@
         throw lastError;
       }
 
-      // `openResource` is the host's own "open this file in the document preview"
-      // door; capturing the service here keeps the component free of service lookups
-      // (and of the cordis guard that a bare `ctx.get` inside a render path can trip).
-      try {
-        hostSidebar = ctx.sidebarRight ?? null;
-      } catch (error) {
-        hostSidebar = null;
-      }
+      // `openResource` is the host's own "open this file in the document preview" door; capturing
+      // the service here keeps the component free of service lookups (and of the cordis guard that
+      // a bare `ctx.get` inside a render path can trip).
+      hostSidebar = hostService(ctx, "sidebarRight");
       report("apply", "host-preview:" + (hostPreviewReady() ? "yes" : "no"));
 
-      // Session jumping is optional: `uiWorkspace` is a host client service this plugin
-      // may not have on older builds, and `ctx.inject` keeps the plugin mounted either way.
+      // Session jumping is optional: `uiWorkspace` is a host client service this plugin may not
+      // have on older builds, and ctx.inject keeps the plugin mounted either way.
       ctx.inject(["uiWorkspace"], function (injected) {
         ctx.effect(function () {
-          try {
-            workspaceNav = injected.uiWorkspace ?? null;
-          } catch (error) {
-            workspaceNav = null;
-          }
+          workspaceNav = hostService(injected, "uiWorkspace");
           report("apply", "session-nav:" + (canJumpToSession() ? "yes" : "no"));
           return function () { workspaceNav = null; };
         }, "doc-ledger: session nav");
       });
 
-      ctx.effect(function () {
-        report("apply", "before-tab");
-        var dispose = registerTab();
-        report("apply", "tab-ok");
-        return dispose;
-      }, "doc-ledger: tab type");
+      // Without the tab registry there is no entry point to register; the panel body below is
+      // still wired (harmlessly) and the absence is already in the log line at the top of apply.
+      ctx.inject(["sidebarRightTabs"], function (scoped) {
+        ctx.effect(function () {
+          report("apply", "before-tab");
+          var dispose = registerTab(scoped);
+          report("apply", "tab-ok");
+          return dispose;
+        }, "doc-ledger: tab type");
+      });
 
-      ctx.effect(function () {
-        return ctx.slots.inject("sidebar.right.pane.tab", function () {
-          return ctx.slots.register({ name: "sidebar.right.pane.tab", key: TAB_ID, locale: NS }, Frame);
-        });
-      }, "doc-ledger: tab body");
+      ctx.inject(["slots"], function (scoped) {
+        ctx.effect(function () {
+          return scoped.slots.inject("sidebar.right.pane.tab", function () {
+            return scoped.slots.register({ name: "sidebar.right.pane.tab", key: TAB_ID, locale: NS }, Frame);
+          });
+        }, "doc-ledger: tab body");
 
-      ctx.effect(function () {
-        return ctx.slots.inject("sidebar.right.pane.tab.title", function () {
-          return ctx.slots.register({ name: "sidebar.right.pane.tab.title", key: TAB_ID }, TabTitle);
-        });
-      }, "doc-ledger: tab title");
+        ctx.effect(function () {
+          return scoped.slots.inject("sidebar.right.pane.tab.title", function () {
+            return scoped.slots.register({ name: "sidebar.right.pane.tab.title", key: TAB_ID }, TabTitle);
+          });
+        }, "doc-ledger: tab title");
+      });
 
-      ctx.inject(["shortcuts"], function (ctx) {
+      ctx.inject(["shortcuts"], function (scoped) {
         ctx.effect(function () {
           try {
-            return ctx.shortcuts.register({
+            return scoped.shortcuts.register({
               id: "doc-ledger.open",
               label: function () { return t("guide.title"); },
               aliases: ["documents", "doc ledger", "文档", "文档台账"],
-              run: function () { ctx.sidebarRight.openTab(KIND); }
+              run: function () { scoped.sidebarRight.openTab(KIND); }
             });
           } catch (error) {
             return undefined;
@@ -195,7 +212,10 @@
 
     report("eval", "bundle-evaluated");
     exports.apply = apply;
-    exports.inject = ["slots", "locale", "sidebarRightTabs", "sidebarRight"];
+    // No hard inject: a missing host service must degrade a capability, not leave this fiber
+    // pending (see CLIENT_SURFACES in 50-host.js). Each capability waits for its own service
+    // through ctx.inject. `tools/compat-check.mjs` pins both halves of that contract.
+    exports.inject = [];
     return module.exports;
   }
-});
+  });

@@ -3,6 +3,70 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
+## [0.9.0] - 2026-12-14 尚未发布（unreleased）
+
+> **状态：未发布（unreleased）。** 下面是已落地但尚未发版的改动。
+
+### Fixed
+
+- **DSH 0.3.0 兼容性：宿主升级后插件整体不被加载（404）**。
+  `engines.dsh` 与 `dsh.compatibility.dsh` 的上限 `<0.3.0-0` 把新的运行时排除在外，
+  宿主在装载前判定不通过 ⇒ **整个 bundle 被跳过**（不是单行被禁用），插件一行代码都没跑。
+  这是那次升级的**唯一**原因。完整分析见 [`docs/compatibility-0.3.0.md`](docs/compatibility-0.3.0.md)。
+- **更正上一版说明里的两处错误**：路由准入**不是**这次的原因（插件当时是 404，不是 401），
+  也不是「未见于升级指南」—— 指南里有 `v0.2.2-rc.2/connection-page-peer`（「Token Provider 与路由准入迁移」）。
+  上一代 `dsh-host-webserver`（0.2.2-rc.5）里没有 `auth` 机制，0.3.0-rc.1 才有；桌面转发的
+  `Cookie: dsh-desktop-session=<secret>` 本来就能通过宿主认证。
+- **修掉上一版准入策略里的凭据绕过**：`routeAuthPolicy` 只校验 cookie **名字**就返回 `anonymous`，
+  而 cookie 由客户端提供、内容从不校验 ⇒ 任何本机进程发 `Cookie: dsh-auth-x=1` 即可跳过
+  `authentication.authenticate()`，够到 `/api/open`（启动程序）与 `/api/file`（读文件）。
+  现改为声明最严格的 `ROUTE_AUTH = "required"`（`lib/request-security.js`），准入交还宿主，
+  插件只保留 handler 内的 origin 围栏。
+
+### Added
+
+- **`lib/host-compat.js`：宿主兼容探测层（升级不再靠版本号）**。
+  `HOST_SURFACES` 声明本插件调用过的每个宿主接口（`webServer.register`、
+  `sessionQuery.listSessions` / `readSession` / `readTitleSnapshots`、`ctx.effect`），
+  `probeHostCompatibility()` 逐个真实查表探测并给出 `ok` / `degraded` / `incompatible`；
+  缺项同时进入 `/api/config.degraded`（客户端横幅本来就会渲染未知 code 的 `detail`）与启动日志。
+  `registerRouteCompat()` 先带 `auth` 注册，宿主若改为校验路由对象而抛错，就退回不带该字段的注册
+  并记录宿主的原始原因 —— 一个可选字段不该让插件消失。
+- **`/api/config` 新增字段**：`host.verdict`、`host.surfaces`（逐接口布尔）、`host.admission`
+  （宿主是否懂 `auth`、是否有 `connection` 服务）、`routeAuth`、`routeAdaptation`。
+- **宿主调用收敛进适配器**：`hostSessions()` / `hostWebServer()` 取代散落在 `index.js` 里的
+  `ctx.get("sessionQuery")` / `ctx.get("webServer")`。缺失接口时方法抛出点名该接口的错误，
+  而不是静默返回空台账（调用方本来就有失败落点：`warnings[]`、`fetchTitles()` 的兜底、`/api/all` 的 500）。
+  `compat-check` 新增两条源码断言：`index.js` 不得再出现这两种直接访问。
+- **客户端侧同样收口**：`src/client/50-host.js` 的 `CLIENT_SURFACES` 是宿主客户端服务的唯一清单 ——
+  可选（`sidebarRight` / `uiWorkspace`）与必需（`locale` / `sidebarRightTabs` / `slots`）都在一张表里，
+  `hostPreviewReady()` / `canJumpToSession()` 与降级横幅都读它；横幅不再各自写 `=== false` 判断。
+  横幅行由可选条目的 `label()` 提供（字面 `t()` 调用点，i18n 门禁据此仍能查出死 key）。
+- **缺服务不再导致整块不挂载**：`exports.inject` 从四个硬依赖改为**空数组**，每项能力经
+  `ctx.inject([...])` 接线 —— 宿主缺 `slots` / `sidebarRightTabs` / `locale` 时，插件照常挂载、
+  只少了那一项能力，并在客户端诊断日志里写明缺哪几项（`client-services-missing:`）。
+  以前这种宿主会让 fiber 一直 pending：没有页签、没有面板、日志里也没有原因。
+  `compat-check` 用真实求值钉住该行为：缺全部必需服务时 `apply()` 不得抛错、不得注册插槽；
+  变异测试（把 `inject` 改回非空）会让门禁变红。
+- **`tools/compat-check.mjs`（6 条断言）**：版本范围 + 运行时探测门禁。
+  覆盖「`engines.dsh` 是字符串」「必须支持的四个版本都被包含」「**不封顶**（`0.3.0` / `0.4.0-rc.1` /
+  `1.0.0` / `2.7.3` 都必须被接受）」「两处声明一致」「活跃文档不再声明历史范围」
+  「三种假宿主的 verdict 正确 + 宿主拒绝 `auth` 时退回并带回原始原因」。
+  它用**宿主自己的 semver**（从 DSH 安装目录解析），判定与运行时一致。
+  动机：升级前 366 条断言里**没有一条读过 `engines.dsh`** —— 版本范围是 `package.json` 里的
+  一个字符串，没有任何检查读它。
+- **`tools/route-check.mjs` 的 2 条准入断言重写**：`ROUTE_AUTH === "required"`（不得是 `anonymous` / `deny`）；
+  注册处必须有 `auth: ROUTE_AUTH` 且走 `registerRouteCompat(`，并且**不得**再出现按 cookie 名字判断凭据的写法。
+
+### Changed
+
+- **`engines.dsh` 改成只留下限 `>=0.2.0-rc.1`（取消上界）**。版本号是「我调用的接口还在不在」的
+  代理指标，两个方向都会错：接口一个没动却被整包拒绝（0.3.0 当天就是这样），或者同版本改了契约被放进来再静默降级。
+  判据改为运行时探测 —— 宿主真的去掉了必需接口时才报 `incompatible`，其余情况照常工作。
+- 版本范围在 12 个文件里手写过同一个字符串（README × 2、市场条目、Issue 模板、harness、
+  route-check）。本轮统一为 `>=0.2.0-rc.1`；**历史 release notes 与 CHANGELOG 的旧版本段按史实保留**。
+
+
 ## [0.8.3] - 2026-12-10 已发布（released）
 
 > **状态：已发布（released）。** 2026-12-10 发布到 GitHub 与 npm，详见 release notes 与验收清单。

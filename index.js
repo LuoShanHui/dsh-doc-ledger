@@ -6,9 +6,11 @@
  * timestamps so the page can order by usage time, creation time or update time,
  * group by document type and search.
  *
- * Data comes from ctx.sessionQuery: listSessions() orders the corpus, readSession()
- * replays one log, readTitleSnapshots() supplies the titles. Sessions are replayed
- * lazily and cached; the live session is re-read on a short timer.
+ * Data comes from the host through lib/host-compat.js: hostSessions().listSessions() orders the
+ * corpus, readSession() replays one log, readTitleSnapshots() supplies the titles. That module is
+ * the only place `ctx.get(...)` is called and the only place the declared host surfaces live, so a
+ * host call cannot be added here without appearing in the probe and in /api/config. Sessions are
+ * replayed lazily and cached; the live session is re-read on a short timer.
  *
  * Sessions produced by the PTC agent preset run their file operations inside a program, so
  * their logs carry program text instead of per-call events. lib/ledger.js folds them through
@@ -35,7 +37,11 @@ import {
 } from "./lib/path-policy.js";
 import { countLines, decodePreview } from "./lib/preview-text.js";
 import { decodeLogSince } from "./lib/session-log.js";
-import { isHostProtocolUrl, isLoopbackHost, originProblem } from "./lib/request-security.js";
+import { ROUTE_AUTH, isHostProtocolUrl, isLoopbackHost, originProblem } from "./lib/request-security.js";
+
+export { ROUTE_AUTH };
+import { compatibilitySummary, hostSessions, hostWebServer, registerRouteCompat, safeHostCompatibility } from "./lib/host-compat.js";
+import { createExistsCache } from "./lib/exists-cache.js";
 import {
   CONFIG_CONTRACT,
   CONFIG_SCHEMA_FIELDS,
@@ -44,6 +50,7 @@ import {
   PLUGIN_DSH_RANGE,
   PLUGIN_OS,
   PLUGIN_VERSION,
+  hostBuildMarker,
   maxSessionsFromConfig,
   replayConcurrencyFromConfig,
   snapshotTtlMsFromConfig
@@ -127,10 +134,6 @@ const COLD_TTL_MS = 300000;
  * of the oldest entries instead of `existsCache.clear()` so an oversized ledger never re-stats
  * the whole table at once.
  */
-const EXISTS_TTL_MS = 20 * 1000;
-/** Bound on the in-memory stat verdict map; oldest entries are evicted in one batch, never wiped. */
-const EXISTS_CACHE_MAX = 4000;
-
 /**
  * The two path allowlists derived from a set of ledgers.
  *
@@ -744,57 +747,13 @@ export function apply(ctx, config = {}) {
     return cleared;
   }
 
-  const existsCache = new Map();
-
   /**
-   * `exists`/`bytes` are properties of the disk right now, not of the log, so they are resolved
-   * per snapshot (see the module-level `EXISTS_TTL_MS`) instead of being baked into the cached
-   * ledger. One `statSync` answers both.
-   *
-   * Two guards live here. A dead UNC share blocks `statSync` for the whole SMB timeout
-   * (measured 20 s for one bogus row), so only local drive paths are stat'ed and every other
-   * verdict is `exists: null` ("unknown", neither hidden nor deleted). And batch LRU eviction
-   * below stops an oversized ledger from being wiped and re-stat'ed in one burst. The per-path
-   * TTL jitter that used to sit here was removed after measurement (see `EXISTS_TTL_MS`).
+   * The existence cache (TTL + batch LRU + the local-path guard) lives in
+   * lib/exists-cache.js — it was a 60-line island inside a 2,500-line apply().
    */
-  function rememberExists(path, entry) {
-    // `delete` + `set` moves a refreshed path to the end: Map order is approximate LRU.
-    existsCache.delete(path);
-    existsCache.set(path, entry);
-    if (existsCache.size <= EXISTS_CACHE_MAX) return;
-    // Evict ONE BATCH of the oldest entries, never `existsCache.clear()`: a full-table wipe made
-    // the next snapshot re-stat every path at once, which is the exact burst this avoids.
-    // `force=1` still clears deliberately through `invalidate("disk")`.
-    const target = Math.max(1, EXISTS_CACHE_MAX - Math.floor(EXISTS_CACHE_MAX / 10));
-    while (existsCache.size > target) {
-      const oldest = existsCache.keys().next().value;
-      if (oldest === undefined) break;
-      existsCache.delete(oldest);
-    }
-  }
-
-  /** `{ at, exists, bytes }`; `bytes` is null for a missing file or a stat failure. */
-  function statOf(path) {
-    const hit = existsCache.get(path);
-    const now = Date.now();
-    if (hit !== undefined && now - hit.at < EXISTS_TTL_MS) return hit;
-    if (!isLocalPath(path)) {
-      const unknown = { at: now, exists: null, bytes: null };
-      rememberExists(path, unknown);
-      return unknown;
-    }
-    let entry = { at: now, exists: false, bytes: null };
-    try {
-      const info = statSync(path);
-      if (info.isFile()) {
-        entry = { at: now, exists: true, bytes: info.size };
-      }
-    } catch {
-      /* missing, unreadable or gone: the row shows as deleted */
-    }
-    rememberExists(path, entry);
-    return entry;
-  }
+  const existsCache = createExistsCache();
+  const statOf = existsCache.statOf;
+  const rememberExists = existsCache.remember;
 
 
   async function replay(query, record, options = {}) {
@@ -1381,8 +1340,11 @@ export function apply(ctx, config = {}) {
       const bypassList = options.bypassList === true;
       const started = Date.now();
       loadLedgerCache();
-      const query = ctx.get("sessionQuery");
-      if (query === undefined) {
+      // The host call goes through the adapter (lib/host-compat.js), never through `ctx` directly:
+      // a missing service then answers `available === false` here and throws a readable error from
+      // any method call, instead of a `TypeError` nobody can act on.
+      const query = hostSessions(ctx);
+      if (query.available !== true) {
         // Same shape as a normal snapshot (contract v1.1): no `warning` string the client cannot
         // consume, but a `warnings[]` entry naming the unavailable session and the real reason.
         return shapePayload([], {
@@ -2725,11 +2687,11 @@ export function apply(ctx, config = {}) {
     }
     let query;
     try {
-      query = ctx.get("sessionQuery");
+      query = hostSessions(ctx);
     } catch {
-      query = undefined;
+      query = null;
     }
-    if (query === undefined || query === null) {
+    if (query === null || query.available !== true) {
       sendJson(res, 500, { ok: false, error: "sessionQuery 不可用" });
       return;
     }
@@ -2835,12 +2797,12 @@ export function apply(ctx, config = {}) {
     {
       id: "sessionQuery",
       detail: "sessionQuery is unavailable in this profile: the ledger cannot list or replay sessions.",
-      probe: () => ctx.get("sessionQuery") !== undefined && ctx.get("sessionQuery") !== null,
+      probe: () => hostSessions(ctx).available === true,
     },
     {
       id: "webServer",
       detail: "The host has no webServer service: every route this plugin serves is unavailable.",
-      probe: () => ctx.get("webServer") !== undefined && ctx.get("webServer") !== null,
+      probe: () => hostWebServer(ctx).available === true,
     },
     {
       id: "logger",
@@ -2860,6 +2822,15 @@ export function apply(ctx, config = {}) {
       },
     },
   ];
+
+  /**
+   * Which of this plugin's host calls answer right now, and what to say when one does not.
+   *
+   * A pass over lib/host-compat.js: the list of surfaces lives there so this file cannot grow a new
+   * host call without it being declared, and the probe never throws — a compatibility check that
+   * fails closed would turn "one optional call is missing" into "the plugin is dead".
+   */
+  const hostCompatibility = () => safeHostCompatibility(ctx);
 
   /**
    * What this runtime actually is, for the panel's degraded banner (item #14 / O01's light subset).
@@ -2886,6 +2857,17 @@ export function apply(ctx, config = {}) {
       }
       capabilities[capability.id] = present;
       if (!present) degraded.push({ code: capability.id, detail: capability.detail });
+    }
+    // Surface-level compatibility, reported next to the capability list so the panel banner
+    // names the exact host call that went missing. The client renders any unknown code by its
+    // detail text, so a new surface needs no client change to become visible.
+    const host = hostCompatibility();
+    for (const problem of host.problems) degraded.push({ code: problem.code, detail: problem.detail });
+    if (routeAdaptation !== null) {
+      degraded.push({
+        code: "host.routeAuth",
+        detail: "宿主拒绝了路由的 auth 字段，已退回宿主默认准入策略：" + routeAdaptation
+      });
     }
     if (process.platform !== "win32") {
       degraded.push({ code: "platform", detail: "This plugin is Windows-only; open-with, program icons and reveal use shell32/Explorer." });
@@ -2921,13 +2903,25 @@ export function apply(ctx, config = {}) {
       replayConcurrency: REPLAY_CONCURRENCY,
       snapshotTtlMs: SNAPSHOT_TTL_MS,
       observed,
-      plugin: { version: PLUGIN_VERSION },
+      // The host-side build marker: the client bundle prints its stamp on the toolbar, but the
+      // host half had none, so "the fix did nothing" and "the fix is not deployed" looked the
+      // same from the outside. A payload field, not a config key.
+      plugin: { version: PLUGIN_VERSION, hostBuild: hostBuildMarker() },
       runtime: {
         platform: process.platform,
         node: process.versions.node,
         electron: typeof process.versions.electron === "string"
       },
       compatibility: { dsh: PLUGIN_DSH_RANGE, os: PLUGIN_OS },
+      // What the host can still do, probed rather than derived from a version number: verdict
+      // (ok / degraded / incompatible), every declared surface, and how this host admits a route.
+      // A payload field, not a config key — the five tunables and the declared range are untouched.
+      host: { verdict: host.verdict, surfaces: host.surfaces, admission: host.admission },
+      // The admission policy this plugin declared, and whether the host accepted it verbatim. A
+      // retry without `auth` means the host now applies its own default, which is a different
+      // policy than the one written here — so it is reported, not assumed.
+      routeAuth: ROUTE_AUTH,
+      routeAdaptation,
       // Which config contracts this process honours (see CONFIG_CONTRACT). A payload field, not a
       // config key: it answers "will the host's validator accept the Config shape we exported?"
       // without changing the five tunables or the compatibility window.
@@ -2948,10 +2942,29 @@ export function apply(ctx, config = {}) {
   const originSampleSeen = new Set();
   /** The pass sample is written at most once per process (one panel open is enough evidence). */
   let passSampleRecorded = false;
+  /** Set when the host refused the route descriptor and the registration retried without `auth`. */
+  let routeAdaptation = null;
 
-  ctx.effect(() => ctx.webServer.register({
+  // Startup self-report. The upgrade that breaks this plugin must say so in the LOG, not only in a
+  // panel the user cannot reach: one line naming the exact host call that is gone. Silence here
+  // means every declared surface answered, which is the only claim this plugin makes about a host
+  // version it has never seen.
+  const startupCompatibility = hostCompatibility();
+  if (startupCompatibility.verdict !== "ok") {
+    ctx.logger?.warn?.(new Error(compatibilitySummary(startupCompatibility)));
+  }
+
+  // A host that validates the route descriptor instead of ignoring unknown keys would throw on
+  // `auth`; refusing to start over an optional field is the same failure as a version gate, so
+  // the registration retries once without it (lib/host-compat.js) and says so in the log.
+  ctx.effect(() => registerRouteCompat(ctx, {
     kind: "prefix",
     path: base,
+    // DSH 0.3.x authenticates webServer routes and defaults to "required"; 0.2.x ignores the field.
+    // Declared explicitly so the policy is the plugin's decision, not a host default that could
+    // change under it. "required" is the strict option — see ROUTE_AUTH in lib/request-security.js
+    // for why an "anonymous" shortcut would have been a credential bypass, not an adaptation.
+    auth: ROUTE_AUTH,
     handler: (req, res) => {
       const url = new URL(req.url ?? base, "http://127.0.0.1");
       const blocked = originProblem(req);
@@ -3028,5 +3041,12 @@ export function apply(ctx, config = {}) {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       res.end("doc-ledger: not found");
     },
+  }, (adaptation) => {
+    // The retry without `auth` is a real downgrade (the host then applies its own default), so it
+    // must not be silent: it is exactly the kind of "the fix did nothing" report this repo keeps
+    // paying for. Recorded once per process and mirrored into /api/config.reportedAt below is not
+    // needed — the log line plus the next /api/config read are enough.
+    routeAdaptation = adaptation.reason;
+    ctx.logger?.warn?.(new Error("dsh-doc-ledger: 宿主拒绝了路由的 auth 字段，已退回不带 auth 的注册：" + adaptation.reason));
   }), "doc-ledger: routes");
 }

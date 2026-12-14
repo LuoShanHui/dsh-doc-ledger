@@ -1,0 +1,337 @@
+#!/usr/bin/env node
+/**
+ * Compatibility gate: the declared DSH range must cover every release the plugin claims to
+ * support, and the two places that declare it must agree.
+ *
+ * WHY THIS EXISTS:
+ *   The DSH 0.3.0 upgrade refused this plugin with "incompatible-version" because engines.dsh
+ *   was ">=0.2.0-rc.1 <0.3.0-0" — an upper bound that excluded the new runtime. Nothing in
+ *   the 366-assertion suite would have caught it: the range is a STRING in package.json and
+ *   no check read it.
+ *
+ *   Worse, the same range was written in TWO places (engines.dsh and dsh.compatibility.dsh).
+ *   Two copies of one fact is the failure mode this repo keeps hitting (team/LEARNINGS.md),
+ *   so this gate also asserts that they agree.
+ *
+ * SEMVER SOURCE: the host's own copy, resolved from the DSH installation, so the verdict
+ * matches the runtime's exactly. The plugin declares no dependencies (the repo is
+ * dependency-free by design and CI installs nothing), so semver cannot be a package
+ * dependency here; it is read from the installation instead.
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { compatibilitySummary, hostSessions, probeHostCompatibility, registerRouteCompat } from "../lib/host-compat.js";
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+
+/**
+ * Locate the semver implementation the host itself uses.
+ *
+ * Order: a resolvable "semver" package first (a development checkout), then the copies inside
+ * the DSH installation (the packaged desktop app). The host evaluates engines.dsh with its
+ * own semver, so the gate must use the same code, not an approximation of it.
+ *
+ * @returns {{satisfies: (version: string, range: string, options?: object) => boolean}}
+ */
+function loadSemver() {
+  const require = createRequire(import.meta.url);
+  try {
+    return require("semver");
+  } catch {
+    /* fall through to the installation copy */
+  }
+  const candidates = [];
+  // A profile's own node_modules carries a readable copy (the packaged app.asar copy needs the
+  // host's ASAR reader, which plain node does not have).
+  const home = process.env.DSH_HOME ?? join(process.env.USERPROFILE ?? "", ".dsh");
+  candidates.push(join(home, "profiles", "desktop", "node_modules", "semver"));
+  const installDir = process.env.DSH_INSTALL_DIR;
+  if (typeof installDir === "string" && installDir !== "") {
+    candidates.push(join(dirname(dirname(dirname(dirname(installDir)))), "node_modules", "semver"));
+  }
+  candidates.push(
+    join(process.env.LOCALAPPDATA ?? "", "Programs", "DeepSeek Harness", "resources", "app.asar", "dsh", "node_modules", "semver")
+  );
+  for (const dir of candidates) {
+    const file = join(dir, "index.js");
+    if (!existsSync(file)) continue;
+    try {
+      return require(file);
+    } catch {
+      /* try the next candidate */
+    }
+  }
+  throw new Error(
+    "compat-check: 找不到 semver —— 请安装 DSH（它的安装目录里有 semver），或让本仓库可解析 semver"
+  );
+}
+
+const semver = loadSemver();
+
+const cases = [];
+function check(name, body) { cases.push([name, body]); }
+
+/**
+ * The releases this plugin must keep working on.
+ *
+ * The floor is the original supported range's lower bound; the ceiling is the newest runtime
+ * this plugin has been verified against. A release outside this list is not claimed, so the
+ * range is free to exclude it.
+ */
+const MUST_SUPPORT = Object.freeze(["0.2.0-rc.1", "0.2.2-rc.5", "0.2.3-alpha.4", "0.3.0-rc.1"]);
+
+/** The runtime this working copy was verified against. */
+const VERIFIED_AGAINST = "0.3.0-rc.1";
+
+check("engines.dsh 存在且是字符串", () => {
+  const range = pkg.engines?.dsh;
+  assert.equal(typeof range, "string", "engines.dsh 必须是字符串（缺失会让 DSH 改用 peerDependencies 判定）");
+  assert.ok(range.trim() !== "", "engines.dsh 不得为空（空范围会拒绝所有版本）");
+  return range;
+});
+
+check("engines.dsh 覆盖所有必须支持的版本", () => {
+  const range = pkg.engines.dsh;
+  const rejected = MUST_SUPPORT.filter((v) => !semver.satisfies(v, range, { includePrerelease: true }));
+  assert.deepEqual(rejected, [], "这些版本本应继续可用，但被 engines.dsh 拒绝了：" + rejected.join(", "));
+  return MUST_SUPPORT.length;
+});
+
+check("engines.dsh 不封顶：任意未来版本都不会被宿主整包拒绝", () => {
+  const range = pkg.engines.dsh;
+  assert.equal(semver.satisfies(VERIFIED_AGAINST, range, { includePrerelease: true }), true,
+    "已验证的运行时 " + VERIFIED_AGAINST + " 不在 engines.dsh 范围内 —— DSH 会拒绝加载本插件");
+  // The 0.3.0 upgrade proved the ceiling protects nothing: it did not detect the API change, it
+  // only removed the plugin before a single line ran. The version string is a PROXY for "does the
+  // call I make still answer", and it is wrong in both directions, so the ceiling is gone and
+  // lib/host-compat.js answers the real question at runtime.
+  for (const future of ["0.3.0", "0.4.0-rc.1", "1.0.0", "2.7.3"]) {
+    assert.equal(semver.satisfies(future, range, { includePrerelease: true }), true,
+      "engines.dsh 不得拒绝未来版本 " + future + " —— 封顶会在升级当天让插件整包消失，而真正的兼容性由运行时探测报告");
+  }
+  return "open-ended";
+});
+
+check("两处版本声明一致（engines.dsh 与 dsh.compatibility.dsh）", () => {
+  const declared = pkg.dsh?.compatibility?.dsh;
+  assert.equal(typeof declared, "string", "dsh.compatibility.dsh 必须是字符串");
+  assert.equal(declared, pkg.engines.dsh,
+    "两处版本声明必须一致（同一事实两份拷贝必然分叉）：engines.dsh=" + pkg.engines.dsh + " / dsh.compatibility.dsh=" + declared);
+  return declared;
+});
+
+check("活跃文档不得再声明旧范围（历史 release notes 除外）", () => {
+  // The old range was written into 12 files by hand. The historical release notes describe
+  // what was true then and are exempt (the same exemption docs-consistency-check applies);
+  // everything else must follow the manifest.
+  // Every range this repository has ever declared. A doc still quoting one of them is describing
+  // a policy that no longer exists.
+  const STALE = [">=0.2.0-rc.1 <0.3.0-0", ">=0.2.0-rc.1 <0.4.0-0"];
+  const stale = [];
+  const walk = (dir, rel) => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const name = entry.name;
+      if (["node_modules", ".git", "team", "deliverables", ".workbuddy"].includes(name)) continue;
+      const next = rel === "" ? name : rel + "/" + name;
+      if (entry.isDirectory()) { walk(dir + "/" + name, next); continue; }
+      if (!/\.(js|mjs|md|json|yml|yaml)$/.test(name)) continue;
+      // Historical release notes and the changelog describe what was true at their version.
+      if (/^docs\/release-v/.test(next) || next === "CHANGELOG.md") continue;
+      if (next === "tools/compat-check.mjs") continue;
+      let text = "";
+      try { text = readFileSync(join(root, next), "utf8"); } catch { return; }
+      // A fenced code block quoting the old range is a DESCRIPTION of the problem, not a
+      // declaration — the compatibility document must be able to show what went wrong.
+      // Only prose (outside fences) counts as a declaration.
+      const prose = text.replace(/\`\`\`[\s\S]*?\`\`\`/g, "");
+      if (STALE.some((range) => prose.includes(range))) stale.push(next);
+    }
+  };
+  walk("", "");
+  assert.deepEqual(stale, [], "这些活跃文件仍声明旧范围（应跟随机动）：" + stale.join(", "));
+  return true;
+});
+check("运行时探测：缺接口时报 incompatible 并给出可读信息，宿主拒绝 auth 时自动退回", () => {
+  // The version string is gone as a gate, so THIS is what replaces it. The probe is exercised
+  // against fake contexts that model a healthy host, a 0.2.x-style host without an admission
+  // layer, and a host missing a required call — the three shapes an upgrade can produce.
+  const healthy = {
+    effect: () => () => {},
+    get: (key) => ({
+      webServer: { register() { return () => {}; }, authorize() {} },
+      sessionQuery: { listSessions() {}, readSession() {}, readTitleSnapshots() {} },
+      connection: { authentication: {} }
+    })[key],
+  };
+  const ok = probeHostCompatibility(healthy);
+  assert.equal(ok.verdict, "ok", "健康宿主必须是 ok");
+  assert.deepEqual(ok.problems, [], "健康宿主不得报问题");
+  assert.equal(ok.admission.hostUnderstandsAuth, true, "带 authorize() 的宿主必须被识别为懂 auth");
+
+  const legacy = {
+    effect: () => () => {},
+    get: (key) => ({ webServer: { register() { return () => {}; } }, sessionQuery: { listSessions() {}, readSession() {}, readTitleSnapshots() {} } })[key],
+  };
+  const old = probeHostCompatibility(legacy);
+  assert.equal(old.verdict, "ok", "0.2.x 形态的宿主仍然可用，不得因缺乏 auth 层报错");
+  assert.equal(old.admission.hostUnderstandsAuth, false, "没有 authorize() 的宿主必须被识别为不懂 auth");
+
+  const broken = { effect: () => () => {}, get: (key) => ({ sessionQuery: { listSessions() {}, readSession() {}, readTitleSnapshots() {} } })[key] };
+  const verdict = probeHostCompatibility(broken);
+  assert.equal(verdict.verdict, "incompatible", "缺 webServer.register 必须是 incompatible（面板整块不可用）");
+  assert.ok(verdict.problems.some((problem) => problem.code === "host.webServer.register" && problem.fatal === true),
+    "问题必须精确到缺失的那一个宿主接口，而不是一句「不兼容」");
+  assert.match(compatibilitySummary(verdict), /缺少本插件必需的宿主接口/, "摘要必须说人话并指出后果");
+
+  // A host that VALIDATES the route descriptor instead of ignoring unknown keys: the retry must
+  // land the route anyway, otherwise an optional field would remove the plugin — the exact
+  // failure mode this whole change is about.
+  const rejected = [];
+  const strictHost = {
+    effect: () => () => {},
+    get: (key) => (key !== "webServer" ? undefined : {
+      register(route) {
+        if (Object.hasOwn(route, "auth")) throw new Error("webserver: unknown route field auth");
+        rejected.push(route);
+        return () => {};
+      }
+    }),
+  };
+  let adapted = "";
+  registerRouteCompat(strictHost, { kind: "prefix", path: "/x", auth: "required", handler: () => {} }, (info) => { adapted = info.reason; });
+  assert.equal(rejected.length, 1, "宿主拒绝 auth 字段时必须退回不带 auth 的注册，而不是让插件启动失败");
+  assert.equal(Object.hasOwn(rejected[0], "auth"), false, "退回后的路由不得再带 auth");
+  assert.match(adapted, /unknown route field/, "退回动作必须把宿主的原始原因带回日志");
+
+  // The adapters are the ONLY place the rest of the plugin touches those services. If index.js
+  // reaches `ctx.get("sessionQuery")` again, a new host call would be added without passing the
+  // declared list — the exact drift this module exists to stop.
+  const source = readFileSync(join(root, "index.js"), "utf8");
+  assert.equal(/ctx\.get\("sessionQuery"\)/.test(source), false,
+    "index.js 不得直接 ctx.get(\"sessionQuery\") —— 必须走 lib/host-compat.js 的 hostSessions()");
+  assert.equal(/ctx\.get\("webServer"\)/.test(source), false,
+    "index.js 不得直接 ctx.get(\"webServer\") —— 必须走 lib/host-compat.js 的 hostWebServer()");
+
+  // And the adapters must report the same truth the probe reports, or the banner would disagree
+  // with what actually happens when a call is made.
+  const partial = { effect: () => () => {}, get: (key) => (key === "sessionQuery" ? { listSessions() {} } : undefined) };
+  const partialReport = probeHostCompatibility(partial);
+  assert.equal(partialReport.surfaces["sessionQuery.listSessions"], true, "有 listSessions 就必须报告 true");
+  assert.equal(partialReport.surfaces["sessionQuery.readSession"], false, "缺 readSession 必须报告 false");
+  assert.equal(partialReport.verdict, "incompatible", "缺 fatal 的 readSession 必须判 incompatible");
+  assert.throws(() => hostSessions(partial).readSession("x"), /sessionQuery\.readSession/,
+    "调用缺失接口必须抛出可读错误，而不是静默返回空结果");
+  assert.deepEqual(hostSessions(partial).listSessions(), undefined, "在位的接口照常可调用");
+
+  // The CLIENT half of the same rule: optional host client services are declared once in
+  // src/client/50-host.js, and the degraded banner renders from that declaration instead of
+  // comparing its own copies of "do we have this service". Three copies of that question is how
+  // a new optional service ends up with a probe but no banner line (or a banner with no probe).
+  const hostFragment = readFileSync(join(root, "src/client/50-host.js"), "utf8");
+  const applyFragment = readFileSync(join(root, "src/client/130-apply.js"), "utf8");
+  const frameInner = readFileSync(join(root, "src/client/120-frame-inner.js"), "utf8");
+  const locale = readFileSync(join(root, "src/client/10-locale.js"), "utf8");
+  const built = readFileSync(join(root, "client.js"), "utf8");
+  assert.match(hostFragment, /var CLIENT_SURFACES = \[/,
+    "50-host.js 必须声明 CLIENT_SURFACES（客户端宿主能力的唯一一份清单）");
+  for (const surface of ["sidebarRight", "uiWorkspace", "locale", "sidebarRightTabs", "slots"]) {
+    assert.ok(hostFragment.includes('id: "' + surface + '"'),
+      "CLIENT_SURFACES 必须声明 " + surface + "（新增宿主服务时同理）");
+  }
+  // The REQUIRED services must not be named in exports.inject again: that is exactly what left
+  // the fiber pending (plugin invisible) on a host missing one of them.
+  assert.match(applyFragment, /exports\.inject = \[\]/,
+    "客户端不得再把必需服务写进 exports.inject —— 缺一个就整块挂载失败");
+  for (const service of ["locale", "sidebarRightTabs", "slots"]) {
+    assert.match(applyFragment, new RegExp('ctx\\.inject\\(\\["' + service + '"\\]'),
+      service + " 必须经 ctx.inject([...]) 接线：缺了就只少这一项能力，不是不挂载");
+  }
+  // The dictionary keys the banner renders must exist in zh AND en, or a missing surface would
+  // show a raw "degraded.xxx" key instead of an explanation.
+  for (const key of ["degraded.openResource", "degraded.uiWorkspace"]) {
+    const hits = (locale.match(new RegExp('"' + key.replace(".", "\\.") + '":', "g")) || []).length;
+    assert.ok(hits >= 2, key + " 必须在 zh 与 en 两套字典里都有（当前命中 " + hits + " 次）");
+    assert.ok(hostFragment.includes('t("' + key + '")'),
+      key + " 必须由声明里的字面 t(\"...\") 调用点引用（i18n 门禁要求 key 有字面调用点，不得只留字符串）");
+  }
+  assert.match(hostFragment, /return clientHostSurface\("sidebarRight"\)/,
+    "hostPreviewReady 必须读声明，不得自己再判一次 typeof");
+  assert.match(hostFragment, /return clientHostSurface\("uiWorkspace"\)/,
+    "canJumpToSession 必须读声明，不得自己再判一次 typeof");
+  assert.match(frameInner, /clientHostMissing\(\)\.forEach/,
+    "120-frame-inner 的降级横幅必须由 clientHostMissing() 驱动");
+  assert.equal(/hostPreviewReady\(\) === false/.test(frameInner), false,
+    "横幅不得再各自判断 hostPreviewReady() === false —— 那会绕过声明");
+  assert.equal(/canJumpToSession\(\) === false/.test(frameInner), false,
+    "横幅不得再各自判断 canJumpToSession() === false —— 那会绕过声明");
+  assert.match(built, /var CLIENT_SURFACES = \[/,
+    "client.js 里必须有同一个声明（改动后忘了 npm run build:client）");
+
+  // BEHAVIOUR, not just source shape: evaluate the bundle the way the host loader does and call
+  // apply() on a host that has NONE of the required client services. Before 2026-12-14 this was
+  // impossible — `exports.inject` named them, so cordis never ran the body and the plugin simply
+  // never appeared. The assertion is that it now mounts, registers nothing, and throws nothing.
+  const registered = {};
+  const reactStub = new Proxy({}, {
+    get: (target, key) => (key === "memo" || key === "forwardRef"
+      ? (fn) => fn
+      : key === "createElement" ? () => ({ type: null, props: {} }) : () => () => {})
+  });
+  const windowStub = {
+    __ModuleLoader__: { load(def) { windowStub.__bundle = def.factory((id) => (id === "react" ? reactStub : {})); } },
+    __DOC_LEDGER_DEBUG__: false,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    setTimeout, clearTimeout, fetch: undefined
+  };
+  const documentStub = {
+    head: { appendChild() {} },
+    body: { appendChild() {} },
+    createElement: () => ({ setAttribute() {}, appendChild() {}, style: {} }),
+    createTextNode: () => ({}),
+    getElementById: () => null,
+    querySelector: () => null,
+    addEventListener() {}, removeEventListener() {}
+  };
+  new Function("window", "document", built)(windowStub, documentStub);
+  const bundle = windowStub.__bundle;
+  assert.ok(bundle !== undefined && typeof bundle.apply === "function",
+    "client.js 必须能被宿主加载器求值并暴露 apply()");
+  assert.deepEqual(bundle.inject, [],
+    "客户端 inject 必须为空数组：把必需服务写回去会让缺服务的宿主整块不挂载");
+  const bareCtx = {
+    effect(fn) { try { return fn() ?? (() => {}); } catch { return () => {}; } },
+    get() { return undefined; },
+    inject(deps, cb) { return deps.every((d) => bareCtx[d] !== undefined) ? cb(bareCtx) : undefined; },
+    on() { return () => {}; }
+  };
+  let mountError = null;
+  try { bundle.apply(bareCtx); } catch (error) { mountError = error; }
+  assert.equal(mountError, null,
+    "缺全部必需客户端服务时 apply() 不得抛错（必须挂载并降级）：" + (mountError && mountError.message));
+  assert.deepEqual(Object.keys(registered), [],
+    "缺 slots 时不应注册任何插槽（当前注册了 " + Object.keys(registered).join(",") + "）");
+  return "3 形态 + 退回 + 客户端声明";
+});
+
+let failures = 0;
+for (const [name, body] of cases) {
+  try {
+    const detail = body();
+    console.log("  ok  " + name + (detail === undefined ? "" : " (" + detail + ")"));
+  } catch (error) {
+    failures += 1;
+    console.log("  FAIL " + name + " — " + (error && error.message ? error.message : String(error)));
+  }
+}
+
+if (failures > 0) {
+  console.log("FAILED " + failures + " of " + cases.length + " compat checks");
+  process.exit(1);
+}
+console.log("ok - " + cases.length + " compat checks");

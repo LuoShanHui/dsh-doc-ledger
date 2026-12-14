@@ -27,11 +27,12 @@
 
 ## 当前版本与平台口径
 
-- 当前版本 **0.8.3（已发布 2026-12-10，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
+ - 当前版本 **0.9.0（尚未发布，等待发版动作）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
   awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
-  真机 B / C 验收与发布收尾已记录在 `docs/acceptance-0.8.3.md`。
+  真机 B / C 验收与发布收尾记录在 `docs/acceptance-0.9.0.md`；0.8.3 的验收清单按史实保留在 `docs/acceptance-0.8.3.md`。
 - **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间
-  `dsh: >=0.2.0-rc.1 <0.3.0-0`。市场描述保留这两个限定，不要写成跨平台/稳定版。
+  `dsh: >=0.2.0-rc.1`（无上界）。市场描述保留「仅 Windows」这一限定，不要写成跨平台/稳定版；
+  版本上界已经取消——兼容性由运行时探测报告缺哪个宿主接口，而不是由版本号整包拒绝。
 - 静态报告（`node tools/report.mjs`）不需要安装插件，是离线归档兜底。
 
 ## 可选：发布到 npm

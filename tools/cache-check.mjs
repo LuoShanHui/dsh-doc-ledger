@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createExistsCache } from "../lib/exists-cache.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -176,7 +177,7 @@ check("客户端按 channelRev 只补通道变化，不改 rev", () => {
   assert.equal(/channelRevRef/.test(frame), false, "第二部分缓存逻辑不得回到 FrameInner");
 });
 
-check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循环冻 20 秒）", () => {
+check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循环冻 20 秒）", async () => {
   // Measured 2026-11-25 on the real machine: a row whose path was a "literal" guess at a network
   // share made statSync block for 20 049 ms — the full SMB timeout. Node is single-threaded, so the
   // panel's own HTTP server stalled with it (the "load all sessions" view looked hung; even
@@ -188,12 +189,55 @@ check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循
     assert.equal(isLocalPath(remote), false, "must NOT be stat'ed: " + remote);
   }
   // The guard is pointless if statOf ignores it.
-  const source = readFileSync(fileURLToPath(new URL("../index.js", import.meta.url)), "utf8");
-  const from = source.indexOf("function statOf(");
-  assert.ok(from > 0, "index.js must still define statOf");
-  const statOf = source.slice(from, from + 1200);
-  assert.ok(statOf.indexOf("isLocalPath(path)") > 0, "statOf 必须先判 isLocalPath，再 statSync");
-  assert.ok(statOf.indexOf("exists: null") > 0, "网络路径的存在性必须是 unknown(null)，不能谎报为已删除");
+  //
+  // This used to be asserted by MATCHING THE SOURCE TEXT of index.js ("function statOf(",
+  // "isLocalPath(path)", "exists: null"). String-matching a source file is a weak test: it
+  // breaks when the code moves (which is exactly what happened when the cluster moved to
+  // lib/exists-cache.js), and it passes even when the code does the wrong thing. So the rule
+  // is now asserted as BEHAVIOUR: stat a real local file, stat a path that does not exist,
+  // and stat a UNC path — the third must come back "unknown" WITHOUT touching the disk.
+  const cache = createExistsCache({ ttlMs: 50 });
+  const temp = mkdtempSync(join(tmpdir(), "doc-ledger-exists-"));
+  try {
+    const present = join(temp, "here.md");
+    writeFileSync(present, "hello");
+    const hit = cache.statOf(present);
+    assert.equal(hit.exists, true, "存在的本地文件必须 exists=true");
+    assert.equal(hit.bytes, 5, "存在的本地文件必须报出字节数");
+
+    const missing = cache.statOf(join(temp, "gone.md"));
+    assert.equal(missing.exists, false, "不存在的本地文件必须 exists=false");
+    assert.equal(missing.bytes, null, "不存在的本地文件没有字节数");
+
+    // The UNC guard: a remote path must never be stat_ed (it would block for the SMB timeout).
+    const remote = cache.statOf("\\\\server\\share\\x.md");
+    assert.equal(remote.exists, null, "网络路径的存在性必须是 unknown(null)，不能谎报为已删除");
+    assert.equal(remote.bytes, null, "网络路径没有字节数");
+
+    // TTL: a fresh verdict is reused, an expired one is not.
+    const before = cache.statOf(present);
+    const again = cache.statOf(present);
+    assert.equal(before, again, "TTL 内必须复用同一个判定对象");
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const later = cache.statOf(present);
+    assert.notEqual(later, before, "TTL 过期后必须重新判定");
+    assert.equal(later.exists, true, "重新判定后结论不变");
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+check("存在性缓存的批量 LRU 淘汰：只淘汰一批，绝不清空整表", () => {
+  const evicted = [];
+  const cache = createExistsCache({ maxEntries: 10, onEvict: (path) => evicted.push(path) });
+  for (let i = 0; i < 12; i += 1) cache.remember("C:\\p" + i, { at: Date.now(), exists: true, bytes: 1 });
+  assert.ok(evicted.length > 0, "超过上限必须淘汰");
+  // Batch eviction removes ONE tenth of the table, so the survivors must still be there.
+  // A full wipe would leave 0 entries — that is the burst this rule exists to prevent (a
+  // wiped table makes the next snapshot re-stat every path at once).
+  assert.ok(cache.size() >= 9, "淘汰后必须仍保留大部分条目（批量淘汰只淘汰约一成），实际 " + cache.size());
+  assert.ok(cache.size() <= 10, "淘汰后仍不得超过上限，实际 " + cache.size());
+  assert.ok(evicted.length <= 3, "淘汰量必须是一小批（最多约一成），实际淘汰 " + evicted.length + " 条");
 });
 
 // --- obsolete-file cleanup -------------------------------------------------

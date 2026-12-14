@@ -301,7 +301,7 @@ const server = createServer((req, res) => {
         maxSessions: 40,
         plugin: { version: VERSION + "-harness" },
         runtime: { platform: "win32", node: process.versions.node, electron: false },
-        compatibility: { dsh: ">=0.2.0-rc.1 <0.3.0-0", os: ["win32"] },
+        compatibility: { dsh: ">=0.2.0-rc.1", os: ["win32"] },
         // The same shape the host reports (O01's capability table): every dependency is probed and
         // named, so the panel's degraded banner can be driven from a fixture instead of by hand.
         capabilities: { sessionQuery: !none, webServer: true, logger: true },

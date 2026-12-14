@@ -20,38 +20,18 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CLIENT_FRAGMENTS } from "./client-manifest.mjs";
+import { minify } from "./client-minify.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const dir = join(root, "src", "client");
 const out = join(root, "client.js");
 
-// Ordered. Numbers are only for readability in a directory listing; this list is authoritative.
-const manifest = [
-  "00-head.js",          // loader registration, namespace/base constants, react
-  "05-runtime.js",       // t() translator + setTranslator / setFallback
-  "10-locale.js",        // zh / en dictionaries (see docs/i18n-plan.md)
-  "20-assets.js",        // host artwork + app icon id map
-  "30-network.js",       // report / decodeJson / getJson / postJson / readSessionId
-  "40-format.js",        // category tables, fmtTime, fmtBytes, encodingLabel
-  "50-host.js",          // workspaceNav / hostSidebar bridges, hostFileAddress, openResource
-  "60-search.js",        // highlight, shortPath
-  "70-styles.js",        // the S style table
-  "80-core.js",          // defaultDir, sortFiles, termsOf, matches, mergeSessions, iconUrl
-  "90-widgets.js",       // AppIcon, useHandlers, SearchBox, focus helpers, onActivate
-  "100-sections.js",     // Section, Menu, panelRect, labelOf, Frame
-  "109-ui-memory.js",    // bounded in-memory interaction state across tab remounts
-  "110-frame.js",        // PREF_PREFIX, loadPref, savePref
-  "113-mounting.js",     // useCardMounting: lazy row mounting + chunked expand-all
-  "114-data.js",         // useLedgerData: snapshot fetching, view caches, revision skip, poll loop
-  "115-overlays.js",     // useAnnotations / useUsesDrawer: state extracted from FrameInner (O06 slice)
-  "116-filter.js",       // useFilterState: type filter, ext expansion, the three view toggles
-  "117-prefs.js",        // useViewPreferences: the three sort keys + two layout switches
-  "118-export.js",       // buildExportText et al: pure export builders extracted from FrameInner
-  "119-preview.js",      // usePreviewModal: quick-look dialog state, loaders, focus trap and tree
-  "121-menus.js",        // menuItemsForFile / Sort / Session: pure menu models extracted from FrameInner
-  "120-frame-inner.js",  // FrameInner: the main panel render (largest; split in a later pass)
-  "130-apply.js"         // TabTitle, apply, applyInner, exports
-];
+// The manifest is the SINGLE SOURCE OF TRUTH and lives in tools/client-manifest.mjs —
+// build-client, i18n-check and the drift gate all read it from there. It used to be copied
+// by hand into i18n-check, which drifted (23 listed vs 24 on disk) and left a silent hole in
+// the i18n gate; see tools/client-manifest.mjs for the full account.
+const manifest = CLIENT_FRAGMENTS;
 
 const parts = manifest.map((name) => {
   const file = join(dir, name);
@@ -83,12 +63,22 @@ const committed = existsSync(out) ? readFileSync(out, "utf8") : "";
 const committedTag = (committed.match(/"([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})"/) || [])[1];
 
 const tag = checkMode ? (committedTag ?? stamp) : stamp;
-const built = parts.join("").replace(/__DOC_LEDGER_BUILD__/g, tag);
+
+// The bundle is minified (comments + indentation stripped) before the build stamp is applied.
+// The transform is whitespace/comment-only and is PROVEN equivalent by a token-stream
+// comparison — see tools/client-minify.mjs and tools/client-minify-check.mjs. Without the
+// proof this would be an unsafe "strip with a regex"; with it, the output is provably the
+// same program as the concatenation of the fragments.
+//
+// The stamp is applied AFTER minifying so the minifier cannot mangle it, and the check mode
+// compares against the committed artifact byte-for-byte.
+const source = parts.join("").replace(/__DOC_LEDGER_BUILD__/g, tag);
+const built = minify(source).code;
 
 const check = process.argv.includes("--check");
 const current = existsSync(out) ? readFileSync(out, "utf8") : "";
 if (built === current) {
-  console.log("client.js up to date (" + Buffer.byteLength(built) + " bytes, " + manifest.length + " fragments)");
+  console.log("client.js up to date (" + Buffer.byteLength(built) + " bytes, " + manifest.length + " fragments; " + Buffer.byteLength(source) + " bytes before minify)");
   process.exit(check ? 0 : 0);
 }
 if (check) {
@@ -96,4 +86,4 @@ if (check) {
   process.exit(1);
 }
 writeFileSync(out, built, "utf8");
-console.log("client.js rebuilt (" + Buffer.byteLength(built) + " bytes, " + manifest.length + " fragments)");
+console.log("client.js rebuilt (" + Buffer.byteLength(built) + " bytes, " + manifest.length + " fragments; " + Buffer.byteLength(source) + " bytes before minify)");

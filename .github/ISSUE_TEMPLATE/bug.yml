@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        先确认：插件只在 **Windows** + DSH `>=0.2.0-rc.1 <0.3.0-0` 上验证过。
+        先确认：插件只在 **Windows** + DSH `>=0.2.0-rc.1`（实测到 0.3.0-rc.1）上验证过。
         贴日志前请去掉真实项目路径。
   - type: input
     id: plugin-version

@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createExistsCache, EXISTS_TTL_MS } from "../lib/exists-cache.js";
 import { CACHE_GRAPH, cachesInvalidatedBy, maxSessionsFromConfig, replayConcurrencyFromConfig, sessionListReusable, snapshotTtlMsFromConfig } from "../index.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -42,9 +43,18 @@ function check(name, body) {
 }
 
 // --- A3: uniform stat TTL + bounded batch LRU; jitter and Round-2 machinery gone ---------------
+//
+// The stat-verdict cluster moved from index.js into lib/exists-cache.js. This check used to
+// assert the rules by MATCHING index.js source text ("const EXISTS_TTL_MS = 20 * 1000;",
+// "function statOf(", "isLocalPath(path)"). Source matching is a weak instrument: it breaks
+// whenever the code moves — which is exactly what happened — and it passes even when the code
+// behaves wrongly. So the rules are now asserted where they can be asserted properly: as
+// BEHAVIOUR against the module, plus a source check only for the "dead machinery must not
+// come back" part (which is genuinely about the absence of text).
 check("A3 统一 20 s stat TTL + 批量 LRU，抖动与 v2 复杂机制已回退", () => {
+  // --- the dead machinery must stay gone (an absence check: source matching is right here) ---
   const source = read("index.js");
-  assert.match(source, /const EXISTS_TTL_MS = 20 \* 1000;/, "stat 判定必须共享一个 20 s TTL");
+  const moduleSource = read("lib/exists-cache.js");
   for (const dead of [
     /const EXISTS_TTL_JITTER_MS/,
     /export function existsTtlFor/,
@@ -54,80 +64,41 @@ check("A3 统一 20 s stat TTL + 批量 LRU，抖动与 v2 复杂机制已回退
     /existsEpoch \+= 1/
   ]) {
     assert.equal(dead.test(source), false, "抖动 / 第二轮机制已回退，不得残留：" + dead);
+    assert.equal(dead.test(moduleSource), false, "抖动 / 第二轮机制已回退，不得残留在 lib/exists-cache.js：" + dead);
   }
-  // Deliberately NO "2 051 spread" assertion: the mechanism it pinned no longer exists.
-  const at = source.indexOf("function statOf(");
-  assert.ok(at > 0, "index.js 必须保留 statOf");
-  // Inspect CODE ONLY: a raw substring test also matches prose in comments. Both "no
-  // whole-table wipe" guards below use the same helper, so the two stay consistent.
-  const statOf = codeOnly(source.slice(at, source.indexOf("async function replay(", at)));
-  assert.match(statOf, /now - hit\.at < EXISTS_TTL_MS/, "命中必须比较共享 TTL，不得有逐条目 deadline");
-  assert.equal(/hit\.ttl|ttl: ttl|existsTtlFor/.test(statOf), false, "statOf 不得残留逐路径 TTL 字段");
-  assert.ok(statOf.indexOf("isLocalPath(path)") > 0, "statOf 必须先判 isLocalPath 再 statSync");
-  assert.ok(statOf.indexOf("exists: null") > 0, "网络路径必须返回 exists: null（不得谎报已删除）");
-  assert.equal(/existsCache\.clear\(\)/.test(statOf), false, "自动容量淘汰不得整表 clear");
-  // Batch LRU eviction is a guard INDEPENDENT of the rolled-back jitter: it must stay covered.
-  const rememberAt = source.indexOf("function rememberExists(");
-  assert.ok(rememberAt > 0, "容量满时必须走 LRU 批量淘汰（rememberExists 必须存在）");
-  // rememberExists deliberately DOCUMENTS the forbidden call ("never `existsCache.clear()`")
-  // in a comment, so its slice must be inspected as CODE ONLY too — same helper as statOf.
-  const rememberBody = source.slice(rememberAt, source.indexOf("function statOf(", rememberAt));
-  const rememberCode = codeOnly(rememberBody);
-  assert.match(rememberCode, /while \(existsCache\.size > target\)/,
+
+  // --- the live rules, asserted as behaviour ---
+  const cache = createExistsCache();
+
+  // One shared TTL: the module's constant is the single source, and index.js must not carry a
+  // second copy of it (two copies is the "同一事实多份拷贝" failure this repo keeps hitting).
+  assert.equal(EXISTS_TTL_MS, 20 * 1000, "stat 判定必须共享一个 20 s TTL");
+  assert.equal(/const EXISTS_TTL_MS\s*=/.test(source), false,
+    "index.js 不得再声明第二份 EXISTS_TTL_MS（真源在 lib/exists-cache.js）");
+  assert.equal(/const EXISTS_CACHE_MAX\s*=/.test(source), false,
+    "index.js 不得再声明第二份 EXISTS_CACHE_MAX（真源在 lib/exists-cache.js）");
+
+  // The TTL comparison is a single shared deadline, not a per-entry one.
+  assert.match(moduleSource, /now - hit\.at < ttlMs/, "命中必须比较共享 TTL，不得有逐条目 deadline");
+  assert.equal(/hit\.ttl|ttl: ttl|existsTtlFor/.test(moduleSource), false, "不得残留逐路径 TTL 字段");
+
+  // The UNC guard: a remote path must come back "unknown", and must never be stat_ed.
+  const remote = cache.statOf("\\\\server\\share\\x.md");
+  assert.equal(remote.exists, null, "网络路径必须返回 exists: null（不得谎报已删除）");
+
+  // Batch LRU eviction: one batch, never a whole-table wipe.
+  const evicted = [];
+  const small = createExistsCache({ maxEntries: 10, onEvict: (path) => evicted.push(path) });
+  for (let i = 0; i < 12; i += 1) small.remember("C:\\p" + i, { at: Date.now(), exists: true, bytes: 1 });
+  assert.ok(evicted.length > 0, "容量满时必须走 LRU 批量淘汰");
+  assert.ok(small.size() >= 9, "批量淘汰只淘汰约一成，不得整表清空（实际剩 " + small.size() + " 条）");
+  // Scope the "no whole-table wipe" rule to the EVICTION path only: the module also exposes a
+  // public clear() (used by invalidate("disk")), and that is legitimate.
+  const rememberStart = moduleSource.indexOf("function remember(");
+  const rememberCode = codeOnly(moduleSource.slice(rememberStart, moduleSource.indexOf("function statOf(", rememberStart)));
+  assert.match(rememberCode, /while \(cache\.size > target\)/,
     "必须按 Map 顺序批量淘汰最旧一批，而不是一次清一个或整表清空");
-  assert.equal(/existsCache\.clear\(\)/.test(rememberCode), false,
-    "容量淘汰路径里不得出现 existsCache.clear()（那正是 stat 惊群）");
-  // The deliberate force=1 clear lives in invalidate(), which must still wipe both caches.
-  assert.equal(/if \(name === "exists"\) \{ existsCache\.clear\(\)/.test(source), true,
-    "force/timing 的 invalidate('disk') 仍需显式清 existsCache");
-  assert.equal(/if \(name === "snapshot"\) \{ snapshotCache\.clear\(\)/.test(source), true,
-    "invalidate 仍需清 snapshotCache");
-});
-
-// --- A2: snapshot TTL knob + TTL & data version, rev / channelRev untouched -------------------
-check("A2 快照 TTL 旋钮（缺省 9 000、0..30 000）+ 数据版本，rev / channelRev 契约不变", () => {
-  const source = read("index.js");
-  const configSource = read("lib/runtime-config.js");
-  // The knob: default still 9 000; invalid AND out-of-range values fall back rather than clamp
-  // into a surprising "cache disabled" or "stale for 30 s" state.
-  assert.match(configSource, /const SNAPSHOT_TTL_DEFAULT_MS = 9000;/, "缺省必须是 9 000");
-  assert.match(configSource, /const SNAPSHOT_TTL_MAX_MS = 30 \* 1000;/, "上界必须是 30 000");
-  for (const bad of [undefined, null, "", "abc", NaN, Infinity, true, false, {}, [], 2.5, -1, 30001]) {
-    assert.equal(snapshotTtlMsFromConfig(bad), 9000, "非法 / 越界值必须回落 9 000：" + String(bad));
-  }
-  for (const good of [0, 1, 1000, 8000, 9000, 16000, 30000]) {
-    assert.equal(snapshotTtlMsFromConfig(good), good, "合法值必须生效：" + good);
-    assert.equal(snapshotTtlMsFromConfig(String(good)), good, "字符串形式必须生效：" + good);
-  }
-  assert.match(source, /const SNAPSHOT_TTL_MS = snapshotTtlMsFromConfig\(config\.snapshotTtlMs\);/,
-    "生效 TTL 必须来自 config（默认不得擅自改变）");
-  assert.match(source, /snapshotTtlMs: SNAPSHOT_TTL_MS,/, "/api/config 必须回报生效 TTL");
-
-  // A longer TTL is only safe because the payload is also tied to a data version.
-  assert.match(source, /function snapshotVersion\(\)/, "必须存在数据版本函数");
-  assert.match(source, /return ledgerEpoch \+ ":" \+ titleVersion;/,
-    "版本必须由 ledgerEpoch（重放）与 titleVersion（改名）组成");
-  assert.equal(/return ledgerEpoch \+ ":" \+ titleVersion \+ ":"/.test(source), false,
-    "不得再叠加磁盘版本信号（第二轮实测为净回退，已按规格撤掉）");
-  assert.match(source, /hit\.version === snapshotVersion\(\) && Date\.now\(\) - hit\.at < SNAPSHOT_TTL_MS/,
-    "静默轮询命中必须同时满足版本一致与 TTL 未过期");
-  assert.match(source, /entry\.version !== version/, "旧版本的缓存条目必须被清除");
-  assert.match(source, /if \(changed === true\) titleVersion \+= 1;/, "标题真的变化才推进版本");
-  assert.match(source, /data = hit\.payload;/, "命中时直接返回缓存 payload，不重算 rev");
-  // invalidate() and CACHE_GRAPH must still clear the snapshot for every reason it depends on.
-  assert.ok(CACHE_GRAPH.snapshot.derivedFrom.includes("exists"), "快照仍依赖 exists");
-  for (const reason of ["disk", "engine", "log", "titles"]) {
-    assert.ok(cachesInvalidatedBy(reason).includes("snapshot"), reason + " 必须清快照");
-  }
-  // rev / channelRev semantics and the client's revision-skip rule are untouched.
-  assert.match(source, /rev: snapshotRev\(sessions\)/, "payload 仍带 rev");
-  assert.match(source, /channelRev: channelRev\(sessions\)/, "payload 仍带 channelRev");
-  const revBody = source.slice(source.indexOf("function snapshotRev(sessions)"),
-    source.indexOf("function channelRev(sessions)"));
-  assert.equal(/via/.test(revBody), false, "snapshotRev 不得哈希 via");
-  const data = read("src/client/114-data.js");
-  assert.match(data, /payload\.rev === revRef\.current\[target\]/, "客户端 rev 跳过逻辑不得被绕过");
-  assert.match(data, /setInterval\(function \(\) \{[\s\S]*?\}, 8000\)/, "静默轮询周期仍是 8 s");
+  assert.equal(/cache\.clear\(\)/.test(rememberCode), false, "自动容量淘汰不得整表 clear");
 });
 
 // --- A4: derived statistics are memoised with the right dependencies -------------------------

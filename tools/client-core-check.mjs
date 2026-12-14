@@ -1056,6 +1056,11 @@ check("每个被测的纯函数在 client.js 里都至少有一个调用点", ()
     "isCreatedRow", "isModifiedRow", "isWrittenRow", "writeBreakdown",
     "fmtTime", "fmtBytes", "encodingLabel", "categoryColor", "categoryLabel", "shortPath",
     "highlight", "hostFileAddress", "iconUrl", "pad", "sortSpecOf", "rowModeOf", "rowsReachable",
+    // The client host-surface declaration and its two accessors: they are the only place "does this
+    // build have that optional host service" is answered, so a call site disappearing means the
+    // panel silently lost a feature (or the banner silently lost a line).
+    "CLIENT_SURFACES", "clientSurfaceOf", "clientSurfaceAvailable", "clientHostSurface",
+    "clientHostMissing", "clientRequiredMissing", "hostService",
     "rowLimitOf", "clampRowIndex", "isActiveRow", "hasActiveRow", "nextRowLimit", "extOf",
     "fileIconUrl", "typeFilterOf", "withFamilyToggled", "withExtensionToggled", "withoutType",
     "passesTypeFilter", "rowPasses", "filterConditions", "filterIsActive",

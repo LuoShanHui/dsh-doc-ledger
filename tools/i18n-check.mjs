@@ -15,16 +15,16 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { clientFragmentFiles, manifestDrift } from "./client-manifest.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const dir = join(root, "src", "client");
-const names = [
-  "00-head.js", "05-runtime.js", "10-locale.js", "20-assets.js", "30-network.js",
-  "40-format.js", "50-host.js", "60-search.js", "70-styles.js", "80-core.js",
-  "90-widgets.js", "100-sections.js", "110-frame.js", "113-mounting.js", "114-data.js", "115-overlays.js", "116-filter.js", "117-prefs.js", "118-export.js", "119-preview.js", "121-menus.js",
-  "120-frame-inner.js", "130-apply.js"
-];
-
+// The fragment set comes from the shared manifest module, and the SCAN is over every
+// `.js` file in src/client/ — not over a hand-written list. The old hand-written copy listed
+// 23 fragments while the directory has 24 (109-ui-memory.js was missing), which silently
+// disabled the dangling-key assertion for that fragment: a `t("nope.key")` inside it passed
+// with exit 0. Verified by mutation; see docs/roadmap.md D3.
+const names = clientFragmentFiles();
 // Evaluate only the locale fragment to get the two objects.
 const sandbox = {};
 vm.createContext(sandbox);
@@ -84,6 +84,14 @@ const DYNAMIC = new Set([
   "toolbar.pausedAll",
   "toolbar.pausedHidden"
 ]);
+
+// The manifest and the directory must agree. A fragment on disk that the manifest omits
+// would be excluded from the bundle AND from every scan that trusts the manifest — the exact
+// hole this change set out to close (109-ui-memory.js was the live example). Assert the drift
+// is empty so the next added fragment cannot silently fall out of coverage.
+const drift = manifestDrift();
+assert.deepEqual(drift.missing, [], "src/client/ 里有分片没进 manifest（它会被排除出 client.js，也会被所有扫描漏掉）：" + drift.missing.join(", "));
+assert.deepEqual(drift.extra, [], "manifest 里的分片在 src/client/ 里不存在：" + drift.extra.join(", "));
 
 const referenced = new Set();
 for (const name of names) {

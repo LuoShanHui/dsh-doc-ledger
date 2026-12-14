@@ -48,31 +48,35 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.3"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.0"
 }
 ```
 
-> **Release status:** `0.8.3` was published on 2026-12-10 (`v0.8.3` tag, npm `latest = 0.8.3`).
+> **Release status:** `0.9.0` is not published yet (2026-12-14): the tree is release-ready, but the tag,
+> npm publish and GitHub Release have not run. `0.8.3` (2026-12-10, `v0.8.3`) is still what npm `latest` resolves to.
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
-1. Add the dependency line above (`#v0.8.3` pins the version; drop the tag to track the latest commit).
-   It can also be installed as `"dsh-doc-ledger": "0.8.3"`.
+1. Add the dependency line above (`#v0.9.0` pins the version; drop the tag to track the latest commit).
+   It can also be installed as `"dsh-doc-ledger": "0.9.0"` once published.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
    tab appears in the right sidebar.
 
-Requires DSH `>=0.2.0-rc.1 <0.3.0-0` and **Windows only** (`package.json` declares `"os": ["win32"]`, and the
+Requires DSH `>=0.2.0-rc.1` (no upper bound: an upgrade that removes a call this plugin makes is reported
+at runtime instead of the host refusing the whole package over a version string) and **Windows only**
+(`package.json` declares `"os": ["win32"]`, and the
 panel's toolbar says so). If the install fails, or you want to modify the code, see the local-directory option
 under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 [Known limitations](#known-limitations).
 
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
-> injection) and has only been verified on DSH `>=0.2.0-rc.1 <0.3.0-0`. When the host changes those
+> injection) and has only been verified on DSH `>=0.2.0-rc.1` (verified up to `0.3.0-rc.1`). When the host changes those
 > interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.8.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.3.md) — is the 0.8.3 release gate.
+> [`docs/acceptance-0.9.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.0.md) — is the 0.9.0 release gate.
 > [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
+> [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md) — what DSH 0.3.0 changed, why the version range moved, and how this plugin stays compatible with both 0.2.x and 0.3.x from one source tree.
 
 ## What it does
 
@@ -137,10 +141,10 @@ start.
 
 1. Add one GitHub-hosted dependency to the `dependencies` of
    `~/.dsh/profiles/<profile>/package.json` (pnpm clones the repo itself, **no local clone needed**;
-   `#v0.8.3` pins the version, dropping the tag tracks the development head):
+   `#v0.9.0` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.8.3"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.0"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -153,7 +157,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.8.3"
+   "dsh-doc-ledger": "0.9.0"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -851,16 +855,16 @@ rather than being scattered through the reference above.
 
 ## Verified / not verified
 
-Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on disk, 1 953 ledger rows):
+Verified on this machine (Windows, DSH `0.3.0-rc.1`, 64 sessions on disk, 1 953 ledger rows):
 
 - the ledger engine: 16 PTC scenarios (`write`/`edit` tools, in-program `fs.writeFileSync`, absolute-path
   literals, one-use-per-fs-call, concatenated directory prefixes, stat/readdir containers, failed-program
   rollback, `read_image` and IDE writers, confirmed-vs-presented, `working_directory` switching);
 - the decoder: 13 encoding scenarios (BOM, UTF-8, per-line GB18030, truncated tail);
-- host routes and the security matrix: 59 assertions (loopback `Host`, the rebinding matrix, the
+- host routes and the security matrix: 61 assertions (loopback `Host`, the rebinding matrix, the
   request-header missing/malformed matrix, same-origin 403, ledger allowlist checked before any `stat`,
   POST-only, 400/404/405, unknown route 404, and the facts `/api/config` is allowed to report);
-- cache decisions: 19 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
+- cache decisions: 20 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
 - the operation-history route: 16 assertions against the real handler on a real HTTP server (session
   ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
 - client pure functions: 115 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
@@ -870,8 +874,8 @@ Verified on this machine (Windows, DSH `>=0.2.0-rc.1 <0.3.0-0`, 64 sessions on d
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified (the 0.8.3 release gate; see the itemised checklist in
-[`docs/acceptance-0.8.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.8.3.md)):
+Not verified (the 0.9.0 release gate; see the itemised checklist in
+[`docs/acceptance-0.9.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.0.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
@@ -939,11 +943,22 @@ tools/preview-decode-check.mjs decoder regression: 13 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
 tools/route-check.mjs          host route and security regression: 59 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist, UNC guard and paged preview)
 tools/file-uses-check.mjs      operation-history route: 16 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the preview-evidence boundary)
-tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 19 assertions
+tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 20 assertions
 tools/perf-check.mjs           runtime performance invariants: stat TTL / LRU, snapshot TTL + data version, memo dependencies, concurrency and page clamps, session-list reuse, single-encode body cache, slimmed rows, bounded tab snapshots without payload cloning: 9 assertions
 tools/verify.mjs                single serial verification gate (npm run verify); isolates DOC_LEDGER_UI_PORT 8897 / 8898 between check:ui and acceptance:auto
 tools/release-gate.mjs         release-state gate: tag / npm / GitHub Release / npm README / repository READMEs; --self-test runs in npm test
 tools/structure-check.mjs      structural budgets for line counts, useState and apply() length
+tools/client-manifest.mjs    the client fragment manifest: the single source of truth for which files make up
+                                client.js (build, i18n-check and the drift assertion all read it from here)
+tools/js-tokenizer.mjs        a dependency-free JavaScript lexer: tells code from strings, template literals,
+                                regex literals and comments — the basis of the minification equivalence proof
+tools/client-minify.mjs       the client bundle minifier: comments and indentation only, never line joining
+tools/roadmap-check.mjs       roadmap-layer gate: direction count, evidence anchors, three tiers, the "not doing"
+                                section, current-state numbers and a non-empty task set (14 assertions)
+tools/compat-check.mjs        DSH version-range gate: the declared range covers every supported release, the two
+                                declarations agree, and no active document still states an old range (6 assertions)
+tools/client-minify-check.mjs client-bundle minification proof: the shipped bundle and the fragment concatenation have
+                                the same token stream, so minification changed comments and whitespace only (5 assertions)
 tools/client-core-check.mjs    client pure functions: 115 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, bounded UI memory, dead-code guard)
 tools/theme-check.mjs          theme factory: 15 assertions (two themes, dead-preset removal, key parity, distinct palettes, N1 / N3 / N4 and color-mix fallback)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
@@ -956,7 +971,9 @@ tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, C
 tools/harness/headless-check.mjs headless UI regression: 22 user-visible contracts (race, tab-remount, responsive and accessibility checks included; hard CI gate)
 ```
 
-`npm test` runs seventeen check scripts in order (engine 21 + decoder 13 + routes/security 59 + operation history 16 + cache 19 + perf 9 + client 115 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 37 + registry 4 + report 7 + release-gate self-test 9 + structural budgets 4 + docs consistency 20 = **366 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 420 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+**Total gate assertions**: 393
+
+`npm test` runs twenty check scripts in order (engine 21 + decoder 13 + routes/security 61 + operation history 16 + cache 20 + perf 8 + client 115 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 41 + registry 4 + report 7 + release-gate self-test 9 + structural budgets 4 + client-minify proof 5 + roadmap 14 + compatibility 6 + docs consistency 20 = **397 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 420 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
 `npm run verify` is the single local gate: it executes `npm run check` (the whole `node --check` syntax sweep) → `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 

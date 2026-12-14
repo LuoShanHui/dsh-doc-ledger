@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
   apply, recordOriginSample, LEDGER_VERSION, ENGINE_FINGERPRINT, Config, withStandardSchema,
-  ledgerExtensions, batchItems, ORIGIN_SAMPLE_SEEN_MAX, statRevOf, previewIntParam
+  ledgerExtensions, batchItems, ORIGIN_SAMPLE_SEEN_MAX, statRevOf, previewIntParam,
+  ROUTE_AUTH
 } from "../index.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -404,6 +405,10 @@ check("debug 模式下首个通过请求也会落一条 PASS 样本（解 R3：�
   const debugCtx = Object.assign({}, ctx, {
     webServer: { register: (spec) => { debugRegistrations.push(spec); return () => {}; } }
   });
+  // `get` must answer from THIS context: the base fake resolves webServer from its own closure, so
+  // an inherited `get` would hand the plugin the wrong service and the route would land in the
+  // base registration list instead of the debug one.
+  debugCtx.get = (key) => (key === "webServer" ? debugCtx.webServer : ctx.get(key));
   try {
     apply(debugCtx, { debug: true });
     const debugRoute = debugRegistrations[0];
@@ -602,6 +607,13 @@ check("/api/config 报告版本 / 平台 / 能力 / 降级原因", async () => {
   assert.equal(r.status, 200);
   const data = r.json.data;
   assert.equal(data.plugin.version, pkg.version, "插件版本必须来自 package.json");
+  // The host-side build marker: the client bundle prints its stamp on the toolbar, but the host
+  // half had none, so "the fix did nothing" and "the fix is not deployed" looked the same from
+  // the outside. The marker is a content hash of the host sources, so it changes exactly when
+  // the host code changes.
+  assert.equal(typeof data.plugin.hostBuild, "string", "宿主端构建标识必须是字符串");
+  assert.ok(/^host-[0-9a-f]{8}$/.test(data.plugin.hostBuild),
+    "宿主端构建标识形如 host-a1b2c3d4，实际 " + data.plugin.hostBuild);
   assert.equal(typeof data.runtime.platform, "string");
   assert.equal(typeof data.runtime.node, "string");
   assert.equal(typeof data.runtime.electron, "boolean");
@@ -1179,7 +1191,7 @@ check("P3-04 / B1：Config schema、组合包清单与 clamp / patch 一致", as
   for (const name of Object.keys(expected)) assert.match(patch, new RegExp(name + ":"), "patch 必须列出可调项 " + name);
   // B1: the install manifest must actually participate in dsh's compatibility gate.
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  assert.equal(manifest.engines.dsh, ">=0.2.0-rc.1 <0.3.0-0");
+  assert.equal(manifest.engines.dsh, ">=0.2.0-rc.1");
   assert.equal(manifest.dsh.compatibility.dsh, manifest.engines.dsh, "面板展示区间必须从 engines 派生");
   assert.ok(Array.isArray(manifest.dsh.client.inject) && manifest.dsh.client.inject.includes("react"),
     "client 工厂只 require('react')，inject 必须如实声明");
@@ -1202,7 +1214,32 @@ check("未知路由回 404", async () => {
 
 let passed = 0;
 try {
-  for (const [name, body] of cases) {
+// --- route admission (DSH 0.3.x authenticates webServer routes; 0.2.x ignores the field) ----
+//
+// The FIRST version of this check pinned a selector that answered "anonymous" for any request
+// whose Cookie merely LOOKED like the host's (dsh-desktop-session= / dsh-auth-*). That is not an
+// adaptation, it is a bypass: the cookie is client-supplied, the shape check never verified the
+// secret, so any local process could skip authentication on /api/open (starts a program) and
+// /api/file (reads a file). The plugin now declares the strictest policy and lets the host decide,
+// so the assertion is that nobody reintroduces a per-request shortcut.
+check("路由准入：声明的是宿主认证（required），不是任何人可伪造的 anonymous", () => {
+  assert.equal(ROUTE_AUTH, "required",
+    "路由必须声明 required：anonymous 会跳过宿主的 authentication.authenticate()，而 /api/open 能启动程序");
+  assert.notEqual(ROUTE_AUTH, "anonymous", "不得整体放行");
+  assert.notEqual(ROUTE_AUTH, "deny", "deny 会让面板整块 403 —— 拒绝该由 origin 判据与宿主共同决定");
+});
+
+check("路由准入：注册处必须显式写 auth，不得赌宿主默认值", () => {
+  const source = readFileSync(join(root, "index.js"), "utf8");
+  assert.match(source, /auth: ROUTE_AUTH,/,
+    "index.js 的路由注册必须显式传 auth: ROUTE_AUTH（宿主默认值会在版本之间变化）");
+  assert.match(source, /registerRouteCompat\(/,
+    "注册必须走 lib/host-compat.js 的兼容注册器（宿主若校验未知字段会退回不带 auth 的注册）");
+  assert.doesNotMatch(source, /dsh-desktop-session=|dsh-auth-\[\^=\]+=/,
+    "不得再用 cookie 名字判断凭据 —— 那是可伪造的形状检查");
+});
+
+for (const [name, body] of cases) {
     await body();
     passed += 1;
     console.log("  · " + name);

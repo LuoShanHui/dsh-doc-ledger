@@ -1501,8 +1501,12 @@
           if (detail !== "") degradedReasons.push(detail);
         });
       }
-      if (hostPreviewReady() === false) degradedReasons.push(t("degraded.openResource"));
-      if (canJumpToSession() === false) degradedReasons.push(t("degraded.uiWorkspace"));
+      // The optional host CLIENT services come from the same declaration the accessors read
+      // (CLIENT_HOST_SURFACES in 50-host.js), so a new optional service cannot gain a probe
+      // without gaining its banner line. Add the surface there, not here.
+      clientHostMissing().forEach(function (surface) {
+        degradedReasons.push(surface.label());
+      });
       // Each reason gets its own line: one long "缺什么 / 意味着什么 / 怎么办" paragraph per
       // capability is readable in a 380px sidebar, while a single joined blob was not (U4).
       var degradedNotice = degradedReasons.length === 0 ? null : h("div", {
@@ -2500,4 +2504,3 @@
         }, (toast.kind === "error" ? "! " : "✓ ") + toast.text)
       );
     }
-
