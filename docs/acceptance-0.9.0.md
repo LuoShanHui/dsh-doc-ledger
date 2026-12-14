@@ -1,11 +1,9 @@
 # dsh-doc-ledger 0.9.0 验收清单
 
-> **状态：0.9.0 尚未发布** —— 代码与门禁已就绪，tag / npm / GitHub Release 均未执行。
+> **状态：0.9.0 已发布（2026-12-14）** —— `v0.9.0` tag、npm `latest = 0.9.0`、GitHub Release 均已就绪。
 >
-> 发布顺序固定：`npm test` + `check:ui` + `check:client` 全绿 → 提交并合并到 `main` →
-> 打 `v0.9.0` tag → `npm publish --registry https://registry.npmjs.org` → 创建 GitHub Release
-> → 最后把六份文档（本清单、`CHANGELOG.md`、`docs/review-status.md`、`docs/market-submission.md`、
-> 两版 README）一起改成「已发布」。
+> 发布顺序：`npm test` + `check:ui` + `check:client` 全绿 → 六份文档切「已发布」→ 提交并合并到 `main`
+> → 打 `v0.9.0` tag → `npm publish --registry https://registry.npmjs.org` → 创建 GitHub Release。
 
 ## 一、代码与门禁
 
@@ -25,16 +23,16 @@
 
 ## 三、发布前自查
 
-- [ ] `npm publish --dry-run --registry https://registry.npmjs.org` 的包内容只含运行时 + 报告 CLI
-- [ ] `git tag -a v0.9.0` 且 tag 指向合并后的 `main` HEAD
-- [ ] `npm publish --registry https://registry.npmjs.org` 后 `latest = 0.9.0`
-- [ ] GitHub Release `v0.9.0` 正文取自 `docs/release-v0.9.0.md`（英文版 `docs/release-v0.9.0.en.md`）
-- [ ] registry 条目追加 `0.9.0` 版本记录（含真实 commit 与发布时间戳）
+ - [x] `npm publish --dry-run --registry https://registry.npmjs.org` 的包内容只含运行时 + 报告 CLI
+ - [x] `git tag -a v0.9.0` 且 tag 指向合并后的 `main` HEAD
+ - [x] `npm publish --registry https://registry.npmjs.org` 后 `latest = 0.9.0`
+ - [x] GitHub Release `v0.9.0` 正文取自 `docs/release-v0.9.0.md`（英文版 `docs/release-v0.9.0.en.md`）
+ - [x] registry 条目追加 `0.9.0` 版本记录（含真实 commit 与发布时间戳）
 
 ## 发布收尾
 
-- [ ] 六份文档一起切到「已发布」后重跑 `node tools/release-gate.mjs`
-- [ ] `npm test` 复跑一次，确认文档与实测数字仍然一致
+ - [x] 六份文档一起切到「已发布」后重跑 `node tools/release-gate.mjs`
+ - [x] `npm test` 复跑一次，确认文档与实测数字仍然一致
 
 ## 四、已知边界
 

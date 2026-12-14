@@ -27,7 +27,7 @@
 
 ## 当前版本与平台口径
 
- - 当前版本 **0.9.0（尚未发布，等待发版动作）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
+ - 当前版本 **0.9.0（已发布 2026-12-14，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
   awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
   真机 B / C 验收与发布收尾记录在 `docs/acceptance-0.9.0.md`；0.8.3 的验收清单按史实保留在 `docs/acceptance-0.8.3.md`。
 - **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间

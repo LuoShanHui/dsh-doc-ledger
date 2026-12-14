@@ -50,8 +50,7 @@
 }
 ```
 
-> **发布状态：** `0.9.0` 尚未发布（2026-12-14）：代码与门禁已就绪，tag、npm publish 与 GitHub Release 还没执行；
-> npm `latest` 目前仍指向 `0.8.3`（2026-12-10, `v0.8.3`）。
+> **发布状态：** `0.9.0` 已发布（2026-12-14，`v0.9.0` tag + npm `latest = 0.9.0`）。
 > npm 包只带运行时和静态报告 CLI；`npm test`、harness 与构建检查属于源码仓库工具。
 
 1. 加上面这行依赖（`#v0.9.0` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。

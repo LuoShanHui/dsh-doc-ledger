@@ -3,7 +3,7 @@
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
-## 0.9.0（尚未发布）
+## 0.9.0（已发布 2026-12-14）
 
 0.9.0 处理 2026-12-14 DSH 从 0.2.2-rc.5 升到 0.3.0-rc.1 后「插件整块消失」的事故，并把兼容性判据
 从版本号换成运行时探测：
@@ -18,7 +18,7 @@
 
 验证（当前工作区）：`npm test` **397 项 / 20 支**，`npm run check:ui` **22 条**无头契约，
 `npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
-发布动作尚未执行：本版**尚未发布**到 GitHub Release 与 npm，验收清单见 `docs/acceptance-0.9.0.md`。
+该版已发布到 GitHub 与 npm（`v0.9.0` tag + npm `latest = 0.9.0`），验收清单见 `docs/acceptance-0.9.0.md`。
 
 ## 0.8.3（已发布 2026-12-10）
 

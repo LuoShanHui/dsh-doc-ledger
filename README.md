@@ -52,8 +52,7 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 }
 ```
 
-> **Release status:** `0.9.0` is not published yet (2026-12-14): the tree is release-ready, but the tag,
-> npm publish and GitHub Release have not run. `0.8.3` (2026-12-10, `v0.8.3`) is still what npm `latest` resolves to.
+> **Release status:** `0.9.0` was published on 2026-12-14 (`v0.9.0` tag, npm `latest = 0.9.0`).
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
