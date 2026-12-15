@@ -18,6 +18,12 @@ import { CACHE_GRAPH, ENGINE_FINGERPRINT, ENGINE_RULES, ENGINE_SOURCE_HASH, LEDG
 import { categoryOf } from "../lib/ledger.js";
 
 const NOW = 1_000_000;
+// `isLocalPath()` is Windows semantics on purpose (drive-letter absolute path): the plugin is
+// `os: ["win32"]` and a UNC share must never be stat'ed synchronously. On a POSIX runner the
+// temp dir is /tmp/..., which is correctly "not a local Windows path" — so the positive stat
+// assertions only hold on Windows. The Linux CI legs still assert the guard itself (unknown
+// instead of a stat), the same convention tools/route-check.mjs uses for previewable fixtures.
+const HOST_IS_WINDOWS = process.platform === "win32";
 const hit = (extra = {}) => Object.assign({ at: NOW - 2000, live: true, ttl: 5000, stamp: "10:20" }, extra);
 
 const cases = [];
@@ -202,12 +208,20 @@ check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循
     const present = join(temp, "here.md");
     writeFileSync(present, "hello");
     const hit = cache.statOf(present);
-    assert.equal(hit.exists, true, "存在的本地文件必须 exists=true");
-    assert.equal(hit.bytes, 5, "存在的本地文件必须报出字节数");
+    if (HOST_IS_WINDOWS) {
+      assert.equal(isLocalPath(present), true, "Windows 上临时目录必须是本地路径");
+      assert.equal(hit.exists, true, "存在的本地文件必须 exists=true");
+      assert.equal(hit.bytes, 5, "存在的本地文件必须报出字节数");
 
-    const missing = cache.statOf(join(temp, "gone.md"));
-    assert.equal(missing.exists, false, "不存在的本地文件必须 exists=false");
-    assert.equal(missing.bytes, null, "不存在的本地文件没有字节数");
+      const missing = cache.statOf(join(temp, "gone.md"));
+      assert.equal(missing.exists, false, "不存在的本地文件必须 exists=false");
+      assert.equal(missing.bytes, null, "不存在的本地文件没有字节数");
+    } else {
+      assert.equal(isLocalPath(present), false, "POSIX 的 /tmp 路径不是 Windows 本地路径（isLocalPath 按平台语义）");
+      assert.equal(hit.exists, null, "非本地路径的存在性必须是 unknown(null)");
+      assert.equal(hit.bytes, null, "非本地路径没有字节数");
+      assert.equal(cache.statOf(join(temp, "gone.md")).exists, null, "非本地路径一律 unknown(null)");
+    }
 
     // The UNC guard: a remote path must never be stat_ed (it would block for the SMB timeout).
     const remote = cache.statOf("\\\\server\\share\\x.md");
@@ -221,7 +235,7 @@ check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循
     await new Promise((resolve) => setTimeout(resolve, 80));
     const later = cache.statOf(present);
     assert.notEqual(later, before, "TTL 过期后必须重新判定");
-    assert.equal(later.exists, true, "重新判定后结论不变");
+    assert.equal(later.exists, hit.exists, "重新判定后结论不变");
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

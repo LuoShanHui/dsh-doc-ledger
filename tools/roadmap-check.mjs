@@ -34,11 +34,11 @@ const RUN_REL = "team/分析一些现在的项目还有哪些方向可-072223";
 const ROADMAP_REL = "docs/roadmap.md";
 
 function parseArgs(argv) {
-  const out = { root: REPO_ROOT, runDir: join(REPO_ROOT, RUN_REL) };
+  const out = { root: REPO_ROOT, runDir: join(REPO_ROOT, RUN_REL), runDirExplicit: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--root") out.root = resolve(String(argv[++i] ?? ""));
-    else if (a === "--run-dir") out.runDir = resolve(String(argv[++i] ?? ""));
+    else if (a === "--run-dir") { out.runDir = resolve(String(argv[++i] ?? "")); out.runDirExplicit = true; }
     else if (a === "--help" || a === "-h") out.help = true;
     else if (a.startsWith("--")) throw new Error("unknown option: " + a);
   }
@@ -51,7 +51,11 @@ if (ARGS.help) {
   process.exit(0);
 }
 if (!existsSync(ARGS.root)) { console.error("root not found: " + ARGS.root); process.exit(2); }
-if (!existsSync(ARGS.runDir)) { console.error("run dir not found: " + ARGS.runDir); process.exit(2); }
+// The run directory lives under the gitignored `team/`, so a CI checkout has none. The default
+// lookup is therefore optional: the two run-dir checks report "skipped (no run dir)" instead of
+// failing the whole suite. An EXPLICIT --run-dir that is not there is still a usage error — a
+// typo must not pass silently.
+if (ARGS.runDirExplicit && !existsSync(ARGS.runDir)) { console.error("run dir not found: " + ARGS.runDir); process.exit(2); }
 
 /** Read a file as UTF-8 from the repo root; missing ⇒ null. */
 function readText(rel) {
