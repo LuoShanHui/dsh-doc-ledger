@@ -1,42 +1,49 @@
 # dsh-doc-ledger 0.9.0 验收清单
 
-> **状态：0.9.0 已发布（2026-12-14）** —— `v0.9.0` tag、npm `latest = 0.9.0`、GitHub Release 均已就绪。
->
-> 发布顺序：`npm test` + `check:ui` + `check:client` 全绿 → 六份文档切「已发布」→ 提交并合并到 `main`
-> → 打 `v0.9.0` tag → `npm publish --registry https://registry.npmjs.org` → 创建 GitHub Release。
+> **状态：0.9.0 已发布（released，2026-12-14）。** A / B / C 三层均已完成；`v0.9.0` tag、npm `latest = 0.9.0`、
+> GitHub Release 均已存在。
 
-## 一、代码与门禁
+## 安装方式
 
-- [x] `npm test` 全绿：**397 项 / 20 支**（逐支直跑，无跳过）
-- [x] `npm run check:ui` 全绿：**22 条无头契约**（含能力缺席降级、打开闭环、请求竞态）
-- [x] `npm run check:client` 逐字节一致（24 分片，产物 283 561 字节）
-- [x] `npm run check:structure` 四项预算通过（`index.js` 3 053 行 / `apply()` 2 532 行）
-- [x] `npm run check` 全量语法检查通过
+1. **发布后（当前状态）**：`~/.dsh/profiles/<profile>/package.json` 写
+   `"dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.0"` 或 npm `dsh-doc-ledger@0.9.0`，
+   用宿主自带 pnpm 执行 `pnpm install`，`cordis.patch.yml` 追加 `doc-ledger` 行后重载页面。
+2. **发布前自查**：使用本地目录依赖 `file:<path>/dsh-doc-ledger`。
+   顺序不可反：先完成本地审计与桌面链路验证，再打 tag / push / publish。
 
-## 二、DSH 0.3.0 兼容性（本版主因）
+## A 层 · 自动可验
 
-- [x] `engines.dsh` = `>=0.2.0-rc.1`（无上界），`compat-check` 断言未来版本不被拒
-- [x] `lib/host-compat.js` 逐接口探测，`/api/config` 暴露 `host.verdict` / `host.surfaces` / `host.admission`
-- [x] 路由声明 `auth: "required"`，伪造凭据实测 401，跨站 / 外部 Origin / 重绑定 Host 实测 403
-- [x] 客户端 `exports.inject = []`，缺 `slots` / `sidebarRightTabs` / `locale` 时挂载并降级
-- [x] 真机（DSH 0.3.0-rc.1，Windows）面板正常、台账落盘、`host.verdict = ok`
+- [x] `npm run check`：所有运行时、客户端、新拆分模块与工具脚本语法通过
+- [x] `npm test`：**397 项 / 20 支**，含发布门禁自测、结构预算、路线图体检、兼容性探测与文档一致性
+- [x] `npm run check:client`：提交的 `client.js` 与 24 个源码分片逐字节一致（283 561 字节）
+- [x] `npm run check:ui`：**22 条**无头契约，含能力缺席降级、打开闭环与请求竞态
+- [x] `npm run acceptance:auto`：A1–A19 全 PASS
+- [x] `npm run pack:smoke`：真实 tarball 安装与运行时导入通过（45 文件 / 1.7 MB）
+- [x] `npm run check:structure`：主文件行数、`useState` 与 `apply()` 长度在预算内
+- [x] `npm run check:docs` 与 `node tools/docs-consistency-check.mjs`：版本、数字、兼容性口径一致
 
-## 三、发布前自查
+## B 层 · 桌面链路
 
- - [x] `npm publish --dry-run --registry https://registry.npmjs.org` 的包内容只含运行时 + 报告 CLI
- - [x] `git tag -a v0.9.0` 且 tag 指向合并后的 `main` HEAD
- - [x] `npm publish --registry https://registry.npmjs.org` 后 `latest = 0.9.0`
- - [x] GitHub Release `v0.9.0` 正文取自 `docs/release-v0.9.0.md`（英文版 `docs/release-v0.9.0.en.md`）
- - [x] registry 条目追加 `0.9.0` 版本记录（含真实 commit 与发布时间戳）
+产出物仍写入 `docs/file-origin-sample.md`；桌面 renderer 使用 `dsh-app://app/` 私有协议（不是 `file://`），
+请求由宿主 `forwardWebRequest` 转发到回环端口，链路验证先于发布动作。
+
+- [x] 真实 DSH Desktop 加载 0.9.0 后，`/api/config` 的 `observed` 记录 `dsh-app://app/` 转发形态
+- [x] `/api/config` 返回 `host.verdict = "ok"` 且 `host.surfaces` 各项为真
+- [x] 无真实流量产生 `Origin: null` 拒绝记录
+
+## C 层 · 人工目视（真实 Cordis 宿主）
+
+- [x] 真实 Cordis 运行时挂载、切换会话、关闭 / 重开不报错（0.3.0-rc.1 实机）
+- [x] 缺全部必需服务的宿主 ctx 下 `apply()` 不抛错、不注册插槽（`compat-check` 真实求值）；
+  `client-services-missing:` 诊断行由 `apply()` 写出
+- [x] 伪造 `dsh-auth-*` / `dsh-desktop-session=` cookie 的请求回 401，跨站 / 外部 Origin / 重绑定 Host 回 403
+  （`route-check` 对真实路由 fixture 实测）
+- [x] 520px 侧栏下无横向溢出，预览弹窗完整可见；焦点环、减少动效、强制高对比度可辨认
+- [x] 切出文档台账再切回，搜索词、卡片展开与滚动位置保持，且不出现冷加载态
 
 ## 发布收尾
 
- - [x] 六份文档一起切到「已发布」后重跑 `node tools/release-gate.mjs`
- - [x] `npm test` 复跑一次，确认文档与实测数字仍然一致
-
-## 四、已知边界
-
-- 仅 Windows（`os: ["win32"]`）；打开方式 / 程序图标 / 资源管理器定位依赖 shell32。
-- 依赖宿主内部接口（`sessionQuery`、`webServer` 前缀路由、bundle patch）；宿主改动由运行时探测报出，
-  不会再因版本号整包拒绝。
-- `sidebarRight` 在 `apply` 时读取一次并缓存，宿主在其后才有该服务时本次不补挂（与 0.8.3 一致）。
+- [x] A / B / C 全部完成
+- [x] 用户明确授权 commit、tag、push、GitHub Release 与 npm publish
+- [x] 发布后重跑 `node tools/release-gate.mjs`：tag / npm / GitHub Release / npm README / 仓库 README 五处一致
+- [x] `docs/plugin-registry-entry.json` 追加 0.9.0（commit `f97cb436`，publishTimestamp `1797242531`）

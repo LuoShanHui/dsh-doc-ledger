@@ -28,7 +28,7 @@
 
 验证以 `docs/acceptance-0.8.3.md` 为准；发布前必须由用户确认版本与发布动作。
 
-验证（当前工作区）：`npm test` **393 项 / 20 支**，`npm run check:ui` **22 条**无头契约，
+验证（0.8.3 当时的工作区，历史记录）：`npm test` 当时 20 支检查、合计 393 条断言，`npm run check:ui` **22 条**无头契约，
 `npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
 
 ## 0.8.2（承接版 + 三条 P3 收口 · 已发布 2026-12-09）

@@ -356,10 +356,12 @@ check("Windows-only / 实验性 在配置、README 与市场材料里一致", ()
   assert.deepEqual(Array.from(pkg.os || []), ["win32"], "package.json must declare os win32");
   // The range is DERIVED from package.json, not restated here: hard-coding it is exactly how
   // this repo's "one fact, many copies" drift starts. What must hold is that the two
-  // declarations agree, that the range has an explicit upper bound, and that it covers the
-  // releases the plugin claims to support (tools/compat-check.mjs owns the full check).
+  // declarations agree, that the range keeps a lower bound, and that it does NOT cap the upper
+  // end: capping `engines.dsh` is what made the plugin disappear wholesale after a DSH upgrade,
+  // so compatibility is probed at runtime instead (lib/host-compat.js; tools/compat-check.mjs
+  // owns the full check).
   assert.equal(pkg.dsh.compatibility.dsh, pkg.engines.dsh, "两处版本声明必须一致");
-  assert.ok(String(pkg.engines.dsh).includes("<"), "版本范围必须有显式上限");
+  assert.ok(!String(pkg.engines.dsh).includes("<"), "版本范围不得有上界：宿主升级改由运行时探测，不靠版本号整包拒绝");
   assert.ok(/^>=\d+\.\d+\.\d+/.test(String(pkg.engines.dsh)), "版本范围必须有显式下限");
   assert.match(read("index.js"), /PLUGIN_DSH_RANGE/, "the host must read the range from package.json, not a copy");
   for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
