@@ -46,3 +46,4 @@
 - [x] A / B / C 全部完成
 - [x] 用户明确授权 commit、tag、push、GitHub Release 与 npm publish
 - [x] 发布后重跑 `node tools/release-gate.mjs`：tag / npm / GitHub Release / npm README / 仓库 README 五处一致
+- [x] `docs/plugin-registry-entry.json` 追加 0.9.1（commit `aa28404e`，publishTimestamp `1797330753`）
