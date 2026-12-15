@@ -13,10 +13,12 @@
  *   Two copies of one fact is the failure mode this repo keeps hitting (team/LEARNINGS.md),
  *   so this gate also asserts that they agree.
  *
- * SEMVER SOURCE: the host's own copy, resolved from the DSH installation, so the verdict
- * matches the runtime's exactly. The plugin declares no dependencies (the repo is
- * dependency-free by design and CI installs nothing), so semver cannot be a package
- * dependency here; it is read from the installation instead.
+ * SEMVER JUDGEMENT: the range here is a plain `>=` lower bound, so the gate carries a tiny
+ * comparator of its own (no dependencies: the repo is dependency-free and CI installs nothing).
+ * When the host semver IS resolvable (a machine with DSH installed, or a dev checkout), the
+ * gate ALSO evaluates with the host copy and fails if the two ever disagree — so the local
+ * comparator cannot silently drift from how the runtime judges `engines.dsh`. In CI the host
+ * copy is absent and the local comparator alone decides.
  */
 
 import assert from "node:assert/strict";
@@ -29,16 +31,70 @@ import { compatibilitySummary, hostSessions, probeHostCompatibility, registerRou
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
+/** Parse `major.minor.patch[-pre][+build]`; throw on anything else (a typo must not pass). */
+function parseVersion(text) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(String(text).trim());
+  if (!m) throw new Error("compat-check: 无法解析版本号 " + text);
+  return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] ? m[4].split(".") : [] };
+}
+
+/** SemVer precedence for pre-release identifiers (numeric < alphanumeric, shorter < longer). */
+function comparePre(a, b) {
+  if (a.length === 0 && b.length === 0) return 0;
+  if (a.length === 0) return 1;
+  if (b.length === 0) return -1;
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    if (i >= a.length) return -1;
+    if (i >= b.length) return 1;
+    const x = a[i];
+    const y = b[i];
+    const xn = /^\d+$/.test(x);
+    const yn = /^\d+$/.test(y);
+    if (xn && yn) {
+      const d = Number(x) - Number(y);
+      if (d !== 0) return d < 0 ? -1 : 1;
+    } else if (xn !== yn) {
+      return xn ? -1 : 1;
+    } else if (x !== y) {
+      return x < y ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+/** Compare two versions by SemVer precedence. */
+function compareVersions(left, right) {
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  for (const key of ["major", "minor", "patch"]) {
+    if (a[key] !== b[key]) return a[key] < b[key] ? -1 : 1;
+  }
+  return comparePre(a.pre, b.pre);
+}
+
+/** `>=` / `<=` / `>` / `<` / `=` comparators, whitespace-ANDed, `||`-ORed. */
+function satisfiesRange(version, range) {
+  const alternatives = String(range).split("||").map((part) => part.trim()).filter(Boolean);
+  if (alternatives.length === 0) throw new Error("compat-check: 空范围 " + range);
+  return alternatives.some((part) => part.split(/\s+/).filter(Boolean).every((token) => {
+    const m = /^(>=|<=|>|<|=)?\s*(.+)$/.exec(token);
+    if (!m) throw new Error("compat-check: 无法解析范围 token " + token);
+    const verdict = compareVersions(version, m[2]);
+    switch (m[1] ?? "=") {
+      case ">=": return verdict >= 0;
+      case ">": return verdict > 0;
+      case "<=": return verdict <= 0;
+      case "<": return verdict < 0;
+      default: return verdict === 0;
+    }
+  }));
+}
+
 /**
- * Locate the semver implementation the host itself uses.
- *
- * Order: a resolvable "semver" package first (a development checkout), then the copies inside
- * the DSH installation (the packaged desktop app). The host evaluates engines.dsh with its
- * own semver, so the gate must use the same code, not an approximation of it.
- *
- * @returns {{satisfies: (version: string, range: string, options?: object) => boolean}}
+ * Locate the semver implementation the host itself uses, if this machine has one.
+ * Returns null when absent (a CI checkout) — the gate then relies on `satisfiesRange` alone.
  */
-function loadSemver() {
+function loadHostSemver() {
   const require = createRequire(import.meta.url);
   try {
     return require("semver");
@@ -66,12 +122,23 @@ function loadSemver() {
       /* try the next candidate */
     }
   }
-  throw new Error(
-    "compat-check: 找不到 semver —— 请安装 DSH（它的安装目录里有 semver），或让本仓库可解析 semver"
-  );
+  return null;
 }
 
-const semver = loadSemver();
+const hostSemver = loadHostSemver();
+const semver = {
+  satisfies(version, range, options) {
+    const local = satisfiesRange(version, range);
+    if (hostSemver !== null) {
+      const host = hostSemver.satisfies(version, range, options);
+      if (host !== local) {
+        const msg = "compat-check: 本地 semver 判定与宿主 semver 不一致 —— " + version + " vs " + range;
+        throw new Error(msg + " (host=" + host + ", local=" + local + ")");
+      }
+    }
+    return local;
+  }
+};
 
 const cases = [];
 function check(name, body) { cases.push([name, body]); }
