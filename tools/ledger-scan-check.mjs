@@ -7,7 +7,7 @@
  *   node tools/ledger-scan-check.mjs
  */
 import assert from "node:assert/strict";
-import { buildLedger, createLedger, finalize, resolvePath, scanProgram } from "../lib/ledger.js";
+import { buildLedger, createLedger, displayTitleOf, finalize, resolvePath, scanProgram } from "../lib/ledger.js";
 
 const cwd = "E:\\work";
 const session = { type: "session", id: "s1", cwd, createdAt: 1_700_000_000_000 };
@@ -416,6 +416,35 @@ if (fs.existsSync(p)) { fs.readFileSync(p, "utf8"); }
   assert.equal(ledger.files[0].firstUsedAt, 1);
   assert.equal(ledger.files[0].lastUsedAt, COUNT);
   cases.push("P3-01：20 万次 uses 不走 Math.max(...arr)，引擎不再抛 RangeError");
+}
+
+{
+  // 2026-12-15: Agent-Teams child sessions showed raw UUIDs in the panel. Their first prompt is a
+  // relayed agent-message, not a human-source message, so DSH's title service never emits
+  // session/title for them; readTitleSnapshots() returns nothing. DSH's durable display name for
+  // such a child is the subagent/descriptor label ("so enumeration can identify the conversation").
+  const label = "分析 DSH 0.3.0-rc.2 变更影响";
+  const ledger = buildLedger([
+    { type: "session", id: "s-sub", cwd, createdAt: 1000, origin: "subagent", parentSession: "session-parent", delegationDepth: 1 },
+    { type: "subagent/descriptor", seq: 1, time: 1000, data: { version: 3, mode: "continuable", provider: "spawn", label } },
+    { type: "tool/call", seq: 2, time: 1100, data: { name: "read", callId: "r1", arguments: JSON.stringify({ file_path: "E:\\work\\doc.md" }) } }
+  ]);
+  assert.equal(ledger.subagentLabel, label, "subagent/descriptor 的 label 必须进入台账");
+  assert.equal(displayTitleOf("s-sub", undefined, ledger), label, "没有 session/title 的子代理会话用 descriptor label 作标题");
+  assert.equal(displayTitleOf("s-sub", "   ", ledger), label, "空白 DSH 标题不得压掉 label");
+  assert.equal(displayTitleOf("s-sub", "DSH 自己生成的名字", ledger), "DSH 自己生成的名字",
+    "有 session/title 时必须优先用 DSH 标题（旧子代理的 label 常是内部名）");
+  assert.equal(displayTitleOf("s-plain", null, { subagentLabel: null }), "s-plain", "既无标题也无 label 时才回落 sessionId");
+  assert.equal(displayTitleOf("s-plain", "", { subagentLabel: "  " }), "s-plain", "空白 label 不得成为标题");
+  assert.equal(displayTitleOf("s-plain", undefined, undefined), "s-plain", "没有台账时也不能抛错");
+  const relabeled = buildLedger([
+    { type: "session", id: "s-sub2", cwd, createdAt: 1000 },
+    { type: "subagent/descriptor", seq: 1, time: 1000, data: { version: 3, mode: "continuable", provider: "spawn", label: "旧任务" } },
+    { type: "subagent/descriptor", seq: 2, time: 2000, data: { version: 3, mode: "one-shot", provider: "spawn", label: "新任务" } },
+    { type: "subagent/descriptor", seq: 3, time: 3000, data: { version: 3, mode: "one-shot", provider: "spawn", label: "   " } }
+  ]);
+  assert.equal(relabeled.subagentLabel, "新任务", "descriptor 标签以最后一条非空 label 为准");
+  cases.push("子代理会话标题：DSH 标题 > subagent/descriptor.label > sessionId");
 }
 
 console.log("ok - " + cases.length + " checks");

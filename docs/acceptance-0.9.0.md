@@ -14,9 +14,9 @@
 ## A 层 · 自动可验
 
 - [x] `npm run check`：所有运行时、客户端、新拆分模块与工具脚本语法通过
-- [x] `npm test`：**397 项 / 20 支**，含发布门禁自测、结构预算、路线图体检、兼容性探测与文档一致性
-- [x] `npm run check:client`：提交的 `client.js` 与 24 个源码分片逐字节一致（283 561 字节）
-- [x] `npm run check:ui`：**22 条**无头契约，含能力缺席降级、打开闭环与请求竞态
+- [x] `npm test`：**398 项 / 20 支**，含发布门禁自测、结构预算、路线图体检、兼容性探测与文档一致性
+- [x] `npm run check:client`：提交的 `client.js` 与 24 个源码分片逐字节一致（284 325 字节）
+- [x] `npm run check:ui`：**23 条**无头契约，含能力缺席降级、冷启动服务晚到不误报、打开闭环与请求竞态
 - [x] `npm run acceptance:auto`：A1–A19 全 PASS
 - [x] `npm run pack:smoke`：真实 tarball 安装与运行时导入通过（45 文件 / 1.7 MB）
 - [x] `npm run check:structure`：主文件行数、`useState` 与 `apply()` 长度在预算内
@@ -33,9 +33,11 @@
 
 ## C 层 · 人工目视（真实 Cordis 宿主）
 
-- [x] 真实 Cordis 运行时挂载、切换会话、关闭 / 重开不报错（0.3.0-rc.1 实机）
-- [x] 缺全部必需服务的宿主 ctx 下 `apply()` 不抛错、不注册插槽（`compat-check` 真实求值）；
-  `client-services-missing:` 诊断行由 `apply()` 写出
+- [x] 真实 Cordis 运行时挂载、切换会话、关闭 / 重开不报错（0.3.0-rc.1 实机；2026-12-15 在 0.3.0-rc.2 上热重载复验，
+  冷启动服务晚到由 `check:ui` 的 `?capability=late` 契约覆盖）
+- [x] 缺全部必需服务的宿主 ctx 下 `apply()` 不抛错、不注册插槽；服务晚到（apply 后 1–3 ms）时 inject 回调补注册页签与插槽
+  （`compat-check` 真实求值）；`client-services-pending:` / `client-service-ready:` 与 `host-preview:` 诊断行由
+  `apply()` 及各 inject 回调写出
 - [x] 伪造 `dsh-auth-*` / `dsh-desktop-session=` cookie 的请求回 401，跨站 / 外部 Origin / 重绑定 Host 回 403
   （`route-check` 对真实路由 fixture 实测）
 - [x] 520px 侧栏下无横向溢出，预览弹窗完整可见；焦点环、减少动效、强制高对比度可辨认

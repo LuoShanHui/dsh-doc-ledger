@@ -66,15 +66,24 @@
 <script src="/client.js"></script>
 <script>
 (function () {
-  var activeLocale = new URLSearchParams(location.search).get("locale") || "zh";
+  var params = new URLSearchParams(location.search);
+  var activeLocale = params.get("locale") || "zh";
   // ?scheme=dark models a dark host: the real DSH marks <html data-ds-theme-source="dark">, and the
   // client builds its palette from that. Set before __bundle.apply() runs, or the tokens stay light.
 
   // ?capability=none models an older / restricted DSH build: the optional services are absent,
   // which the panel must turn into a visible degraded notice instead of a silent menu change.
-  var capabilityNone = new URLSearchParams(location.search).get("capability") === "none";
+  //
+  // ?capability=late models a COLD BOOT on the current host: DSH activates client entries
+  // concurrently, so `slots`, `locale`, `sidebarRightTabs` and `sidebarRight` are still being
+  // provided when doc-ledger's apply() runs. Everything becomes available a tick AFTER apply;
+  // a capability that cached "absent" at apply (or read a service through a scoped ctx that did
+  // not inject it) stays broken here, exactly as on a real cold boot.
+  var capability = params.get("capability");
+  var capabilityNone = capability === "none";
+  var capabilityLate = capability === "late";
   var dictionaries = null;
-  var ctx = {
+  var services = {
     locale: {
       // Real bind() resolves against the registered dictionaries; this lets the
       // harness render either language with ?locale=zh (default) or ?locale=en.
@@ -87,9 +96,10 @@
       register: function (ns, dicts) { dictionaries = dicts; return function () {}; },
       // The real service reports the active UI language; the bundle uses it to pick
       // Intl.PluralRules, so the harness must answer honestly for ?locale=en.
-      getLocale: function () { return activeLocale; }
+      getLocale: function () { return activeLocale; },
+      getSnapshot: function () { return { active: activeLocale }; },
+      subscribe: function () { return function () {}; }
     },
-    effect: function (fn) { try { fn(); } catch (error) { console.error("effect", error); } },
     slots: {
       inject: function (name, fn) { try { fn(); } catch (error) { console.error("inject", error); } return function () {}; },
       register: function (def, component) {
@@ -105,24 +115,59 @@
     uiWorkspace: {
       openSession: function (sessionId) { window.__calls.push({ kind: "openSession", sessionId: sessionId }); }
     },
-    shortcuts: { register: function () { return function () {}; } },
-    inject: function (deps, callback) { callback(ctx); }
+    shortcuts: { register: function () { return function () {}; } }
   };
   if (!capabilityNone) {
-    ctx.sidebarRight.openResource = function (address) { window.__calls.push({ kind: "openResource", address: address }); };
+    services.sidebarRight.openResource = function (address) { window.__calls.push({ kind: "openResource", address: address }); };
   } else {
-    ctx.uiWorkspace = null;
+    services.uiWorkspace = null;
   }
+  var ready = !capabilityLate;
+  var pending = [];
+  var ctx = {
+    effect: function (fn) { try { fn(); } catch (error) { console.error("effect", error); } },
+    on: function () { return function () {}; },
+    // hostService() prefers ctx.get() and falls back to the property arm. Both must answer from
+    // the live table so a late service turns a capability on.
+    get: function (name) { return ready ? services[name] : undefined; },
+    inject: function (deps, callback) {
+      var available = deps.every(function (dep) { return services[dep] !== undefined && services[dep] !== null; });
+      if (ready && available) { callback(ctx); return; }
+      pending.push({ deps: deps, callback: callback });
+    }
+  };
+  function installServices() {
+    for (var name in services) ctx[name] = services[name];
+    ready = true;
+    var progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (var i = 0; i < pending.length; i += 1) {
+        var entry = pending[i];
+        var available = entry.deps.every(function (dep) { return services[dep] !== undefined && services[dep] !== null; });
+        if (!available) continue;
+        pending.splice(i, 1);
+        i -= 1;
+        entry.callback(ctx);
+        progressed = true;
+      }
+    }
+  }
+  if (!capabilityLate) installServices();
   try { window.localStorage.clear(); } catch (error) { /* private mode */ }
   window.__bundle.apply(ctx);
-  var Frame = window.__slots.Frame;
-  if (!Frame) { document.getElementById("root").textContent = "Frame was not registered"; return; }
-  var session = new URLSearchParams(location.search).get("session") || "session-a";
-  var root = ReactDOM.createRoot(document.getElementById("root"));
-  window.__setFrameMounted = function (mounted) {
-    root.render(mounted ? React.createElement(Frame, { sessionId: session }) : null);
-  };
-  window.__setFrameMounted(true);
+  function mountFrame() {
+    var Frame = window.__slots.Frame;
+    if (!Frame) { document.getElementById("root").textContent = "Frame was not registered"; return; }
+    var session = params.get("session") || "session-a";
+    var root = ReactDOM.createRoot(document.getElementById("root"));
+    window.__setFrameMounted = function (mounted) {
+      root.render(mounted ? React.createElement(Frame, { sessionId: session }) : null);
+    };
+    window.__setFrameMounted(true);
+  }
+  if (capabilityLate) setTimeout(function () { installServices(); mountFrame(); }, 40);
+  else mountFrame();
 })();
 </script>
 </body>

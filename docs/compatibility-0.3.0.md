@@ -1,6 +1,6 @@
 # DSH 兼容性说明
 
-> 记录 2026-12-14 宿主从 **0.2.2-rc.5 升级到 0.3.0-rc.1** 时本插件发生的事，
+> 记录 2026-12-14 宿主从 **0.2.2-rc.5 升级到 0.3.0-rc.1**、以及 2026-12-15 复核 **0.3.0-rc.2** 时本插件发生的事，
 > 以及此后「版本升级不再按版本号拒绝、改由运行时探测说话」的做法。
 > 面向两类读者：升级前想知道「会不会坏」的安装者，以及要改动本插件的维护者。
 
@@ -119,10 +119,19 @@ if (/\bdsh-auth-[^=]+=/.test(cookie)) return "anonymous";
 检查仍然有效）。
 
 **必需服务不再是硬依赖**：`exports.inject` 为空数组，每项能力经 `ctx.inject([...])` 接线。宿主缺
-`slots` / `sidebarRightTabs` / `locale` 时，插件**照常挂载**、只少那一项能力，并在客户端诊断日志
-里写明 `client-services-missing:<ids>`；以前的写法会让 fiber 一直 pending（没有页签、没有面板、
-日志里也没有原因）。`compat-check` 直接求值构建产物来钉住这一点：缺全部必需服务时 `apply()` 不
-得抛错、不得注册插槽。
+`slots` / `sidebarRightTabs` / `locale` 时，插件**照常挂载**、只少那一项能力；`apply()` 写出
+`client-services-pending:<尚未就绪的 id>`，每个能力真正接上时再写 `client-service-ready:<id>`。
+以前的写法会让 fiber 一直 pending（没有页签、没有面板、日志里也没有原因）。
+
+**服务可能晚到，探测必须实时（2026-12-15 修正）**：DSH 的客户端条目是**并发激活**的，
+`dsh.client.inject` 只是加载/预取提示，不保证 apply 顺序（宿主 `dsh-client-modules/src/client/manifest.ts`：
+“Cordis activation order is unrelated and remains owned by fiber service waiting”）。冷启动时
+`locale` / `slots` / `sidebarRightTabs` / `sidebarRight` 可能在 `apply()` 之后 1–3 ms 才就绪。
+因此 `CLIENT_SURFACES` 的可选探测与 `hostPreviewReady()` / `hostPreviewOpen()` / `jumpToSession()`
+**每次调用都从 `hostCtx` 现查**（`hostService(hostCtx, ...)`），不缓存服务引用；
+`sidebarRight` 的就绪另经 `ctx.inject(["sidebarRight"])` 记日志，但能力不依赖它才可用。
+`compat-check` 直接求值构建产物来钉住这一点：缺全部必需服务时 `apply()` 不得抛错、不得注册插槽；
+服务在 apply 之后才提供时，各 inject 回调必须补注册页签与插槽。
 
 ### 3.3 自适配注册：一个字段不该让插件消失
 
@@ -150,7 +159,14 @@ if (/\bdsh-auth-[^=]+=/.test(cookie)) return "anonymous";
 
 ---
 
-## 四、其余宿主接口的核对结果（0.3.0-rc.1）
+## 四、其余宿主接口的核对结果（0.3.0-rc.1 / 0.3.0-rc.2）
+
+2026-12-15 对 rc.1 → rc.2 做了逐包 diff（npm 包解包对照）：本插件用到的客户端/宿主包
+**src 全部未变**（`dsh-client-ui-sidebar-right` / `dsh-client-locale` / `dsh-client-ui-slots` /
+`dsh-client-ui-workspace` / `dsh-client-ui-renderer` / `dsh-client-shortcuts` / `dsh-host-webserver` /
+`dsh-session-query` 等），rc.2 的实质变化只有 CUA（`dsh-web-app/cua.patch.yml`、slot 目录与文档）。
+升级指南 `v0.3.0-rc.1` 仅 `cua-bundle-retired`、`v0.3.0-rc.2` 仅 `cua-native-cleanup`。
+**结论：rc.2 不存在接口级不兼容。** 下面这张表两代都核对过：
 
 | 宿主接口 | 0.3.0 现状 | 本插件用法 | 结论 |
 |---|---|---|---|
@@ -175,11 +191,11 @@ if (/\bdsh-auth-[^=]+=/.test(cookie)) return "anonymous";
 | 断言 | 拦什么 |
 |---|---|
 | `engines.dsh` 存在且是字符串 | 空范围会拒绝所有版本；缺失会让宿主改用 peerDependencies 判定 |
-| 覆盖所有必须支持的版本 | `0.2.0-rc.1` / `0.2.2-rc.5` / `0.2.3-alpha.4` / `0.3.0-rc.1` 缺一即红 |
+| 覆盖所有必须支持的版本 | `0.2.0-rc.1` / `0.2.2-rc.5` / `0.2.3-alpha.4` / `0.3.0-rc.1` / `0.3.0-rc.2` 缺一即红；本机运行版本未列入或与 `VERIFIED_AGAINST` 不一致也红（CI 无安装则跳过） |
 | **不封顶** | 任意未来版本（`0.3.0` / `0.4.0-rc.1` / `1.0.0` / `2.7.3`）都必须被接受 —— 封顶会在升级当天让插件整包消失 |
 | 两处声明一致 | `engines.dsh` 与 `dsh.compatibility.dsh` 分叉 |
-| 活跃文档不得声明旧范围 | 历史上写过的两个范围（含 `<0.3.0-0`）不得再出现在活跃文档里 |
-| 运行时探测与自适配 | 健康 / 0.2.x 形态 / 缺接口三种假宿主给出正确 verdict；宿主拒绝 `auth` 时退回并带回原始原因 |
+| 活跃文档不得声明旧范围 | 历史上写过的两个范围（含 `<0.3.0-0`）不得再出现在活跃文档里；README×2 与本文必须写明 `VERIFIED_AGAINST` |
+| 运行时探测与自适配 | 健康 / 0.2.x 形态 / 缺接口三种假宿主给出正确 verdict；宿主拒绝 `auth` 时退回并带回原始原因；客户端服务晚到（apply 后 1–3 ms）时 inject 回调补注册、可选探测实时读 |
 
 > **semver 判定来源**：门禁自带一个无依赖的最小比较器（`>=` / `<=` / `>` / `<` / `=` / `||` 与预发布优先级），
 > 所以 CI（不装依赖、无 DSH 安装目录）也能跑；宿主自己的 semver 可解析时，门禁会再按宿主那份判一次，
@@ -199,9 +215,41 @@ if (/\bdsh-auth-[^=]+=/.test(cookie)) return "anonymous";
 1. **升级 DSH 之后先看启动输出**：`dsh: skipping profile bundle "<包名>": <原因>` 才是插件没加载；
    版本范围已经不会触发它了，出现说明是别的 manifest 问题。
 2. **打开面板**：正常显示即 `ok`；出现横幅就是 `degraded`/`incompatible`，横幅文字直接说明缺哪个接口、影响什么。
+   注意区分「尚未就绪」与「宿主没有」：冷启动日志里的 `client-services-pending` 是 apply 瞬间的快照，
+   看随后是否出现 `client-service-ready:*` / `host-preview:yes`；横幅在面板渲染时按实时探测决定。
 3. **命令行核对**：`curl http://127.0.0.1:<port>/doc-ledger/api/config`，看
    `data.host.verdict` 与 `data.host.surfaces` —— 这是插件对「宿主还能不能被我调用」的唯一声明。
 4. **不要用版本豁免代替修复**：`dsh plugin allow-version` 只对「版本号被拒」有意义，
    而现在本插件不设上限，不会走到那一步。
 5. 若真的出现 `incompatible`：说明宿主去掉了本插件必需的接口，此时需要的是改插件（或降低 DSH 版本），
    而不是放宽任何版本范围。
+6. **冷启动复验**：完全退出 DSH 再启动（不是只刷新页面 / 热重载），打开面板确认没有降级横幅、点文件走宿主预览；
+   本地 `npm.cmd run check:ui` 的 `?capability=late` 契约用假宿主复现同样的「服务晚到」时序。
+
+---
+
+## 七、2026-12-15 复核：DSH 0.3.0-rc.2 与 0.9.0 冷启动竞态
+
+> 本节复核所涉修复已随 **0.9.1**（2026-12-15）发布。
+
+升级到 **0.3.0-rc.2** 后，面板出现一条横幅：
+「缺什么：宿主没有 openResource……升级到兼容区间的 DSH」。排查结论：
+
+1. **不是 rc.2 弄坏的**。升级指南只有 CUA 两条；20+ 个相关包 rc.1→rc.2 的 src 几乎全同（见 §四）。
+2. **同一症状在 rc.1 上已经存在**：2026-12-15 10:05:53（当时 app.asar 尚未被 rc.2 替换）的客户端日志已经是
+   `client-services-missing:locale,sidebarRightTabs,slots` + `host-preview:no`（修复后对应 `client-services-pending`）；
+   12-14 17:39 的 `none/yes` 是已启动实例的热重载（服务已在位）。三次冷启动（10:05 rc.1、11:28 rc.2、16:24 rc.2）
+   全部复现，随后 1–3 ms 内 `tab-ok`、`session-nav:yes` 补齐 —— 台账主体一直是好的。
+3. **根因是 0.9.0 引入的时序假设**：0.8.3 的 `exports.inject` 含 `sidebarRight`，apply 会等它；
+   0.9.0 把 `exports.inject` 改成 `[]` 后，其余能力都挪进了 `ctx.inject`，唯独
+   `130-apply.js` 顶层仍执行一次 `hostSidebar = hostService(ctx, "sidebarRight")`，且
+   `CLIENT_SURFACES.sidebarRight.available` 读这份缓存。冷启动时 apply 早于 `sidebarRight` 就绪，缓存为 null
+   后永不重取 ⇒ `hostPreviewReady()` 恒 false、按钮/菜单入口消失、点行回落到内嵌弹窗，并误报横幅。
+   同时快捷键 `run` 里的 `scoped.sidebarRight.openTab` 属于未 inject 的属性读取，Cordis 会抛
+   `cannot get property "sidebarRight" without inject`（独立 Cordis 4.2.0 复现）。
+4. **修复**：删掉两份缓存，可选探测与 `hostPreviewOpen()`/`jumpToSession()` 实时读 `hostService(hostCtx, ...)`；
+   快捷键改用 `hostService(hostCtx, "sidebarRight")` 并 try/catch 上报；日志改为 pending/ready；
+   `sidebarRight` 另经 `ctx.inject` 记到达。`compat-check` 增加「服务晚到」行为用例、源码断言与
+   `MUST_SUPPORT`/`VERIFIED_AGAINST` 运行版本门禁；`check:ui` 增加 `?capability=late` 冷启动契约。
+5. **为什么之前全绿仍漏掉**：客户端行为用例的假 ctx 一次性给全服务；harness 的 `ctx.inject` 同步回调、
+   服务全在 apply 前就位，只测了「服务不存在」没测「服务晚到」；0.9.0 的实机验收是热状态。

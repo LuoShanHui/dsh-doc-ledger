@@ -46,15 +46,15 @@
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.0"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
 }
 ```
 
-> **发布状态：** `0.9.0` 已发布（2026-12-14，`v0.9.0` tag + npm `latest = 0.9.0`）。
+> **发布状态：** `0.9.1` 已发布（2026-12-15，`v0.9.1` tag + npm `latest = 0.9.1`）。
 > npm 包只带运行时和静态报告 CLI；`npm test`、harness 与构建检查属于源码仓库工具。
 
-1. 加上面这行依赖（`#v0.9.0` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
-   也可以换成 `"dsh-doc-ledger": "0.9.0"`（发布后生效）；
+1. 加上面这行依赖（`#v0.9.1` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
+   也可以换成 npm 的 `"dsh-doc-ledger": "0.9.1"`；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
 
@@ -63,8 +63,8 @@
 装不上或想改代码时看「安装（插件形态）」里的本地目录方式，行为边界看「已知限制」。
 
 > 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入），
-> 只在 DSH `>=0.2.0-rc.1` 上验证过（实测到 `0.3.0-rc.1`）；宿主改接口时这个插件需要跟着改。
-> 安装验收清单见 [`docs/acceptance-0.9.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.0.md)，它是 0.9.0 的发布门禁。
+> 只在 DSH `>=0.2.0-rc.1` 上验证过（实测到 `0.3.0-rc.2`）；宿主改接口时这个插件需要跟着改。
+> 安装验收清单见 [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md)，它是 0.9.1 的发布门禁。
 > 评审逐项落地情况（做了什么、怎么验、哪些明确没做及原因）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
 > DSH 0.3.0 兼容性说明（宿主改了什么、版本范围为何调整、一份源码如何同时支持 0.2.x 与 0.3.x）见 [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md)。
 
@@ -107,10 +107,10 @@
 所以不要把包直接 `cp` 进 `node_modules/`：下次启动它会消失。
 
 1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 里加一行 GitHub 托管依赖
-   （pnpm 会直接拉仓库，**不需要先 clone**；`#v0.9.0` 固定版本，省掉 tag 就跟开发版）：
+（pnpm 会直接拉仓库，**不需要先 clone**；`#v0.9.1` 固定版本，省掉 tag 就跟开发版）：
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.0"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
    ```
 
    想改代码或内网环境，就改成指向本地目录：
@@ -123,7 +123,7 @@
    少了 clone 仓库这一步；内网或镜像源上可能还没同步）：
 
    ```json
-   "dsh-doc-ledger": "0.9.0"
+   "dsh-doc-ledger": "0.9.1"
    ```
 
 2. 用运行时自带的 pnpm 安装（`<runtime>` 换成你的运行时目录；**复用已有的 store**，
@@ -761,8 +761,8 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 
 0.7.0 / 0.8.0 新增的自动化验证（不依赖真机）：
 
-- **无头 UI 回归**（`npm run check:ui`，19 条）：类型选择器（token / 弹层钻取 / 清除入口）无隐形筛选、主题只剩两项且切换不丢行、
-  能力缺席时降级提示可见且预览回落弹窗、排序菜单 6 项与拆分视图、点行恰好 1 次 `openResource` /
+- **无头 UI 回归**（`npm run check:ui`，23 条）：类型选择器（token / 弹层钻取 / 清除入口）无隐形筛选、主题只剩两项且切换不丢行、
+  能力缺席时降级提示可见且预览回落弹窗、**冷启动服务晚到时不误报降级且仍走宿主预览**、排序菜单 6 项与拆分视图、点行恰好 1 次 `openResource` /
   Shift+回车只开弹窗、英文无裸 key、每张卡只有一个行 Tab 停靠点、数据通道标记、
   语法示例点击后回填搜索框且点 × 仍清空、全部会话提示可见且 scope 跨挂载记忆、
   操作记录抽屉的两种作用域、收藏 → 标记 → chip → 条件条闭环；CI 里是硬门禁（advisory 观察期已结束）。
@@ -775,7 +775,7 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
 
-未验证（0.9.0 发布门禁，逐项清单见 [`docs/acceptance-0.9.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.0.md)）：
+未验证（0.9.1 发布门禁，逐项清单见 [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md)）：
 
 - 真实 Cordis 运行时下的 slot props 与 iframe 挂载（无头回归用的是假 ctx + 真 `client.js`）；
 - 桌面版面板 UI 的加载：**链路本身已验证**（页面是 `dsh-app://app/`，宿主把 `/doc-ledger/*` 转发到回环端口，
@@ -872,15 +872,15 @@ tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳�
 tools/readme-check.mjs         双语 README 一致性：小节、互链、锚点、图片存在性、语言前缀、npm files 覆盖
 tools/acceptance-auto.mjs     发布门禁 A 层：跑四个门禁并打印可勾选的 PASS 表（npm run acceptance:auto）
 tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18n key 数、CI 矩阵、防线数、版本 / os / 主题数全部从单一真源派生
-tools/harness/headless-check.mjs 无头 UI 回归：22 条用户可见契约（含请求竞态、切 tab 恢复与响应式 / 辅助功能）
+tools/harness/headless-check.mjs 无头 UI 回归：23 条用户可见契约（含冷启动服务晚到、请求竞态、切 tab 恢复与响应式 / 辅助功能）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
 tools/registry-check.mjs       市场条目：图标路径真实存在、awesome 列表要位图
 tools/report-check.mjs         静态报告生成 + zstd 增量尾读 / engines 契约 + O11 对拍：7 项
 ```
 
-**门禁总数**：393（`npm test` 二十支检查的断言数之和）
+**门禁总数**：402（`npm test` 二十支检查的断言数之和）
 
-`npm test` 依次跑二十支检查（引擎 21 + 解码 13 + 路由/安全 61 + 操作记录 16 + 缓存 20 + 性能 8 + 客户端 115 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 41 + 市场条目 4 + 报告 7 + 发布门禁自测 9 + 结构预算 4 + 压缩等价证明 5 + 路线图体检 14 + 兼容性 6 + 文档一致性 20 = **397 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 420 个 key。
+`npm test` 依次跑二十支检查（引擎 22 + 解码 13 + 路由/安全 61 + 操作记录 16 + 缓存 20 + 性能 8 + 客户端 115 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 45 + 市场条目 4 + 报告 7 + 发布门禁自测 9 + 结构预算 4 + 压缩等价证明 5 + 路线图体检 14 + 兼容性 6 + 文档一致性 20 = **402 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 420 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
 
 `npm run verify` 是本地的**单一验证门禁**：严格按 `npm run check`（全量 `node --check` 语法扫描）→

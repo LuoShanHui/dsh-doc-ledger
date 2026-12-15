@@ -759,6 +759,21 @@ async function main() {
       await evaluate('window.__h.click(window.__h.btn("关闭")); true');
     });
 
+    // 3a. COLD BOOT: the host services arrive AFTER apply() (measured 1–3 ms late on DSH
+    // 0.3.0-rc.1/rc.2, 2026-12-15). The panel must not freeze that transient into the permanent
+    // "host has no openResource" banner, and clicking a row must still use the late host preview.
+    await check("服务晚到：不误报降级，点行仍走宿主预览", async () => {
+      await navigate("?capability=late");
+      const initial = await evaluate('({ degraded: window.__h.q("[data-degraded]") ? window.__h.q("[data-degraded]").textContent : "", rows: window.__h.all("[data-row-index]").length })');
+      assert(initial.rows > 0, "服务晚到时台账仍必须渲染出数据行，实际 " + initial.rows);
+      assert(initial.degraded === "", "服务晚到不得被误报为宿主缺能力：" + initial.degraded);
+      await evaluate('window.__h.click(window.__h.all("[data-row-index]")[0]); true');
+      await sleep(150);
+      const after = await evaluate('({ calls: window.__calls.filter(function (c) { return c.kind === "openResource"; }).length, dialog: Boolean(window.__h.q("[role=dialog]")) })');
+      assert(after.calls === 1, "点行应恰好调用一次宿主 openResource，实际 " + after.calls);
+      assert(after.dialog === false, "宿主预览可用时不得回落到内置原文弹窗");
+    });
+
     // 3b. The 创建 / 修改 toggle is LAYOUT, not a filter (2026-12-04 user report).
     //
     // The merged section is a union (created OR modified) but the card head used to report it

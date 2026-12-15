@@ -15,13 +15,13 @@
 
 `[实测]` **功能性缺陷基本清零，工程债开始主导。** 上一轮（`team/分析一下项目现在存在哪些问题-083213/REPORT.md`）列的 10 条优先项里，**安全类 6 条全部闭环**（预览白名单、registry TTL、route-check 安全断言、a11y、截图、旧宿主副本），**发布口径类 1 条闭环**，**结构/性能类 3 条部分完成**。
 
-`[实测]` 门禁链在本轮改动前是 **17 支 / 366 条断言**（逐支直跑全绿），i18n 420 keys，文档总数与实测求和**一致**。**本轮新增两支并接入 `npm test`**：`tools/roadmap-check.mjs`（14 条断言，路线图体检）与 `tools/client-minify-check.mjs`（5 条断言，压缩等价证明）⇒ 变为 **19 支 / 385 条**，两版 README 的逐支拆分数已同步。`client.js` 由 506,207 字节压到 **283,561 字节（-44.0%）**。
+`[实测]` 门禁链在本轮改动前是 **17 支 / 366 条断言**（逐支直跑全绿），i18n 420 keys，文档总数与实测求和**一致**。**本轮新增两支并接入 `npm test`**：`tools/roadmap-check.mjs`（14 条断言，路线图体检）与 `tools/client-minify-check.mjs`（5 条断言，压缩等价证明）⇒ 变为 **19 支 / 385 条**，两版 README 的逐支拆分数已同步。`client.js` 由 506,207 字节压到 **284,325 字节（-43.8%）**。
 
 `[实测]` 于是「还有什么可优化」的答案不再是「还有 bug」，而是三条真正的线：
 
 | 线 | 一句话 | 主要证据 |
 |---|---|---|
-| **A · 结构解耦** | 两个超大单元（`index.js` 3,053 行 / `120-frame-inner.js` 2,507 行）让每一次改动都是赌博；**本轮已拆出第一簇（存在性缓存）** | `RESEARCH.md` §二 |
+| **A · 结构解耦** | 两个超大单元（`index.js` 3,059 行 / `120-frame-inner.js` 2,507 行）让每一次改动都是赌博；**本轮已拆出第一簇（存在性缓存）** | `RESEARCH.md` §二 |
 | **B · 产品定位** | 「文档台账」已经是个完整产品，但**没有一个明确回答「用户为什么每天打开它」的场景** | `RESEARCH.md` §五-6 |
 | **C · 工程基建** | 门禁很强（385 断言，含本轮新增的路线图体检与压缩等价证明）但**缺 lint、缺 B/C 层验收自动化**，且**存在手写清单型盲区**（见 D3，已在本轮修掉） | `RESEARCH.md` §五-3、§五-7 |
 
@@ -37,7 +37,7 @@
 - **正确性保证（关键）**：`[实测]` 压缩**不是靠测试兜底，而是靠证明**。新增 `tools/js-tokenizer.mjs`（零依赖 JS 词法器）与 `tools/client-minify-check.mjs`：**对「分片拼接」与「已提交产物」分别词法化，要求两者的有效令牌流逐字节相同**。注释不产生令牌、空白不产生令牌 ⇒ 令牌流相同 ⇒ 两段文本只在注释与空白上不同 ⇒ **是同一个程序**。
 - **依赖**：无（**本轮已完成**）。
 - **验收**：`node tools/client-minify-check.mjs` 退出 0（5 条断言）；`node tools/build-client.mjs --check` 退出 0；产物 **281,134 字节**（较压缩前 **-43.6%**）；3 个变异体（篡改产物 / 手改产物 / 源码改了不重建）实测**全部 fail-closed**。
-- **风险**：`[未验证]` **真机 UI 未实跑** —— 本机沙箱禁止 spawn 浏览器，`tools/harness/headless-check.mjs` 的 22 条契约跑不了。**因此本方向的正确性完全依赖令牌流等价证明，而非 UI 回归**；两者互补，不互相替代。**真机补验命令**：`npm.cmd run check:ui`（本机 Edge 可跑）。
+- **风险**：`[未验证]` **真机 UI 未实跑** —— 本机沙箱禁止 spawn 浏览器，`tools/harness/headless-check.mjs` 的 23 条契约跑不了。**因此本方向的正确性完全依赖令牌流等价证明，而非 UI 回归**；两者互补，不互相替代。**真机补验命令**：`npm.cmd run check:ui`（本机 Edge 可跑）。
 - **成本**：小-中（新增两个工具 + 一个构建阶段）。
 ### D2 · `roadmap-check` 门禁（路线图自身防腐）—— **本轮已交付**
 
@@ -74,7 +74,7 @@
 ### D5 · `index.js` 六簇拆分（结构解耦）—— **本轮完成第一簇**
 
 - **问题**：`[实测]` 压缩前 `index.js` 3,033 行，其中 `apply()` 函数体 **2,515 行**（`tools/structure-check.mjs` 自报，属函数长度而非文件行数）。已拆出 4 个模块（runtime-config / request-security / path-policy / origin-sample），但**装配层仍然巨大** ⇒ 任何改动都要在 2,515 行的函数里定位。
-- **本轮切片（已完成）**：`[实测]` 把「存在性缓存」这一簇（TTL + 批量 LRU + 本地路径守卫，原 60 行）拆到 `lib/exists-cache.js` ⇒ `index.js` 降到 **3,053 行**、`apply()` 降到 **2,532 行**（含宿主端构建标识、宿主兼容探测与宿主调用适配层的接线）。
+- **本轮切片（已完成）**：`[实测]` 把「存在性缓存」这一簇（TTL + 批量 LRU + 本地路径守卫，原 60 行）拆到 `lib/exists-cache.js` ⇒ `index.js` 降到 **3,059 行**、`apply()` 降到 **2,538 行**（含宿主端构建标识、宿主兼容探测与宿主调用适配层的接线，以及 2026-12-15 子代理标题回落）。
 - **这一簇顺带修掉了一个测试债**：`[实测]` 原先 `tools/cache-check.mjs` 与 `tools/perf-check.mjs` 用**源码字符串匹配**钉 `statOf` / `EXISTS_TTL_MS`（"function statOf("、"const EXISTS_TTL_MS = 20 * 1000;"）。代码一移动，断言就红 —— 而且**源码匹配在代码行为错误时照样绿**。现已全部升级为**行为测试**：stat 真实文件 / stat 不存在的路径 / stat UNC 路径（必须返回 unknown 且不碰磁盘）/ TTL 过期重判 / 批量淘汰只淘汰约一成。**6 个变异体实测 5 个 fail-closed**（唯一未拦的是「淘汰比例从一成改成两成」—— 仍是批量淘汰，语义未变，合理不拦）。
 - **做法（剩余五簇）**：按「① 扫描与台账构建 ② 路由与请求安全 ③ 缓存层（TTL/失效图） ④ 注册表与 OpenWith ⑤ 图标与程序关联 ⑥ 预览与文件服务」继续拆；`apply()` 只做装配。
 - **依赖**：`[实测]` `tools/structure-check.mjs` 已把 `apply()` 长度做成预算 ⇒ **可以直接把预算改小当验收**，这是「防回涨」的现成机制。
@@ -86,7 +86,7 @@
 - **问题**：`[实测]` `src/client/120-frame-inner.js` 2,507 行、`useState` 10 个；全 `src/client` 的 `useMemo` 只有 **17** 处、`useCallback` **4** 处。`filterConditions` 与 `census` 的派生链**没有 memo 覆盖**（`filterConditions` 在 120-frame-inner 里出现 3 次，其中 `censusConditions` 在渲染体顶层构造）。
 - **做法**：按「分区渲染 / 筛选派生 / 预览入口 / 菜单」四簇切；`filterConditions` / `census` 派生统一走 `useMemo`；在 `client-core-check` 加一条「派生结果引用稳定性」断言。
 - **依赖**：`useState` ≤ 10 的门禁**已存在**（`structure-check` 钉住），拆分后不能回涨。
-- **验收**：`120-frame-inner.js` ≤ 1,200 行；`useState` ≤ 10；`client-core-check` 新断言通过；`check:ui` 22 条契约全绿。
+- **验收**：`120-frame-inner.js` ≤ 1,200 行；`useState` ≤ 10；`client-core-check` 新断言通过；`check:ui` 23 条契约全绿。
 - **风险**：中 —— **改判据不改渲染**是本项目历史踩过的坑（教训：O-01 只改判据未改渲染 → 一轮返工）。**验收必须落到渲染层**，不能只测纯函数。
 - **成本**：大。
 
@@ -194,8 +194,8 @@ D8 (跨平台) / D9 (产品定位) ── 需要用户拍板 ──────�
 | 证据等级 | `[实测]` 本轮实跑/实读 ｜ `[静态]` 读码推导、未实跑 ｜ `[未验证]` 需真机或用户环境才能判定。 |
 | 门禁总数 | `npm test` 十九支检查的断言数之和；由 `tools/docs-consistency-check.mjs` 实跑求和比对，本轮终值为 **385**。 |
 | i18n key 数 | `src/client/10-locale.js` 的 `zh` 对象键数；由 `tools/i18n-check.mjs` 实测，本 run 终值为 **420**（引用 364）。 |
-| 源码行数 | 按 LF/UTF-8 计数的文件行数（**不用** Windows `Get-Content`）；由 `tools/structure-check.mjs` 实测。本轮拆分后 `index.js` 为 3,053 行、`apply()` 2,532 行。 |
-| 客户端产物体积 | `client.js` 的字节数；由 `tools/build-client.mjs --check` 实测，本轮压缩后终值为 **283,561**（压缩前 506,207）。 |
+| 源码行数 | 按 LF/UTF-8 计数的文件行数（**不用** Windows `Get-Content`）；由 `tools/structure-check.mjs` 实测。本轮拆分后 `index.js` 为 3,059 行、`apply()` 2,538 行。 |
+| 客户端产物体积 | `client.js` 的字节数；由 `tools/build-client.mjs --check` 实测，本轮压缩后终值为 **284,325**（压缩前 506,207）。 |
 | 路线图体检断言数 | `tools/roadmap-check.mjs` 的断言条数；本轮终值为 **14**。 |
 | 现状事实 | 现状的实测结论层；唯一权威文件是本 run 的 RESEARCH.md（事实层，位于 team 目录），方向层只引用不复制。 |
 | 方向取舍与选型理由 | 唯一权威文件是本 run 的 PLAN.md 的「方向取舍与选型理由」节（位于 team 目录）。 |

@@ -22,7 +22,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, openSync, readSync, closeSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -140,6 +140,59 @@ const semver = {
   }
 };
 
+/**
+ * Read one UTF-8 file out of an Electron ASAR archive. The packaged Desktop install keeps DSH
+ * inside app.asar, which plain node cannot traverse; the header is a small pickle at the front
+ * (4-byte sizes, then a JSON directory, then file bytes at 8 + headerSize + offset).
+ */
+function readAsarFile(archivePath, relativePath) {
+  const fd = openSync(archivePath, "r");
+  try {
+    const head = Buffer.alloc(16);
+    readSync(fd, head, 0, 16, 0);
+    const headerSize = head.readUInt32LE(4);
+    const jsonLength = head.readUInt32LE(12);
+    const headerBuf = Buffer.alloc(jsonLength);
+    readSync(fd, headerBuf, 0, jsonLength, 16);
+    const header = JSON.parse(headerBuf.toString("utf8"));
+    let node = header;
+    for (const part of relativePath.split("/")) {
+      if (part === "") continue;
+      node = node.files?.[part];
+      if (node === undefined) return null;
+    }
+    if (node.offset === undefined || node.size === undefined) return null;
+    const data = Buffer.alloc(node.size);
+    readSync(fd, data, 0, node.size, 8 + headerSize + Number(node.offset));
+    return data.toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * The DSH version installed on this machine, when it can be read. A CI checkout has no
+ * installation (null); a packaged Desktop install lives in app.asar; a plain checkout has a
+ * package.json. This is what lets a local DSH upgrade turn the gate red until the verified list,
+ * VERIFIED_AGAINST and the docs are updated together.
+ */
+function loadInstalledRuntimeVersion() {
+  const installDir = process.env.DSH_INSTALL_DIR;
+  if (typeof installDir !== "string" || installDir === "") return null;
+  const normalized = installDir.replace(/\\/g, "/");
+  try {
+    const asarAt = normalized.toLowerCase().indexOf(".asar/");
+    if (asarAt < 0) {
+      return JSON.parse(readFileSync(join(installDir, "package.json"), "utf8")).version ?? null;
+    }
+    const raw = readAsarFile(normalized.slice(0, asarAt + 5), normalized.slice(asarAt + 6) + "/package.json");
+    return raw === null ? null : JSON.parse(raw).version ?? null;
+  } catch {
+    return null;
+  }
+}
+const installedRuntime = loadInstalledRuntimeVersion();
+
 const cases = [];
 function check(name, body) { cases.push([name, body]); }
 
@@ -150,10 +203,10 @@ function check(name, body) { cases.push([name, body]); }
  * this plugin has been verified against. A release outside this list is not claimed, so the
  * range is free to exclude it.
  */
-const MUST_SUPPORT = Object.freeze(["0.2.0-rc.1", "0.2.2-rc.5", "0.2.3-alpha.4", "0.3.0-rc.1"]);
+const MUST_SUPPORT = Object.freeze(["0.2.0-rc.1", "0.2.2-rc.5", "0.2.3-alpha.4", "0.3.0-rc.1", "0.3.0-rc.2"]);
 
 /** The runtime this working copy was verified against. */
-const VERIFIED_AGAINST = "0.3.0-rc.1";
+const VERIFIED_AGAINST = "0.3.0-rc.2";
 
 check("engines.dsh 存在且是字符串", () => {
   const range = pkg.engines?.dsh;
@@ -166,11 +219,21 @@ check("engines.dsh 覆盖所有必须支持的版本", () => {
   const range = pkg.engines.dsh;
   const rejected = MUST_SUPPORT.filter((v) => !semver.satisfies(v, range, { includePrerelease: true }));
   assert.deepEqual(rejected, [], "这些版本本应继续可用，但被 engines.dsh 拒绝了：" + rejected.join(", "));
-  return MUST_SUPPORT.length;
+  // On a machine with DSH installed, the running version must be claimed here AND be the one
+  // VERIFIED_AGAINST names. A DSH upgrade therefore turns the first local test run red until the
+  // verified list, VERIFIED_AGAINST and the docs move together. CI has no installation and skips.
+  if (installedRuntime !== null) {
+    assert.ok(MUST_SUPPORT.includes(installedRuntime),
+      "本机运行中的 DSH 是 " + installedRuntime + "，但 MUST_SUPPORT 还没收录它 —— 升级后先把它加入已验证列表");
+    assert.equal(VERIFIED_AGAINST, installedRuntime,
+      "VERIFIED_AGAINST=" + VERIFIED_AGAINST + " 与本机运行中的 DSH " + installedRuntime + " 不一致 —— 升级后请实测并同步 VERIFIED_AGAINST 与 README/docs");
+  }
+  return MUST_SUPPORT.length + (installedRuntime === null ? "" : " (installed " + installedRuntime + ")");
 });
 
 check("engines.dsh 不封顶：任意未来版本都不会被宿主整包拒绝", () => {
   const range = pkg.engines.dsh;
+  assert.ok(MUST_SUPPORT.includes(VERIFIED_AGAINST), "VERIFIED_AGAINST 必须同时出现在 MUST_SUPPORT 中");
   assert.equal(semver.satisfies(VERIFIED_AGAINST, range, { includePrerelease: true }), true,
     "已验证的运行时 " + VERIFIED_AGAINST + " 不在 engines.dsh 范围内 —— DSH 会拒绝加载本插件");
   // The 0.3.0 upgrade proved the ceiling protects nothing: it did not detect the API change, it
@@ -221,6 +284,13 @@ check("活跃文档不得再声明旧范围（历史 release notes 除外）", (
   };
   walk("", "");
   assert.deepEqual(stale, [], "这些活跃文件仍声明旧范围（应跟随机动）：" + stale.join(", "));
+  // The "verified up to" claim is one fact with three current-state copies. This gate owns the
+  // value; the READMEs and the compatibility document must state the same release, so a DSH
+  // upgrade cannot move VERIFIED_AGAINST while the docs keep claiming an older runtime.
+  for (const rel of ["README.md", "README.zh.md", "docs/compatibility-0.3.0.md"]) {
+    assert.ok(readFileSync(join(root, rel), "utf8").includes(VERIFIED_AGAINST),
+      rel + " 必须写明已验证的运行时 " + VERIFIED_AGAINST + "（与 VERIFIED_AGAINST 同源）");
+  }
   return true;
 });
 check("运行时探测：缺接口时报 incompatible 并给出可读信息，宿主拒绝 auth 时自动退回", () => {
@@ -318,6 +388,31 @@ check("运行时探测：缺接口时报 incompatible 并给出可读信息，�
     assert.match(applyFragment, new RegExp('ctx\\.inject\\(\\["' + service + '"\\]'),
       service + " 必须经 ctx.inject([...]) 接线：缺了就只少这一项能力，不是不挂载");
   }
+  // LIVE PROBES, not a captured snapshot: DSH activates client entries concurrently, so
+  // sidebarRight/uiWorkspace can be provided AFTER apply() (measured 1–3 ms late on rc.1/rc.2,
+  // 2026-12-15). A value cached at apply froze a transient absence into a permanent false
+  // "host has no openResource" banner and disabled host preview until reload. Probes must read
+  // hostService(...) on every use; the shortcut must not read a service its inject scope never
+  // declared (Cordis throws "cannot get property ... without inject").
+  assert.match(hostFragment, /hostService\(ctx \|\| hostCtx, "sidebarRight"\)/,
+    "CLIENT_SURFACES 的 sidebarRight 探测必须实时读 hostService(...)，不得读 apply 时缓存");
+  assert.match(hostFragment, /hostService\(ctx \|\| hostCtx, "uiWorkspace"\)/,
+    "CLIENT_SURFACES 的 uiWorkspace 探测必须实时读 hostService(...)，不得读 apply 时缓存");
+  assert.equal(/var hostSidebar = null/.test(hostFragment), false,
+    "50-host.js 不得再缓存 hostSidebar：服务晚到会被冻成永久缺失");
+  assert.equal(/var workspaceNav = null/.test(hostFragment), false,
+    "50-host.js 不得再缓存 workspaceNav");
+  assert.equal(/hostSidebar = hostService\(/.test(applyFragment), false,
+    "130-apply.js 不得在 apply 顶层同步捕获 sidebarRight");
+  assert.match(applyFragment, /ctx\.inject\(\["sidebarRight"\]/,
+    "sidebarRight 的就绪必须经 ctx.inject 观察，不能在 apply 时点判成缺失");
+  assert.equal(/scoped\.sidebarRight\s*\./.test(applyFragment), false,
+    "快捷键 run 不得直接访问 scoped.sidebarRight：该 inject 作用域只声明了 shortcuts，Cordis 会抛 without inject");
+  assert.match(applyFragment, /hostService\(hostCtx, "sidebarRight"\)/,
+    "快捷键 run 必须经 hostService(hostCtx, \"sidebarRight\") 解析服务");
+  assert.equal(/client-services-missing/.test(applyFragment), false,
+    "apply 时点的快照不得再记成 missing：冷启动时服务只是尚未到达");
+  assert.match(applyFragment, /client-services-pending:/, "apply 日志必须如实写 pending");
   // The dictionary keys the banner renders must exist in zh AND en, or a missing surface would
   // show a raw "degraded.xxx" key instead of an explanation.
   for (const key of ["degraded.openResource", "degraded.uiWorkspace"]) {
@@ -342,8 +437,8 @@ check("运行时探测：缺接口时报 incompatible 并给出可读信息，�
   // BEHAVIOUR, not just source shape: evaluate the bundle the way the host loader does and call
   // apply() on a host that has NONE of the required client services. Before 2026-12-14 this was
   // impossible — `exports.inject` named them, so cordis never ran the body and the plugin simply
-  // never appeared. The assertion is that it now mounts, registers nothing, and throws nothing.
-  const registered = {};
+  // never appeared. The assertion is that it now mounts and throws nothing, while every required
+  // capability waits on its own inject.
   const reactStub = new Proxy({}, {
     get: (target, key) => (key === "memo" || key === "forwardRef"
       ? (fn) => fn
@@ -371,19 +466,92 @@ check("运行时探测：缺接口时报 incompatible 并给出可读信息，�
     "client.js 必须能被宿主加载器求值并暴露 apply()");
   assert.deepEqual(bundle.inject, [],
     "客户端 inject 必须为空数组：把必需服务写回去会让缺服务的宿主整块不挂载");
+  const barePending = [];
   const bareCtx = {
     effect(fn) { try { return fn() ?? (() => {}); } catch { return () => {}; } },
     get() { return undefined; },
-    inject(deps, cb) { return deps.every((d) => bareCtx[d] !== undefined) ? cb(bareCtx) : undefined; },
+    inject(deps, cb) { barePending.push({ deps: deps.slice(), cb }); return undefined; },
     on() { return () => {}; }
   };
   let mountError = null;
   try { bundle.apply(bareCtx); } catch (error) { mountError = error; }
   assert.equal(mountError, null,
     "缺全部必需客户端服务时 apply() 不得抛错（必须挂载并降级）：" + (mountError && mountError.message));
-  assert.deepEqual(Object.keys(registered), [],
-    "缺 slots 时不应注册任何插槽（当前注册了 " + Object.keys(registered).join(",") + "）");
-  return "3 形态 + 退回 + 客户端声明";
+  const bareDeps = new Set(barePending.flatMap((entry) => entry.deps));
+  for (const service of ["locale", "sidebarRightTabs", "slots"]) {
+    assert.ok(bareDeps.has(service),
+      "缺全部服务时 apply 必须挂起 " + service + " 的 inject（实际 " + [...bareDeps].join(",") + "）");
+  }
+
+  // DELAYED SERVICES: the real cold-boot shape. apply() runs before the core client services
+  // exist; they arrive 1–3 ms later. Every capability must wire itself when they do, and the
+  // optional sidebarRight must work without having been captured at apply. A cached probe left
+  // hostPreviewReady() false forever and froze a false degraded banner (2026-12-15).
+  const lateServices = {};
+  const latePending = [];
+  const lateTabs = [];
+  const lateSlots = [];
+  const lateShortcuts = [];
+  const lateOpenTabs = [];
+  let lateMountError = null;
+  const lateCtx = {
+    effect(fn) { try { return fn() ?? (() => {}); } catch { return () => {}; } },
+    get(name) { return lateServices[name]; },
+    inject(deps, cb) {
+      if (deps.every((dep) => lateServices[dep] !== undefined && lateServices[dep] !== null)) return cb(lateCtx);
+      latePending.push({ deps: deps.slice(), cb });
+      return undefined;
+    },
+    on() { return () => {}; }
+  };
+  try { bundle.apply(lateCtx); } catch (error) { lateMountError = error; }
+  assert.equal(lateMountError, null,
+    "服务晚到时 apply() 不得抛错：" + (lateMountError && lateMountError.message));
+  assert.ok(latePending.length >= 5,
+    "服务未就绪时 apply() 必须挂起各能力（locale/slots/sidebarRightTabs/shortcuts/uiWorkspace/sidebarRight），实际 " + latePending.length);
+  Object.assign(lateServices, {
+    locale: {
+      bind: () => (key) => key,
+      register: () => () => {},
+      getLocale: () => "zh",
+      getSnapshot: () => ({ active: "zh" }),
+      subscribe: () => () => {}
+    },
+    sidebarRightTabs: { register(options) { lateTabs.push(options.id); return () => {}; } },
+    slots: {
+      inject(name, fn) { return fn(); },
+      register(options) { lateSlots.push(options.name + ":" + options.key); return () => {}; }
+    },
+    uiWorkspace: { openSession() {} },
+    shortcuts: { register(options) { lateShortcuts.push(options); return () => {}; } },
+    sidebarRight: { openResource() {}, openTab(key) { lateOpenTabs.push(key); } }
+  });
+  for (const name of Object.keys(lateServices)) lateCtx[name] = lateServices[name];
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (let i = 0; i < latePending.length; i += 1) {
+      const entry = latePending[i];
+      if (!entry.deps.every((dep) => lateServices[dep] !== undefined && lateServices[dep] !== null)) continue;
+      latePending.splice(i, 1);
+      i -= 1;
+      entry.cb(lateCtx);
+      progressed = true;
+    }
+  }
+  assert.deepEqual(latePending, [], "服务到齐后所有 inject 回调必须执行，剩余 " + latePending.map((e) => e.deps.join("+")).join(" | "));
+  assert.deepEqual(lateTabs, ["dsh-doc-ledger"], "服务晚到后页签仍必须注册");
+  assert.deepEqual(lateSlots.sort(), ["sidebar.right.pane.tab.title:dsh-doc-ledger", "sidebar.right.pane.tab:dsh-doc-ledger"],
+    "服务晚到后插槽必须注册");
+  // The shortcut closure used to read `scoped.sidebarRight.openTab` from a scope that only injected
+  // `shortcuts` — Cordis throws "cannot get property without inject" when the command fires. The
+  // run must resolve the late sidebarRight through hostService(hostCtx, ...) instead.
+  assert.equal(lateShortcuts.length, 1, "服务晚到后快捷键命令仍必须注册");
+  let shortcutError = null;
+  try { lateShortcuts[0].run(); } catch (error) { shortcutError = error; }
+  assert.equal(shortcutError, null, "快捷键 run 不得抛错：" + (shortcutError && shortcutError.message));
+  assert.deepEqual(lateOpenTabs, ["doc-ledger"], "快捷键 run 必须把 openTab 交给晚到的 sidebarRight");
+  return "3 形态 + 退回 + 客户端声明 + 服务晚到";
 });
 
 let failures = 0;

@@ -1,7 +1,30 @@
-# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3 / 0.9.0）
+# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3 / 0.9.0 / 0.9.1）
 
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
+
+## 0.9.1（已发布 2026-12-15）
+
+0.9.1 是 0.9.0 的补丁版：修复 0.3.0-rc.2 实机暴露的冷启动误报与子代理标题回落，并把复核结论固化进门禁。
+
+| 落地项 | 落点 | 验证 |
+|---|---|---|
+| 冷启动服务晚到不误报降级 | `src/client/50-host.js` 去掉 `hostSidebar` / `workspaceNav` 缓存，改为按需 `hostService()`；`130-apply.js` 的 `host-preview` 实时探测 + `ctx.inject(["sidebarRight"])` 到达补记 | `check:ui` 的 `?capability=late` 契约（第 23 条）；`compat-check` 延迟服务用例；换回旧 `client.js` 变异会精确打出「宿主没有 openResource」横幅 |
+| 快捷键命令不再读未 inject 的 `sidebarRight` | `130-apply.js` 的 `run` 改为 `hostService(hostCtx, "sidebarRight").openTab(KIND)` + 错误上报 | `compat-check` 延迟服务用例调用 `run()`，`openTab` 收到 `"doc-ledger"` |
+| 子代理会话标题 | `lib/ledger.js` 捕获 `subagent/descriptor.label` + `displayTitleOf()`；`index.js` 用于 payload 与磁盘缓存 | `ledger-scan-check` 新用例；本机 59 个子代理会话核验 59/59 有标题（DSH 标题仍优先） |
+| 兼容性复核与运行版本门禁 | `docs/compatibility-0.3.0.md` §七；`compat-check` 的 `MUST_SUPPORT` / `VERIFIED_AGAINST` 升到 `0.3.0-rc.2`，本机安装版本与 `VERIFIED_AGAINST` 不一致即红 | `compat-check` 6 条；`docs-consistency` 20 条 |
+
+验证（当前工作区）：`npm test` **402 项 / 20 支**，`npm run check:ui` **23 条**无头契约，
+`npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
+该版已发布到 GitHub 与 npm（`v0.9.1` tag + npm `latest = 0.9.1`），验收清单见 `docs/acceptance-0.9.1.md`。
+
+**2026-12-15 复核（DSH 0.3.0-rc.2）**：rc.2 未改到本插件使用的任一接口（逐包 diff 仅 CUA 相关）；
+0.3.0-rc.2 实机暴露的「宿主没有 openResource」横幅是 0.9.0 引入的冷启动竞态（`sidebarRight` 在 apply 时被一次性缓存），
+rc.1 上已存在。修法：可选探测与 `hostPreviewOpen()` / `jumpToSession()` 改为每次从 `hostCtx` 现查，
+快捷键不再读取未 inject 的 `sidebarRight`；`compat-check` 增补「服务晚到」与运行版本门禁，
+`check:ui` 增补 `?capability=late` 冷启动契约（无头契约 22 → 23）。详见 `docs/compatibility-0.3.0.md` §七。
+同日另修：Agent Teams 子代理会话没有 DSH `session/title`（首条消息是 `agent-message`，标题服务不生成），
+面板原先回落为裸 sessionId；现按 `subagent/descriptor` 的 `label` 作标题回落并持久化进 ledger 缓存。
 
 ## 0.9.0（已发布 2026-12-14）
 
@@ -16,7 +39,7 @@
 | 客户端能力降级 | `src/client/50-host.js` 的 `CLIENT_SURFACES`；`130-apply.js` 的 `exports.inject = []` + 逐能力 `ctx.inject` | `compat-check` 真实求值：缺全部必需服务时 `apply()` 不抛错、不注册插槽；变异测试改回非空 `inject` 会红 |
 | 客户端单点声明 | `CLIENT_SURFACES` 驱动 `hostPreviewReady()` / `canJumpToSession()` 与降级横幅 | `compat-check` 断言横幅不得回退到 `=== false` 自判；`client-core-check` 断言声明与访问器都有调用点 |
 
-验证（当前工作区）：`npm test` **397 项 / 20 支**，`npm run check:ui` **22 条**无头契约，
+验证（0.9.0 当时的工作区，历史记录）：`npm test` 当时 20 支检查、合计 398 条断言，`npm run check:ui` **23 条**无头契约，
 `npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
 该版已发布到 GitHub 与 npm（`v0.9.0` tag + npm `latest = 0.9.0`），验收清单见 `docs/acceptance-0.9.0.md`。
 

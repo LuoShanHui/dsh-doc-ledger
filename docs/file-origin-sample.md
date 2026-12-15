@@ -195,3 +195,12 @@ route-check + acceptance-auto + docs-consistency 后哈希不变）。
   操作记录、收藏、备注、打开方式、资源管理器与复制路径，没有可执行预览 / 快速查看项。
 - `~/.dsh/doc-ledger-origin-sample.json` 保留桌面 renderer 的 PASS 样本
   （`sec-fetch-mode:"cors"`、DSH Desktop UA），没有真实 `Origin: null` 拒绝记录。
+
+## 8. 0.9.0 / 0.9.1 真机复核（2026-12-15，DSH 0.3.0-rc.2）
+
+- 运行态：DSH Desktop `0.3.0-rc.2`，profile 为本地 `file:` 依赖；0.9.1 未改转发、准入与 origin 校验，
+  链路结论沿用上面的真机记录。
+- `/api/config` 的 `observed` 仍为 `dsh-app://app/` 转发形态（回环端口由宿主 `forwardWebRequest` 转发，
+  `hasOrigin: false`、`hasAuthCookie: true`）。
+- `~/.dsh/doc-ledger-origin-sample.json` 现有 5 条 `PASS: first /api/config` 样本：2 条 `dsh-desktop/0.3.0-rc.1`、
+  3 条 `dsh-desktop/0.3.0-rc.2`；无真实流量 `Origin: null` 拒绝记录。

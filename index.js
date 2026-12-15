@@ -25,7 +25,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { applyEvent, buildLedger, createLedger, finalize } from "./lib/ledger.js";
+import { applyEvent, buildLedger, createLedger, displayTitleOf, finalize } from "./lib/ledger.js";
 import { ORIGIN_SAMPLE_SEEN_MAX, originHeaderSample, recordOriginSample } from "./lib/origin-sample.js";
 import {
   batchItems,
@@ -967,6 +967,9 @@ export function apply(ctx, config = {}) {
       createdAt: ledger.createdAt ?? null,
       cwd: ledger.cwd ?? "",
       agentPreset: ledger.agentPreset ?? null,
+      // Needed after a restart: an untitled subagent's card falls back to this label, and a
+      // disk-restored ledger must not turn back into a raw session id.
+      subagentLabel: ledger.subagentLabel ?? null,
       counts: ledger.counts,
       files: (ledger.files ?? []).map((file) => ({
         name: file.name,
@@ -1187,7 +1190,10 @@ export function apply(ctx, config = {}) {
         if (ledger.counts.files === 0 && record.id !== preferredId) continue;
         sessions.push({
           sessionId: ledger.sessionId || record.id,
-          title: titles.get(record.id) ?? record.id,
+          // DSH's title snapshot wins; an untitled subagent falls back to its durable descriptor
+          // label (new Agent-Teams children have no session/title event); the id is the last
+          // resort. Keeping the rule in lib/ledger.js makes it unit-testable without a host.
+          title: displayTitleOf(record.id, titles.get(record.id), ledger),
           createdAt: ledger.createdAt ?? record.createdAt,
           cwd: ledger.cwd || record.cwd,
           agentPreset: ledger.agentPreset ?? record.agentPreset,

@@ -48,16 +48,16 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.0"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
 }
 ```
 
-> **Release status:** `0.9.0` was published on 2026-12-14 (`v0.9.0` tag, npm `latest = 0.9.0`).
+> **Release status:** `0.9.1` was published on 2026-12-15 (`v0.9.1` tag, npm `latest = 0.9.1`).
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
-1. Add the dependency line above (`#v0.9.0` pins the version; drop the tag to track the latest commit).
-   It can also be installed as `"dsh-doc-ledger": "0.9.0"` once published.
+1. Add the dependency line above (`#v0.9.1` pins the version; drop the tag to track the latest commit).
+   It can also be installed from npm as `"dsh-doc-ledger": "0.9.1"`.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
@@ -71,9 +71,9 @@ under [Installation](#installation-as-a-plugin); for behaviour boundaries see
 [Known limitations](#known-limitations).
 
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
-> injection) and has only been verified on DSH `>=0.2.0-rc.1` (verified up to `0.3.0-rc.1`). When the host changes those
+> injection) and has only been verified on DSH `>=0.2.0-rc.1` (verified up to `0.3.0-rc.2`). When the host changes those
 > interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.9.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.0.md) — is the 0.9.0 release gate.
+> [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) — is the 0.9.1 release gate.
 > [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
 > [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md) — what DSH 0.3.0 changed, why the version range moved, and how this plugin stays compatible with both 0.2.x and 0.3.x from one source tree.
 
@@ -140,10 +140,10 @@ start.
 
 1. Add one GitHub-hosted dependency to the `dependencies` of
    `~/.dsh/profiles/<profile>/package.json` (pnpm clones the repo itself, **no local clone needed**;
-   `#v0.9.0` pins the version, dropping the tag tracks the development head):
+   `#v0.9.1` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.0"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -156,7 +156,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.9.0"
+   "dsh-doc-ledger": "0.9.1"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -873,8 +873,8 @@ Verified on this machine (Windows, DSH `0.3.0-rc.1`, 64 sessions on disk, 1 953 
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified (the 0.9.0 release gate; see the itemised checklist in
-[`docs/acceptance-0.9.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.0.md)):
+Not verified (the 0.9.1 release gate; see the itemised checklist in
+[`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
@@ -967,12 +967,12 @@ tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon 
 tools/report-check.mjs         static report generation, incremental zstd tail decoding, engines contract and O11 parity: 7 assertions
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
-tools/harness/headless-check.mjs headless UI regression: 22 user-visible contracts (race, tab-remount, responsive and accessibility checks included; hard CI gate)
+tools/harness/headless-check.mjs headless UI regression: 23 user-visible contracts (cold-boot late services, race, tab-remount, responsive and accessibility checks included; hard CI gate)
 ```
 
-**Total gate assertions**: 393
+**Total gate assertions**: 402
 
-`npm test` runs twenty check scripts in order (engine 21 + decoder 13 + routes/security 61 + operation history 16 + cache 20 + perf 8 + client 115 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 41 + registry 4 + report 7 + release-gate self-test 9 + structural budgets 4 + client-minify proof 5 + roadmap 14 + compatibility 6 + docs consistency 20 = **397 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 420 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs twenty check scripts in order (engine 22 + decoder 13 + routes/security 61 + operation history 16 + cache 20 + perf 8 + client 115 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 45 + registry 4 + report 7 + release-gate self-test 9 + structural budgets 4 + client-minify proof 5 + roadmap 14 + compatibility 6 + docs consistency 20 = **402 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 420 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
 
 `npm run verify` is the single local gate: it executes `npm run check` (the whole `node --check` syntax sweep) → `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 

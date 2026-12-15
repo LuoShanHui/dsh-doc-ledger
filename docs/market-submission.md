@@ -27,9 +27,9 @@
 
 ## 当前版本与平台口径
 
- - 当前版本 **0.9.0（已发布 2026-12-14，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
-  awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
-  真机 B / C 验收与发布收尾记录在 `docs/acceptance-0.9.0.md`；0.8.3 的验收清单按史实保留在 `docs/acceptance-0.8.3.md`。
+ - 当前版本 **0.9.1（已发布 2026-12-15，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
+   awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
+   真机 B / C 验收与发布收尾记录在 `docs/acceptance-0.9.1.md`；0.9.0 / 0.8.3 的验收清单按史实保留。
 - **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间
   `dsh: >=0.2.0-rc.1`（无上界）。市场描述保留「仅 Windows」这一限定，不要写成跨平台/稳定版；
   版本上界已经取消——兼容性由运行时探测报告缺哪个宿主接口，而不是由版本号整包拒绝。
@@ -48,7 +48,7 @@
    README 引用的 18 张截图与 `docs/i18n.md` / `docs/i18n-strings.md` 会随包发布，验收清单、评审记录、
    检查脚本与 harness 则刻意不进包；
 3. `npm login`（账号需开 2FA）→ `npm publish --access public`；
-4. 校验：`npm view dsh-doc-ledger version` 应回 **0.8.3**。
+4. 校验：`npm view dsh-doc-ledger version` 应回 **0.9.1**。
 
 包名 `dsh-doc-ledger` 已占用（本仓库发布），`repository` 指向本仓库，市场会自动关联。
 

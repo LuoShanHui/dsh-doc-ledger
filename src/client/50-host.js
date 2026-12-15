@@ -1,10 +1,18 @@
     /**
-     * DSH's workspace/navigation service, captured in apply() when the build has one.
-     * `openSession(sessionId)` is exactly "select that session and show its conversation",
-     * which is what jumping from a ledger card uses; without it the menu simply omits the
-     * entry instead of failing.
+     * DSH's workspace/navigation service and right-sidebar service are resolved from the host
+     * context on demand, never cached at apply().
+     *
+     * WHY LIVE LOOKUP (2026-12-15):
+     *   DSH applies client entries concurrently and only orders a fiber against the services named
+     *   in its `inject`; `doc-ledger` mounts with `exports.inject = []` on purpose (a host missing
+     *   one service must degrade one capability, not hide the whole panel). Core providers such as
+     *   `slots`, `locale`, `sidebarRightTabs` and `sidebarRight` can therefore arrive AFTER apply()
+     *   — on every cold boot, measured 1–3 ms late on DSH 0.3.0-rc.1 and rc.2. A service captured
+     *   once in apply() froze that transient absence into a permanent "host has no openResource"
+     *   banner and disabled host preview until the page reloaded. With live lookups a late arrival
+     *   turns the capability on; only a service that is still absent at the moment of use counts
+     *   as missing.
      */
-    var workspaceNav = null;
 
     /**
      * Every host client service this plugin touches, declared exactly once.
@@ -37,16 +45,18 @@
         id: "sidebarRight",
         required: false,
         label: function () { return t("degraded.openResource"); },
-        available: function () {
-          return hostSidebar !== null && typeof hostSidebar.openResource === "function";
+        available: function (ctx) {
+          var sidebar = hostService(ctx || hostCtx, "sidebarRight");
+          return sidebar !== null && typeof sidebar.openResource === "function";
         }
       },
       {
         id: "uiWorkspace",
         required: false,
         label: function () { return t("degraded.uiWorkspace"); },
-        available: function () {
-          return workspaceNav !== null && typeof workspaceNav.openSession === "function";
+        available: function (ctx) {
+          var workspace = hostService(ctx || hostCtx, "uiWorkspace");
+          return workspace !== null && typeof workspace.openSession === "function";
         }
       },
       {
@@ -188,8 +198,10 @@
     function jumpToSession(sessionId) {
       if (!canJumpToSession()) return false;
       if (typeof sessionId !== "string" || sessionId === "") return false;
+      var workspace = hostService(hostCtx, "uiWorkspace");
+      if (workspace === null || typeof workspace.openSession !== "function") return false;
       try {
-        workspaceNav.openSession(sessionId);
+        workspace.openSession(sessionId);
         return true;
       } catch (error) {
         report("session-jump-error", (error && error.message) || error);
@@ -198,12 +210,13 @@
     }
 
     /**
-     * DSH's own right-sidebar service, captured in apply(). `openResource` opens the
+     * DSH's own right-sidebar service, resolved on demand by `hostService(hostCtx, "sidebarRight")`.
+     * `openResource` opens the
      * host's document-preview tab by resource address, and that tab already renders
      * text / markdown / html / image / pdf / office / excel / code — which is why this
-     * plugin ships no image or markdown rendering of its own.
+     * plugin ships no image or markdown rendering of its own. There is deliberately no cached
+     * copy: see the module comment at the top of this file.
      */
-    var hostSidebar = null;
 
     /**
      * `dsh-resource://file/session/<id>/<path>`, spelled exactly like DSH's own
@@ -236,8 +249,10 @@
     function hostPreviewOpen(file, sessionId) {
       if (file === null || file === undefined || file.path === undefined) return false;
       if (!hostPreviewReady()) return false;
+      var sidebar = hostService(hostCtx, "sidebarRight");
+      if (sidebar === null || typeof sidebar.openResource !== "function") return false;
       try {
-        hostSidebar.openResource(hostFileAddress(sessionId || file.sessionId, file.path));
+        sidebar.openResource(hostFileAddress(sessionId || file.sessionId, file.path));
         return true;
       } catch (error) {
         report("host-preview-error", (error && error.message) || error);

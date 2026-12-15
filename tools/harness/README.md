@@ -11,15 +11,16 @@ node tools/harness/server.mjs          # 或 npm run harness
 # 换会话：http://127.0.0.1:8899/?session=session-child
 # 换语言：http://127.0.0.1:8899/?locale=en
 # 模拟旧版 / 受限宿主（可选服务缺席）：http://127.0.0.1:8899/?capability=none
+# 模拟冷启动（服务在 apply 之后 1–3 ms 才就绪）：http://127.0.0.1:8899/?capability=late
 ```
 
 端口可以用 `DOC_LEDGER_HARNESS_PORT` 改。
 
 ## 无头回归（进 CI）
 
-`npm run check:ui` 用无头 Chrome / Edge 驱动同一个页面，断言 19 条用户可见契约：
+`npm run check:ui` 用无头 Chrome / Edge 驱动同一个页面，断言 23 条用户可见契约：
 默认简单筛选态与取消后无隐形筛选、主题只剩卡片 / 紧凑且切换不丢行、能力缺席时降级提示可见且
-预览回落到弹窗、排序菜单与拆分视图、点行只调一次 `openResource`（Shift+回车只开弹窗）、
+预览回落到弹窗、`?capability=late` 冷启动服务晚到时不得误报降级且点行仍走宿主预览、排序菜单与拆分视图、点行只调一次 `openResource`（Shift+回车只开弹窗）、
 双语无裸 key、每张卡只有一个行 Tab 停靠点。
 
 - 零 npm 依赖：Node 自带的 `WebSocket` 走 DevTools 协议，浏览器按 `DOC_LEDGER_BROWSER` /

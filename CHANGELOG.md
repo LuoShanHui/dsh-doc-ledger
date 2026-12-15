@@ -3,6 +3,42 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
+## [0.9.1] - 2026-12-15 已发布（released）
+
+> **状态：已发布（released）。** 2026-12-15 发布到 GitHub 与 npm，详见 `docs/release-v0.9.1.md`。
+
+### Fixed
+
+- **DSH 0.3.0-rc.2 冷启动误报「宿主没有 openResource…」并把预览降级为插件内弹窗**。
+  0.9.0 把 `exports.inject` 改为空数组后，`sidebarRight` 等服务在 apply 之后才到达；旧代码在 apply 时
+  `hostService(ctx, "sidebarRight")` 缓存一次，晚到后就永久为 `null`，`hostPreviewReady()` 恒为 false。
+  现删除 `hostSidebar` / `workspaceNav` 缓存，可选探测、`hostPreviewOpen()`、`jumpToSession()` 每次从 `hostCtx`
+  现查；`host-preview` 改为 apply 时探测 + `ctx.inject(["sidebarRight"])` 到达补记；诊断由
+  `client-services-missing` 改为 `client-services-pending` / `client-service-ready:<id>`。
+- **快捷键命令读取未 inject 的 `sidebarRight`**。`run` 直接读 `scoped.sidebarRight.openTab`，在 Cordis 4.2 上抛
+  `cannot get property "sidebarRight" without inject`；改为 `hostService(hostCtx, "sidebarRight")` 并捕获上报。
+- **Agent Teams 子代理会话标题回落为裸 sessionId**。新子代理首条消息来源是 `agent-message`，DSH 标题服务只给
+  `source.kind = "user"` 的会话写 `session/title`，`readTitleSnapshots()` 返回空；现由 `lib/ledger.js` 捕获
+  `subagent/descriptor` 的 `label`，`displayTitleOf()` 按「DSH 标题 > descriptor label > sessionId」选取，
+  `index.js` 用于 `/api/all` 与磁盘缓存。本机 59 个子代理会话核验 59/59 有标题。
+
+### Added
+
+- **`tools/compat-check.mjs` 增补冷启动与服务晚到契约**：延迟服务行为用例（页签 / 插槽 / 快捷键）、
+  源码断言（禁止缓存 `hostSidebar` / `workspaceNav` 与 `scoped.sidebarRight.`）、`MUST_SUPPORT` /
+  `VERIFIED_AGAINST` 升到 `0.3.0-rc.2`、本机安装版本与 `VERIFIED_AGAINST` 不一致即红、文档必须写明已验证版本。
+- **`tools/harness/index.html` 新增 `?capability=late` 冷启动模式**；`tools/harness/headless-check.mjs`
+  新增第 23 条契约「服务晚到：不误报降级，点行仍走宿主预览」。
+- **`tools/ledger-scan-check.mjs` 新增子代理标题回归**（引擎断言 21 → 22）；新增
+  `docs/release-v0.9.1.md` / `.en.md` 与 `docs/acceptance-0.9.1.md`。
+
+### Changed
+
+- **DSH 0.3.0-rc.2 复核结论**：rc.2 未改到本插件使用的接口（逐包 diff 仅 CUA 相关）；`docs/compatibility-0.3.0.md`
+  新增 §七记录根因、修复与复验。`engines.dsh` 仍为只留下限 `>=0.2.0-rc.1`。
+- **门禁总数**：397 → 402（含 0.9.1 release notes 的 release-notes 一致性 41 → 45）；README × 2 的逐支拆分、
+  验收清单与 `review-status` 同步；`index.js` 3,059 行、`apply()` 2,538 行（roadmap 同步）。
+
 ## [0.9.0] - 2026-12-14 已发布（released）
 
 > **状态：已发布（released）。** 2026-12-14 发布到 GitHub 与 npm，详见 `docs/release-v0.9.0.md`。

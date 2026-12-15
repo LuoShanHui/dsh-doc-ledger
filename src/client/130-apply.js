@@ -60,9 +60,15 @@
       // The plugin MOUNTS even when a host client service is missing. `exports.inject` used to name
       // slots / locale / sidebarRightTabs, so a host without any one of them left this fiber PENDING:
       // no tab, no panel, and nothing in the log saying why. Every capability below now arrives
-      // through `ctx.inject([...])`, which runs when (and only when) that service exists; the ones
-      // that do not exist are recorded here so the log answers "why is my panel incomplete".
-      report("apply", "client-services-missing:" + (clientRequiredMissing(ctx) || "none"));
+      // through `ctx.inject([...])`, which runs when (and only when) that service exists.
+      //
+      // DSH activates client entries concurrently (activation order is not part of the contract),
+      // so on every cold boot these services can still be pending at this line — measured 1–3 ms
+      // late on 0.3.0-rc.1 and rc.2. The log therefore says `pending` (what is not wired YET) and
+      // each inject callback writes `client-service-ready:<id>` when it wires itself. Recording the
+      // apply-time snapshot as "missing" made a healthy host look broken and is exactly what the
+      // 2026-12-15 investigation had to unwind.
+      report("apply", "client-services-pending:" + (clientRequiredMissing(ctx) || "none"));
 
       // Our own dictionaries back t() before the host translator exists (and in the harness /
       // static report, which have no locale service at all).
@@ -101,6 +107,7 @@
       // Locale is optional here: the bundle ships the same strings, so without the service the
       // panel is still bilingual-by-dictionary (readActiveLocale falls back to `en`).
       ctx.inject(["locale"], function (scoped) {
+        report("apply", "client-service-ready:locale");
         try {
           setTranslator(scoped.locale.bind(NS), readActiveLocale(scoped));
         } catch (error) {
@@ -153,19 +160,25 @@
         throw lastError;
       }
 
-      // `openResource` is the host's own "open this file in the document preview" door; capturing
-      // the service here keeps the component free of service lookups (and of the cordis guard that
-      // a bare `ctx.get` inside a render path can trip).
-      hostSidebar = hostService(ctx, "sidebarRight");
-      report("apply", "host-preview:" + (hostPreviewReady() ? "yes" : "no"));
+      // `openResource` is the host's own "open this file in the document preview" door. The service
+      // is NOT captured here: on a cold boot it can arrive after apply(), and hostPreviewReady()/
+      // hostPreviewOpen() resolve it from hostCtx on every use (see 50-host.js). This inject only
+      // records when it became available, so a log reader can tell "late" from "never"; the
+      // degraded banner reads the same live probe at render time.
+      var previewAtApply = hostPreviewReady();
+      report("apply", "host-preview:" + (previewAtApply ? "yes" : "pending"));
+      if (!previewAtApply) {
+        ctx.inject(["sidebarRight"], function () {
+          report("apply", "host-preview:yes");
+        });
+      }
 
       // Session jumping is optional: `uiWorkspace` is a host client service this plugin may not
       // have on older builds, and ctx.inject keeps the plugin mounted either way.
-      ctx.inject(["uiWorkspace"], function (injected) {
+      ctx.inject(["uiWorkspace"], function () {
         ctx.effect(function () {
-          workspaceNav = hostService(injected, "uiWorkspace");
           report("apply", "session-nav:" + (canJumpToSession() ? "yes" : "no"));
-          return function () { workspaceNav = null; };
+          return function () {};
         }, "doc-ledger: session nav");
       });
 
@@ -173,6 +186,7 @@
       // still wired (harmlessly) and the absence is already in the log line at the top of apply.
       ctx.inject(["sidebarRightTabs"], function (scoped) {
         ctx.effect(function () {
+          report("apply", "client-service-ready:sidebarRightTabs");
           report("apply", "before-tab");
           var dispose = registerTab(scoped);
           report("apply", "tab-ok");
@@ -181,6 +195,7 @@
       });
 
       ctx.inject(["slots"], function (scoped) {
+        report("apply", "client-service-ready:slots");
         ctx.effect(function () {
           return scoped.slots.inject("sidebar.right.pane.tab", function () {
             return scoped.slots.register({ name: "sidebar.right.pane.tab", key: TAB_ID, locale: NS }, Frame);
@@ -201,7 +216,23 @@
               id: "doc-ledger.open",
               label: function () { return t("guide.title"); },
               aliases: ["documents", "doc ledger", "文档", "文档台账"],
-              run: function () { scoped.sidebarRight.openTab(KIND); }
+              run: function () {
+                // Resolve through the guarded accessor, not a property read on the inject scope:
+                // this scope only declares `shortcuts`, and Cordis throws on a property read for
+                // a service the fiber did not inject. `ctx.get` is the explicitly unchecked
+                // read, so a late or absent sidebarRight degrades to a reported no-op instead of
+                // an uncaught exception from the shortcut dispatcher.
+                try {
+                  var sidebar = hostService(hostCtx, "sidebarRight");
+                  if (sidebar !== null && typeof sidebar.openTab === "function") {
+                    sidebar.openTab(KIND);
+                    return;
+                  }
+                  report("shortcut-error", "sidebarRight.openTab unavailable");
+                } catch (error) {
+                  report("shortcut-error", (error && error.message) || error);
+                }
+              }
             });
           } catch (error) {
             return undefined;

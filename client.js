@@ -1091,22 +1091,23 @@ if (encoding === "utf-16le") return "UTF-16LE";
 if (encoding === "utf-16be") return "UTF-16BE";
 return null;
 }
-var workspaceNav = null;
 var CLIENT_SURFACES = [
 {
 id: "sidebarRight",
 required: false,
 label: function () { return t("degraded.openResource"); },
-available: function () {
-return hostSidebar !== null && typeof hostSidebar.openResource === "function";
+available: function (ctx) {
+var sidebar = hostService(ctx || hostCtx, "sidebarRight");
+return sidebar !== null && typeof sidebar.openResource === "function";
 }
 },
 {
 id: "uiWorkspace",
 required: false,
 label: function () { return t("degraded.uiWorkspace"); },
-available: function () {
-return workspaceNav !== null && typeof workspaceNav.openSession === "function";
+available: function (ctx) {
+var workspace = hostService(ctx || hostCtx, "uiWorkspace");
+return workspace !== null && typeof workspace.openSession === "function";
 }
 },
 {
@@ -1191,15 +1192,16 @@ return clientHostSurface("uiWorkspace");
 function jumpToSession(sessionId) {
 if (!canJumpToSession()) return false;
 if (typeof sessionId !== "string" || sessionId === "") return false;
+var workspace = hostService(hostCtx, "uiWorkspace");
+if (workspace === null || typeof workspace.openSession !== "function") return false;
 try {
-workspaceNav.openSession(sessionId);
+workspace.openSession(sessionId);
 return true;
 } catch (error) {
 report("session-jump-error", (error && error.message) || error);
 return false;
 }
 }
-var hostSidebar = null;
 function hostFileAddress(sessionId, path) {
 var encodeSegment = function (segment) {
 return encodeURIComponent(segment).replace(/%3A/gi, ":");
@@ -1214,8 +1216,10 @@ return clientHostSurface("sidebarRight");
 function hostPreviewOpen(file, sessionId) {
 if (file === null || file === undefined || file.path === undefined) return false;
 if (!hostPreviewReady()) return false;
+var sidebar = hostService(hostCtx, "sidebarRight");
+if (sidebar === null || typeof sidebar.openResource !== "function") return false;
 try {
-hostSidebar.openResource(hostFileAddress(sessionId || file.sessionId, file.path));
+sidebar.openResource(hostFileAddress(sessionId || file.sessionId, file.path));
 return true;
 } catch (error) {
 report("host-preview-error", (error && error.message) || error);
@@ -4658,7 +4662,7 @@ var onVisibility = function () { setHidden(document.visibilityState === "hidden"
 document.addEventListener("visibilitychange", onVisibility);
 return function () { document.removeEventListener("visibilitychange", onVisibility); };
 }, []);
-var BUILD_TAG = "2026-12-14 17:35";
+var BUILD_TAG = "2026-12-15 17:17";
 var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
 var theme = themeState[0];
 var setTheme = themeState[1];
@@ -6428,7 +6432,7 @@ function applyInner(ctx) {
 hostCtx = ctx;
 enableDiagnostics();
 try { installScrollbarStyles(); } catch (error) {  }
-report("apply", "client-services-missing:" + (clientRequiredMissing(ctx) || "none"));
+report("apply", "client-services-pending:" + (clientRequiredMissing(ctx) || "none"));
 setFallback({ zh: zh, en: en });
 ctx.effect(function () {
 if (typeof ctx.on !== "function") return undefined;
@@ -6454,6 +6458,7 @@ return function () { query.removeEventListener("change", onChange); };
 return undefined;
 }, "doc-ledger: os scheme change");
 ctx.inject(["locale"], function (scoped) {
+report("apply", "client-service-ready:locale");
 try {
 setTranslator(scoped.locale.bind(NS), readActiveLocale(scoped));
 } catch (error) {
@@ -6499,17 +6504,22 @@ lastError = error;
 }
 throw lastError;
 }
-hostSidebar = hostService(ctx, "sidebarRight");
-report("apply", "host-preview:" + (hostPreviewReady() ? "yes" : "no"));
-ctx.inject(["uiWorkspace"], function (injected) {
+var previewAtApply = hostPreviewReady();
+report("apply", "host-preview:" + (previewAtApply ? "yes" : "pending"));
+if (!previewAtApply) {
+ctx.inject(["sidebarRight"], function () {
+report("apply", "host-preview:yes");
+});
+}
+ctx.inject(["uiWorkspace"], function () {
 ctx.effect(function () {
-workspaceNav = hostService(injected, "uiWorkspace");
 report("apply", "session-nav:" + (canJumpToSession() ? "yes" : "no"));
-return function () { workspaceNav = null; };
+return function () {};
 }, "doc-ledger: session nav");
 });
 ctx.inject(["sidebarRightTabs"], function (scoped) {
 ctx.effect(function () {
+report("apply", "client-service-ready:sidebarRightTabs");
 report("apply", "before-tab");
 var dispose = registerTab(scoped);
 report("apply", "tab-ok");
@@ -6517,6 +6527,7 @@ return dispose;
 }, "doc-ledger: tab type");
 });
 ctx.inject(["slots"], function (scoped) {
+report("apply", "client-service-ready:slots");
 ctx.effect(function () {
 return scoped.slots.inject("sidebar.right.pane.tab", function () {
 return scoped.slots.register({ name: "sidebar.right.pane.tab", key: TAB_ID, locale: NS }, Frame);
@@ -6535,7 +6546,18 @@ return scoped.shortcuts.register({
 id: "doc-ledger.open",
 label: function () { return t("guide.title"); },
 aliases: ["documents", "doc ledger", "文档", "文档台账"],
-run: function () { scoped.sidebarRight.openTab(KIND); }
+run: function () {
+try {
+var sidebar = hostService(hostCtx, "sidebarRight");
+if (sidebar !== null && typeof sidebar.openTab === "function") {
+sidebar.openTab(KIND);
+return;
+}
+report("shortcut-error", "sidebarRight.openTab unavailable");
+} catch (error) {
+report("shortcut-error", (error && error.message) || error);
+}
+}
 });
 } catch (error) {
 return undefined;
