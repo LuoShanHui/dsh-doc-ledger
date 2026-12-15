@@ -37,6 +37,15 @@
         "url": "https://github.com/LuoShanHui/dsh-doc-ledger",
         "commit": "df179e1b7def5296876b5a85b5d66e443ad7cad9"
       }
+    },
+    {
+      "version": "0.9.0",
+      "publishTimestamp": 1797242531,
+      "source": {
+        "type": "git",
+        "url": "https://github.com/LuoShanHui/dsh-doc-ledger",
+        "commit": "f97cb43601642ed3093302b158633e1060d1402f"
+      }
     }
   ]
 }
