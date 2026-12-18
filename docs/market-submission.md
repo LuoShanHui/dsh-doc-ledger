@@ -27,11 +27,11 @@
 
 ## 当前版本与平台口径
 
- - 当前版本 **0.9.1（已发布 2026-12-15，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
+ - 当前版本 **0.9.2（发布候选，尚未发布；2026-12-18）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
    awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
-   真机 B / C 验收与发布收尾记录在 `docs/acceptance-0.9.1.md`；0.9.0 / 0.8.3 的验收清单按史实保留。
-- **实验性（Unreleased 跨平台候选）**：`package.json` 已声明 `"os": ["win32", "darwin", "linux"]`（Unreleased），兼容区间
-  `dsh: >=0.2.0-rc.1`（无上界）。当前已发布包与 npm 最新版仍是 **Windows x64**；检出里的 macOS Apple Silicon Desktop 与 Linux x64/arm64 Web/CLI 是 **Unreleased 目标支持**，本地市场候选仅描述实际形态并声明尚未发布，不改写已发布版本的历史说明、不提交 PR、不升版本发布；Linux 仅本机回环或 SSH 隧道，不新增 trusted-host，原生缺口见 README 平台矩阵。
+   0.9.2 的验收门禁与发布收尾记录在 `docs/acceptance-0.9.2.md`；0.9.1 / 0.9.0 / 0.8.3 的验收清单按史实保留。
+- **实验性（0.9.2 发布候选 · Unreleased 跨平台支持）**：`package.json` 已声明 `"os": ["win32", "darwin", "linux"]`，兼容区间
+  `dsh: >=0.2.0-rc.1`（无上界）。npm 已发布的最新版仍是 **0.9.1（仅 Windows x64）**；0.9.2 发布候选把支持扩展到 macOS Apple Silicon Desktop 与 Linux x64/arm64 Web/CLI，当前仍是 **Unreleased**：本地市场候选仅描述实际形态并声明尚未发布，不改写已发布版本的历史说明、不提交 PR；Linux 仅本机回环或 SSH 隧道，不新增 trusted-host，原生缺口见 README 平台矩阵。
   版本上界已经取消——兼容性由运行时探测报告缺哪个宿主接口，而不是由版本号整包拒绝。
 - 静态报告（`node tools/report.mjs`）不需要安装插件，是离线归档兜底。
 
@@ -48,7 +48,7 @@
    README 引用的 18 张截图与 `docs/i18n.md` / `docs/i18n-strings.md` 会随包发布，验收清单、评审记录、
    检查脚本与 harness 则刻意不进包；
 3. `npm login`（账号需开 2FA）→ `npm publish --access public`；
-4. 校验：`npm view dsh-doc-ledger version` 应回 **0.9.1**。
+4. 校验：`npm view dsh-doc-ledger version` 应回 **0.9.2**（发布后）。
 
 包名 `dsh-doc-ledger` 已占用（本仓库发布），`repository` 指向本仓库，市场会自动关联。
 

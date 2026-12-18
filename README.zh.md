@@ -6,7 +6,7 @@
 
 [English](README.md) · **中文**
 
-**每个会话一份文档台账**：这个会话用过哪些文档、创建 / 修改了哪些，带时间排序、类型分组、搜索、跨会话汇总，以及两种预览入口。 支持 Windows x64 Desktop、macOS Apple Silicon Desktop，以及 Linux x64/arm64 的 Web/CLI；界面中英文。这里描述的跨平台支持是**当前检出中的未发布改动**，不属于新发布的版本。
+**每个会话一份文档台账**：这个会话用过哪些文档、创建 / 修改了哪些，带时间排序、类型分组、搜索、跨会话汇总，以及两种预览入口。 支持 Windows x64 Desktop、macOS Apple Silicon Desktop，以及 Linux x64/arm64 的 Web/CLI；界面中英文。跨平台支持随 **0.9.2 发布候选**交付（Unreleased：版本号已升，tag 与 npm 发布待执行）。
 
 ![overview](docs/zh-overview.png)
 
@@ -42,7 +42,7 @@
 
 ## 平台与兼容性（未发布）
 
-> **交付范围：** 这是已提交并推送至分支 `feat/cross-platform-macos-linux` 的 **Unreleased** 工作，未合并、不升版本、不发布、不打 tag。npm 已发布的 `0.9.1` 仍是历史 Windows 版本。自动套件已在本机 Windows 以及 GitHub Actions 的 Linux x64、Linux arm64、macOS arm64 runner 通过（run `50218247700`）；macOS/Linux 真实安装态宿主验收尚未运行，仍是待验项。真实安装态验收与自动/fake-host 证据不能互相替代。
+> **交付范围（0.9.2 发布候选，Unreleased）：** 跨平台工作已提交在分支 `feat/cross-platform-macos-linux`，`package.json` 已升到 `0.9.2`；tag、npm publish 与 GitHub Release 尚未执行。npm 已发布的 `0.9.1` 仍是历史 Windows 版本。自动套件已在本机 Windows 以及 GitHub Actions 的 Linux x64、Linux arm64、macOS arm64 runner 通过（run `50218247700`）；macOS/Linux 真实安装态宿主验收尚未运行，仍是待验项。真实安装态验收与自动/fake-host 证据不能互相替代。
 
 | 平台 | 形态 | 状态 | 原生动作与图标 |
 |---|---|---|---|
@@ -71,21 +71,21 @@
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
 }
 ```
 
-> **发布状态：** `0.9.1` 已发布（2026-12-15，`v0.9.1` tag + npm `latest = 0.9.1`）。
+> **发布状态：** `0.9.2` 尚未发布（2026-12-18 发布候选：版本号已升，`v0.9.2` tag、npm publish 与 GitHub Release 尚未执行）。npm `latest` 仍解析到 `0.9.1`（2026-12-15，`v0.9.1` tag）。
 > npm 包只带运行时和静态报告 CLI；`npm test`、harness 与构建检查属于源码仓库工具。
 
-1. 加上面这行依赖（`#v0.9.1` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
-   也可以换成 npm 的 `"dsh-doc-ledger": "0.9.1"`；
+1. 加上面这行依赖（`#v0.9.2` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
+   也可以换成 npm 的 `"dsh-doc-ledger": "0.9.2"`（发布后可用）；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
 要求：DSH `>=0.2.0-rc.1`（**不设上界**：升级后若宿主缺少本插件调用的接口，会在运行时报告缺哪个接口，而不是按版本号整包拒绝）、Node `>=22.15`，且属于声明的平台。安装前请读[平台与兼容性](#平台与兼容性未发布)。装不上或想改代码时看「安装（插件形态）」里的本地目录方式，行为边界看「已知限制」。
 
 > 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入）。支持范围为 DSH `>=0.2.0-rc.1`；本机实际安装宿主为 `0.3.0-rc.3`，文档基线为 `VERIFIED_AGAINST = 0.3.0-rc.3`，历史完整复核到 rc.2。兼容性门禁现在 6/6 通过，记录的是该文档基线下的本机安装态门禁、Windows 回归与 fake-host 证据。GitHub Actions run `50218247700` 已在真实 Linux x64、Linux arm64、macOS arm64 runner 上跑通仓库套件（8/8 job），但这些 job 不安装 DSH 宿主；真实安装态 macOS/Linux 宿主验收、Finder/TCC、默认 APFS 真卷、SSH 隧道端到端与旧 DSH 0.2.x 宿主仍未验证，不构成真实安装态验收证据。宿主改接口时这个插件需要跟着改。
-> 安装验收清单 [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) 是 0.9.1 的历史发布门禁，不是未发布跨平台工作的签收。
+> 安装验收清单 [`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md) 是 0.9.2 发布候选的验收门禁（未发布）；[`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) 是 0.9.1 的历史发布门禁。
 > 评审逐项落地情况与当前跨平台交接（做了什么、怎么验、明确未验什么）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
 > DSH 0.3.0 兼容性说明（宿主改了什么、版本范围为何调整、§八 rc.3 基线更新）见 [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md)。
 > 冻结的跨平台契约、实现清单与外部验证缺口见 [`docs/cross-platform-contract.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/cross-platform-contract.md)。
@@ -129,10 +129,10 @@
 所以不要把包直接 `cp` 进 `node_modules/`：下次启动它会消失。
 
 1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 里加一行 GitHub 托管依赖
-（pnpm 会直接拉仓库，**不需要先 clone**；`#v0.9.1` 固定版本，省掉 tag 就跟开发版）：
+（pnpm 会直接拉仓库，**不需要先 clone**；`#v0.9.2` 固定版本，省掉 tag 就跟开发版）：
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
    ```
 
    想改代码或内网环境，就改成指向本地目录：
@@ -145,7 +145,7 @@
    少了 clone 仓库这一步；内网或镜像源上可能还没同步）：
 
    ```json
-   "dsh-doc-ledger": "0.9.1"
+   "dsh-doc-ledger": "0.9.2"
    ```
 
 2. 用运行时自带的 pnpm 安装（`<runtime>` 换成你的运行时目录；**复用已有的 store**，
@@ -748,7 +748,7 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 
 ## 已验证 / 未验证
 
-**当前未发布跨平台门禁证据（2026-12-18）：** Windows 本机（Node v24.22.1，DSH `0.3.0-rc.3`）`npm test` 跑全二十二支脚本：共声明 **433 项**，其中本机实际通过 **432 项**，另有 **1 项原生 POSIX 契约在 `route-platform-check` 显式跳过**，不能算作已执行或通过；该脚本实际输出 `ok - 11 route platform checks (10 executed, 1 skipped on this host)`。当前各支数字含 client-core 120、report 10、docs-consistency 20，i18n 为 425 keys / 369 referenced。GitHub Actions run `50218247700`（commit `a8b7bd0`）的 Windows 两腿（Node 22/24）通过并保留必需浏览器门禁；同轮 Linux x64（`ubuntu-latest`，x86_64）、Linux arm64（`ubuntu-24.04-arm`，aarch64）与 macOS Apple Silicon（`macos-15`，arm64）job 完整执行全部 11 项 route-platform checks，包括原生 POSIX 的 symlink + `..`、allowlist 与 `realpath` 回归（`ok - 11 route platform checks`），8/8 job 全部通过。Linux arm64 因无 Chrome/Edge 报告显式无头 UI 跳过；Linux x64 与 macOS arm64 运行 23 条无头 UI 契约。这些 job 只跑纯 Node、不安装真实 DSH 宿主，因此真实安装态 macOS/Linux 桌面宿主/Finder/TCC、默认 APFS 真卷等价、SSH 隧道端到端与旧 DSH 0.2.x 宿主仍未验证。
+**当前 0.9.2 发布候选门禁证据（2026-12-18）：** Windows 本机（Node v24.22.1，DSH `0.3.0-rc.3`）`npm test` 跑全二十二支脚本：共声明 **437 项**，其中本机实际通过 **436 项**，另有 **1 项原生 POSIX 契约在 `route-platform-check` 显式跳过**，不能算作已执行或通过；该脚本实际输出 `ok - 11 route platform checks (10 executed, 1 skipped on this host)`。当前各支数字含 client-core 120、report 10、docs-consistency 20、release-notes 49，i18n 为 425 keys / 369 referenced。GitHub Actions run `50218247700`（commit `a8b7bd0`）的 Windows 两腿（Node 22/24）通过并保留必需浏览器门禁；同轮 Linux x64（`ubuntu-latest`，x86_64）、Linux arm64（`ubuntu-24.04-arm`，aarch64）与 macOS Apple Silicon（`macos-15`，arm64）job 完整执行全部 11 项 route-platform checks，包括原生 POSIX 的 symlink + `..`、allowlist 与 `realpath` 回归（`ok - 11 route platform checks`），8/8 job 全部通过。Linux arm64 因无 Chrome/Edge 报告显式无头 UI 跳过；Linux x64 与 macOS arm64 运行 23 条无头 UI 契约。这些 job 只跑纯 Node、不安装真实 DSH 宿主，因此真实安装态 macOS/Linux 桌面宿主/Finder/TCC、默认 APFS 真卷等价、SSH 隧道端到端与旧 DSH 0.2.x 宿主仍未验证。
 
 以下为较早的本机测量（Windows，DSH `0.3.0-rc.1` 等当时环境）：
 
@@ -802,13 +802,13 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
 
-未验证（0.9.1 发布门禁，逐项清单见 [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md)）：
+未验证（0.9.2 发布候选门禁，逐项清单见 [`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md)）：
 
 - 真实 Cordis 运行时下的 slot props 与 iframe 挂载（无头回归用的是假 ctx + 真 `client.js`）；
 - 桌面版面板 UI 的加载：**链路本身已验证**（页面是 `dsh-app://app/`，宿主把 `/doc-ledger/*` 转发到回环端口，
   插件对该私有协议精确放行——见 `docs/file-origin-sample.md`），但 renderer 刷新后加载新 `client.js` 的
   一次真机目视还没做；
-- Linux / macOS 真机原生集成（0.9.1 时启动与图标代码只支持 Windows；Unreleased 跨平台工作仍缺真机验收，不宣称原生能力等价）；
+- Linux / macOS 真机原生集成（0.9.1 时启动与图标代码只支持 Windows；0.9.2 跨平台工作仍缺真机验收，不宣称原生能力等价）；
 - 超大台账（单会话上万文件）。
 
 ## PTC 预设会话怎么记
@@ -907,9 +907,9 @@ tools/registry-check.mjs       市场条目：图标路径真实存在、awesome
 tools/report-check.mjs         静态报告生成 + 显式路径方言的载荷校验 + zstd 增量尾读 / engines 契约 + O11 对拍：10 项
 ```
 
-**门禁总数**：433（`npm test` 二十二支检查的声明数之和；Windows 本机实际通过 432 项、另有 1 项原生 POSIX 跳过）
+**门禁总数**：437（`npm test` 二十二支检查的声明数之和；Windows 本机实际通过 436 项、另有 1 项原生 POSIX 跳过）
 
-`npm test` 依次跑二十二支检查（引擎 22 + 解码 13 + 路由/安全 61 + 路径方言 12 + 路由平台契约 11 + 操作记录 16 + 缓存 20 + 性能 8 + 客户端纯函数 120 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 45 + 市场条目 4 + 报告 10 + 发布门禁自测 9 + 结构预算 4 + 压缩等价证明 5 + 路线图体检 14 + 兼容性 6 + 文档一致性 20 = **433 项**，无外部依赖）。CI 使用真实 runner 标签配置四个 job：`ubuntu-latest`（Linux x64）、`windows-latest`（Windows x64）、`ubuntu-24.04-arm`（Linux arm64）与 `macos-15`（macOS Apple Silicon arm64），均为 **两套 Node（22 / 24）**。i18n 这一支是一整个用例，覆盖 425 个 key。
+`npm test` 依次跑二十二支检查（引擎 22 + 解码 13 + 路由/安全 61 + 路径方言 12 + 路由平台契约 11 + 操作记录 16 + 缓存 20 + 性能 8 + 客户端纯函数 120 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 49 + 市场条目 4 + 报告 10 + 发布门禁自测 9 + 结构预算 4 + 压缩等价证明 5 + 路线图体检 14 + 兼容性 6 + 文档一致性 20 = **437 项**，无外部依赖）。CI 使用真实 runner 标签配置四个 job：`ubuntu-latest`（Linux x64）、`windows-latest`（Windows x64）、`ubuntu-24.04-arm`（Linux arm64）与 `macos-15`（macOS Apple Silicon arm64），均为 **两套 Node（22 / 24）**。i18n 这一支是一整个用例，覆盖 425 个 key。
 CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归，一次重试）：Windows job 通过 `DOC_LEDGER_REQUIRE_UI=1` 要求真实浏览器；POSIX job 在 Chromium 不可用时可以报告 harness 的显式跳过。GitHub Actions run `50218247700`（commit `a8b7bd0`）已通过全部 8 个 job；它运行纯 Node 套件、不安装 DSH 宿主，真实安装态宿主验收仍待完成。
 
 `npm run verify` 是本地的**单一验证门禁**：严格按 `npm run check`（全量 `node --check` 语法扫描）→

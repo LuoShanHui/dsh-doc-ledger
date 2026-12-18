@@ -3,9 +3,9 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
-## [Unreleased] - 未发布（跨平台扩展）
+## [0.9.2] - 2026-12-18 尚未发布（unreleased）
 
-> **状态：未发布。** 已提交并推送分支 `feat/cross-platform-macos-linux`，未合并、不升版本、不发布、不打 tag；平台目标、原生能力缺口与自动/真机证据分开记录。已发布 npm `0.9.1` 仍是 Windows x64 版本。
+> **状态：未发布（unreleased）。** 本段是 0.9.2 发布候选的改动清单：跨平台扩展已提交到分支 `feat/cross-platform-macos-linux`，版本号已升到 `0.9.2`，但 tag、npm publish 与 GitHub Release 尚未执行（发布动作待用户授权）。平台目标、原生能力缺口与自动/真机证据分开记录；已发布 npm `0.9.1` 仍是历史 Windows x64 版本。
 
 ### Added
 
@@ -17,9 +17,14 @@
 ### Compatibility / Verification
 
 - **保持 DSH 0.2.x 兼容路径与既有安全边界：** Linux 仅本机回环或用户 SSH 隧道，不新增 trusted-host 或远程浏览器放行。安装态运行时基线文档更新到本机运行的 DSH `0.3.0-rc.3`，保留 rc.1/rc.2 历史；`desktopFiles` 不成为必需依赖。
-- **独立复验、修复归档与最终本地回归：** t7 独立只读审查首轮为 **FAIL / needs_revision**；R3 恢复 win32 扩展名旧语义并同步客户端，R4 报告复用 `dshHome()`，R1/R2/R5/R9 补正及扩展 POSIX/CI 验证，R6 修正授权注释，R7/R8 同步文档。修复后 reviewer 对 t7 的第二次独立只读复验为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。t8 最终集成在 Windows 本机 Node v24.22.1 重跑：`npm.cmd test` exit 0，22 支声明合计 433 项 = 412 项实际通过 + 1 项 native POSIX 显式跳过 + 20 项 docs-consistency 检查，即本机实际 432 项通过、1 项跳过，**不是 433 项全部执行通过**；`route-platform-check` 自己输出 10 executed、1 skipped。`npm.cmd run check`、`check:client`（302942 字节/24 分片）、`check:docs`（20 项）、`pack:smoke`、`acceptance:auto`（A 层 19 项）与 `check:ui`（真实 Edge，23 条无头契约）均 exit 0；`git diff --check` exit 0。
+- **独立复验、修复归档与最终本地回归：** t7 独立只读审查首轮为 **FAIL / needs_revision**；R3 恢复 win32 扩展名旧语义并同步客户端，R4 报告复用 `dshHome()`，R1/R2/R5/R9 补正及扩展 POSIX/CI 验证，R6 修正授权注释，R7/R8 同步文档。修复后 reviewer 对 t7 的第二次独立只读复验为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。t8 最终集成在 Windows 本机 Node v24.22.1 重跑：`npm.cmd test` exit 0（t8 当时），22 支声明合计 433 项 = 412 项实际通过 + 1 项 native POSIX 显式跳过 + 20 项 docs-consistency 检查，即当时本机实际 432 项通过、1 项跳过，**不是 433 项全部执行通过**；`route-platform-check` 当时输出 10 executed、1 skipped。0.9.2 发布候选新增 release notes 与验收清单后，当前门禁总数为 **437 项 / 22 支**（含 release-notes 45 → 49 与 docs-consistency 20，本机实跑通过 436 项、1 项原生 POSIX 显式跳过），见 `docs/release-v0.9.2.md` 与 `docs/acceptance-0.9.2.md`。`npm.cmd run check`、`check:client`（302942 字节/24 分片）、`check:docs`（20 项）、`pack:smoke`、`acceptance:auto`（A 层 19 项）与 `check:ui`（真实 Edge，23 条无头契约）均 exit 0；`git diff --check` exit 0。
 - **GitHub Actions 真机实跑与 native realpath 修复（2026-12-18）：** 首轮真机 CI 暴露 Node JS `fs.realpathSync` 会先按词法折叠 symlink 后的 `..`，授权结果与内核打开路径不一致；commit `345e9c6` 将 POSIX 授权和测试期望改用 `fs.realpathSync.native`，commit `a8b7bd0` 同步行数文档。GitHub Actions run `50218247700`（commit `a8b7bd0`）**8/8 jobs 全通过**：Windows x64（Node 22/24，保留 `DOC_LEDGER_REQUIRE_UI=1` 真实浏览器硬门禁）、Linux x64（`ubuntu-latest`）、Linux arm64（`ubuntu-24.04-arm`）与 macOS Apple Silicon（`macos-15`）各 Node 22/24。记录显示 Linux x64/arm64 与 macOS arm64 均实际执行全部 11 项 route-platform checks（含原生 POSIX symlink+`..`/allowlist/realpath 回归）；Linux arm64 无 Chrome/Edge 时无头 UI 显式跳过，Linux x64 与 macOS arm64 通过 23 条无头 UI 契约。Linux x64/arm64 与 macOS runner 虽为真实主机，但 CI 只跑纯 Node 自动套件，不安装/不运行真实 DSH 宿主。
 - **尚未声明验收的范围：** 真实安装态 macOS Apple Silicon/Linux 宿主桌面、Finder/宿主应用枚举与图标/取消/通知、默认 APFS 真卷等价、SSH 隧道端到端、旧 DSH 0.2.x 宿主回归均未完成；只读/fake-host 测试、Windows 本机浏览器回归、纯 Node CI 绿灯与文档通过均不等于真实安装态宿主验收。具体证据与剩余项见 `docs/acceptance-cross-platform.md`、`docs/review-status.md` 与 `docs/cross-platform-contract.md` §14。
+
+
+### Release candidate
+
+- **版本与文档（2026-12-18）：** `package.json` 从 `0.9.1` 升到 **`0.9.2`**；新增中英 release notes（`docs/release-v0.9.2.md` / `docs/release-v0.9.2.en.md`）与验收清单（`docs/acceptance-0.9.2.md`），README×2、SECURITY、市场候选与 review-status 切换到 0.9.2 未发布口径。本机 Windows（Node v24.22.1，DSH `0.3.0-rc.3`）已安装并实跑 0.9.2 修改版：文档台账面板打开、当前会话/全部会话切换、刷新与缓存 v6（`dialect: win32`）重建均正常。tag、npm publish 与 GitHub Release 尚未执行。
 
 ## [0.9.1] - 2026-12-15 已发布（released）
 

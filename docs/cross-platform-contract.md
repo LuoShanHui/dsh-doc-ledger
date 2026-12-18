@@ -1,6 +1,6 @@
 # dsh-doc-ledger 跨平台实现契约（t1 冻结稿）
 
-> 状态：**冻结契约 + 实现、独立复验 PASS、真机 CI 通过与本机最终集成记录；真实安装态宿主验收未完成**。日期：2026-12-17，2026-12-18 增补真机 CI 与 native realpath 修复。§1–§12 保留 t1 目标/保留契约，实施后裁决与历史报告见 §13，独立复验、修复、本机证据与 GitHub Actions 实跑见 §14 和 [跨平台验收记录](acceptance-cross-platform.md)。当前安装宿主为 **0.3.0-rc.3**；`tools/compat-check.mjs` 的 `VERIFIED_AGAINST = 0.3.0-rc.3`，t5 时曾因常量未同步而失败（历史），t6 已同步、t8 最终重跑 `ok - 6 compat checks`。扩展已提交并推送分支 `feat/cross-platform-macos-linux`；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，Linux x64/arm64 与 macOS arm64 runner 实际执行原生 POSIX 分支。该 CI 只跑纯 Node 自动套件，不安装/运行真实 DSH 宿主；真实安装态 macOS/Linux 宿主、Finder/TCC、默认 APFS 真卷、SSH 端到端与旧 DSH 0.2.x 宿主仍未验收。版本仍为未发布的 0.9.1，分支未合并、未发布。
+> 状态：**冻结契约 + 实现、独立复验 PASS、真机 CI 通过与本机最终集成记录；真实安装态宿主验收未完成**。日期：2026-12-17，2026-12-18 增补真机 CI 与 native realpath 修复。§1–§12 保留 t1 目标/保留契约，实施后裁决与历史报告见 §13，独立复验、修复、本机证据与 GitHub Actions 实跑见 §14 和 [跨平台验收记录](acceptance-cross-platform.md)。当前安装宿主为 **0.3.0-rc.3**；`tools/compat-check.mjs` 的 `VERIFIED_AGAINST = 0.3.0-rc.3`，t5 时曾因常量未同步而失败（历史），t6 已同步、t8 最终重跑 `ok - 6 compat checks`。扩展已提交并推送分支 `feat/cross-platform-macos-linux`；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，Linux x64/arm64 与 macOS arm64 runner 实际执行原生 POSIX 分支。该 CI 只跑纯 Node 自动套件，不安装/运行真实 DSH 宿主；真实安装态 macOS/Linux 宿主、Finder/TCC、默认 APFS 真卷、SSH 端到端与旧 DSH 0.2.x 宿主仍未验收。版本已升到 0.9.2 发布候选（`package.json` 为 `0.9.2`，尚未发布：tag / npm publish / GitHub Release 未执行），分支 `feat/cross-platform-macos-linux` 已提交推送、未合并。
 
 ## 1. 用户决策与不可回退边界
 
@@ -246,7 +246,7 @@ function darwinIdentityKey(canonicalAbsolutePath) {
 - **路径/身份/缓存（t2）：** 已新增 `lib/path-dialect.js` 与 `lib/dsh-home.js`，在 `lib/ledger.js`、`lib/path-policy.js`、`lib/exists-cache.js`、`lib/session-log.js`、`lib/origin-sample.js`、`index.js` 接线。三方言规则、POSIX 本机 `file://`、Linux 原样身份、darwin NFD 展开大小写折叠、POSIX allowlist/realpath、非空 `DSH_HOME` 优先、缓存版本 6 + `dialect` + `identityVersion=1` 均已落地。冷缓存 `scope=current` 的 `recordForCurrent` 已修复。实现成员报告 127 条临时跨平台断言及相关现有检查通过；这些临时脚本已删除，t5 未重跑或复认它们为真机结果。
 - **宿主兼容（t3）：** 已新增 `lib/desktop-files.js`，`lib/host-compat.js` 导出 `serviceOf`；`desktopFiles` 仅在宿主存在 `canOpen/applications/open` 时委托，不加入必需 Cordis 注入。`/api/config` 的 `runtime.dialect` 为三方言之一；`capabilities.desktopFiles` 只表示服务方法可用，实际原生可用性看 `desktop.available` 与 `desktop.actions/icons`。报告中的 fake 服务覆盖缺失/`canOpen=false`/抛错/取消/空应用/非法图标；Windows 旧后端保留，POSIX 无服务或不能打开时降级 `backend: none`。旧 DSH 0.2.x 的兼容承诺是保留既有 Win32 路径与 core 可用；POSIX 在无服务旧宿主只读降级，未运行旧宿主真机。
 - **客户端（t4）：** 已按 `runtime.capabilities`/`desktop.actions/icons` 门控原生动作、应用选择与图标；mac/Linux 不发送/不提供 `choose`，非 Win32 `/icon`、`/fileicon` 为 `204 no-store`，文件图形仅客户端 Tier C 或隐藏，宿主应用 PNG 经白名单验证。POSIX 路径与收藏/备注键按方言处理；425 个 zh/en i18n keys，`client.js` 为 302942 字节/24 分片。成员报告 `build:client`、`check:client`、`client-core-check`（115）、`i18n-check`、`theme-check`（15）、`row-time-check`（6）、`client-minify-check`（5）、`perf-check`（8）和 185 条独立临时客户端跨平台断言通过；没有真实浏览器/桌面交互验收。
-- **包声明（t2）：** `package.json` 的 `os` 与 `dsh.bundle.platforms` 都为 `win32/darwin/linux`；保留 `engines.node >=22.15`、`engines.dsh >=0.2.0-rc.1`、bundle patch 与 `dsh.client.platform: web`。版本仍为 `0.9.1`，本轮的文档与实现是 **Unreleased**，不改写已发布历史。
+- **包声明（t2）：** `package.json` 的 `os` 与 `dsh.bundle.platforms` 都为 `win32/darwin/linux`；保留 `engines.node >=22.15`、`engines.dsh >=0.2.0-rc.1`、bundle patch 与 `dsh.client.platform: web`。版本在 0.9.2 发布候选中从 `0.9.1` 升到 `0.9.2`（t2 当时仍为 `0.9.1`），文档与实现仍是 **Unreleased**（尚未发布），不改写已发布历史。
 
 ### 13.3 t5 当时尚未完成/不得写成已验证（历史快照）
 
@@ -259,7 +259,7 @@ function darwinIdentityKey(canonicalAbsolutePath) {
 
 ## 14. t7 审查后的修复、独立复验与最终集成记录（2026-12-17）
 
-> 本节记录 t7 审查之后的修复与实跑证据。t7 首轮总体结论为 **FAIL / needs_revision**（R1 high、R2–R4 medium、R5–R9 low）；修复后 reviewer 对 t7 的第二次独立只读复验为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。t8 最终集成完成文档/验收归档和 Windows 本机门禁重跑。随后改动提交并推送分支 `feat/cross-platform-macos-linux`；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，`posix-delta-reviewer` 对 native realpath 修复与计数同步提交的独立只读审查为 **PASS**（无 blocker/high/medium）。独立复验 PASS 与纯 Node CI 绿灯不等于真实安装态宿主验收。版本保持 0.9.1，分支未合并、未发布。
+> 本节记录 t7 审查之后的修复与实跑证据。t7 首轮总体结论为 **FAIL / needs_revision**（R1 high、R2–R4 medium、R5–R9 low）；修复后 reviewer 对 t7 的第二次独立只读复验为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。t8 最终集成完成文档/验收归档和 Windows 本机门禁重跑。随后改动提交并推送分支 `feat/cross-platform-macos-linux`；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，`posix-delta-reviewer` 对 native realpath 修复与计数同步提交的独立只读审查为 **PASS**（无 blocker/high/medium）。独立复验 PASS 与纯 Node CI 绿灯不等于真实安装态宿主验收。版本随后在 0.9.2 发布候选中升到 `0.9.2`（尚未发布：tag / npm publish / GitHub Release 未执行），分支未合并。
 
 ### 14.1 实现与测试修复（成员报告及本轮实跑）
 

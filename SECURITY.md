@@ -6,9 +6,9 @@
 （读会话日志、读预览文件、读单个文件的逐次操作记录、启动本机程序、抽程序图标），客户端半侧在右侧 Sidebar 渲染一个面板。
 它不联网、不上报、不写用户目录以外的文件（缓存为本机派生物；非空 `DSH_HOME` 时位于 `$DSH_HOME/doc-ledger-*`，否则沿用宿主目录下的旧路径）。
 
-## 跨平台边界（Unreleased，历史 Windows 发行说明的补充）
+## 跨平台边界（0.9.2 发布候选 · Unreleased，历史 Windows 发行说明的补充）
 
-> 当前未发布扩展把支持扩展到 Windows x64 Desktop、macOS Apple Silicon Desktop、Linux x64/arm64 Web/CLI；已提交并推送分支 `feat/cross-platform-macos-linux`，未合并、未升版、未发布。GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，真实 Linux x64/arm64 与 macOS arm64 runner 执行了原生 POSIX 分支；真实安装态宿主桌面/Finder/TCC/默认 APFS 真卷/SSH 端到端/旧 DSH 0.2.x 验收尚未运行。历史条目保留原文。
+> 0.9.2 发布候选把支持扩展到 Windows x64 Desktop、macOS Apple Silicon Desktop、Linux x64/arm64 Web/CLI；`package.json` 已升到 `0.9.2`，改动在分支 `feat/cross-platform-macos-linux`，尚未发布（tag / npm / GitHub Release 未执行）。GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，真实 Linux x64/arm64 与 macOS arm64 runner 执行了原生 POSIX 分支；真实安装态宿主桌面/Finder/TCC/默认 APFS 真卷/SSH 端到端/旧 DSH 0.2.x 验收尚未运行。历史条目保留原文。
 
 - **访问边界不变：** 只允许宿主回环与既有同源规则；Linux 只服务本机回环或用户自行建立并终结于回环的 SSH 隧道。新增平台不引入远程浏览器信任列表、`trusted-host`、代理转发或放宽 `Origin: null`。
 - **原生动作不是任意命令执行：** macOS/Linux 仅当可选宿主服务 `desktopFiles` 存在且报告可用时，委托有界的打开、reveal、以指定已列举应用打开；应用 ID/图标来自宿主，不拼接 shell 命令、不读取注册表。服务缺失/拒绝/取消明确降级或报错，不切换到 Win32 fallback。`choose` 在非 Windows 不支持（501）；POSIX `/icon`、`/fileicon` 恒为 204 `no-store`，不触碰文件或 PowerShell。客户端菜单按运行时能力门控，原生调用仍由宿主侧服务校验，前端隐藏不是安全边界。

@@ -1,9 +1,24 @@
-# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3 / 0.9.0 / 0.9.1）
+# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3 / 0.9.0 / 0.9.1 / 0.9.2）
 
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
-## 跨平台扩展（Unreleased，已提交并推送分支 `feat/cross-platform-macos-linux`；未合并、不升版、不发布、不提交新版本）
+## 0.9.2（发布候选 · 未发布 / unreleased，2026-12-18）
+
+0.9.2 把 0.9.1 之后的跨平台扩展纳入发布候选：`package.json` 已从 `0.9.1` 升到 **`0.9.2`**，改动提交在分支 `feat/cross-platform-macos-linux`；**tag、npm publish 与 GitHub Release 尚未执行**（发布动作待用户授权）。
+
+| 落地项 | 落点 | 验证 |
+|---|---|---|
+| 跨平台目标矩阵 | `package.json` 的 `os` 与 `dsh.bundle.platforms` 均为 `win32` / `darwin` / `linux`；新增 macOS Apple Silicon Desktop 与 Linux x64/arm64 Web/CLI（Linux 仅回环或 SSH 隧道） | `docs-consistency` 断言两处声明一致；`compat-check` 6 项（installed `0.3.0-rc.3`） |
+| 路径方言与授权 | `lib/path-dialect.js`（三方言、macOS 折叠 + Unicode 规范化、Linux 区分大小写）；POSIX allowlist + `fs.realpathSync.native` 内核语义授权 | `path-dialect-check` 12 项、`route-platform-check` 11 项（本机 10 executed + 1 native POSIX skipped；CI run 50218247700 在 Linux/macOS runner 执行全部 11 项） |
+| POSIX 能力委托与降级 | 新增 `lib/desktop-files.js`；`desktopFiles` 可选，缺席时只读降级 `backend: none`；`choose` 501；POSIX `/icon`、`/fileicon` 204 no-store | `route-check` 61 项、`client-core-check` 120 项、`report-check` 10 项 |
+| 数据与缓存 | 新增 `lib/dsh-home.js`；非空 `DSH_HOME` 生效；ledger/exists 缓存 schema v6 按方言与 identityVersion 隔离 | `cache-check` 20 项；本机运行态缓存实测 `version=6`、`dialect=win32`、`identityVersion=1` |
+| 客户端与文档 | 客户端按 `runtime.capabilities` / `desktop` 门控；i18n 425 keys；新增跨平台契约、验收记录与 0.9.2 release notes | `check:client` 逐字节一致（302942 字节/24 分片）、`check:ui` 23 条无头契约、`readme-check` 11 项、`release-notes-check` 49 项、`docs-consistency` 20 项 |
+| 0.9.2 本机安装与实跑 | DSH Desktop `0.3.0-rc.3`（Windows，Node v24.22.1）加载工作区修改版 | 文档台账面板打开、当前会话（10 条）/全部会话（110 个会话）切换、刷新正常；客户端日志 `data: all ok sessions=110 partial=false`；无新增客户端错误 |
+
+验证（2026-12-18 工作区）：`npm test` **437 项 / 22 支**（Windows 本机实际通过 436 项，1 项原生 POSIX 显式跳过），`npm run check:ui` **23 条**无头契约，`npm run check:client` 逐字节一致，`npm run check:docs` **20 项**通过，`npm run check` 语法链通过，`node tools/compat-check.mjs` 6/6。发布动作尚未执行：本版**尚未发布**到 GitHub Release 与 npm，验收清单见 `docs/acceptance-0.9.2.md`。
+
+## 跨平台扩展（0.9.2 发布候选 · 已提交并推送分支 `feat/cross-platform-macos-linux`；未合并、未发布；以下为 0.9.2 发布前的归档记录）
 
 > 交接与修复归档 · 2026-12-17；2026-12-18 增补分支提交、GitHub Actions 真机 CI 与 native realpath 修复。本段记录当前未发布扩展；以下各版本小节保留史实。t7 独立审查首轮为 **FAIL / needs_revision**；修复由 t10/t11/t12/t14/t15 及文档 owner 落地后，reviewer 对 t7 的第二次独立只读复验结论为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0（复验未改文件）。t8 最终集成在 Windows 本机完成文档/验收归档与本地门禁重跑，证据见 [跨平台验收记录](acceptance-cross-platform.md)；这不代替真机/CI 验收，也不表示跨平台版本已发布。随后扩展提交并推送分支 `feat/cross-platform-macos-linux`，GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过；真实安装态宿主验收仍未运行。
 

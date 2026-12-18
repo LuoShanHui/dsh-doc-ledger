@@ -1,6 +1,6 @@
-# dsh-doc-ledger 跨平台扩展验收记录（Unreleased）
+# dsh-doc-ledger 跨平台扩展验收记录（0.9.2 发布候选 · Unreleased）
 
-> **状态（2026-12-18）：未发布扩展已提交并推送分支 `feat/cross-platform-macos-linux`，未合并、未升版、未发布、未打 tag。** 仓库自动门禁与真实 runner 上的原生 POSIX 文件系统分支已通过：Windows 本机 `npm.cmd test` exit 0；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过。**真实安装态 macOS Apple Silicon/Linux 宿主、Finder/TCC、默认 APFS 真卷、SSH 隧道端到端与旧 DSH 0.2.x 宿主尚未验收。** 本文只归档实际实现、已取得的本地与 CI 证据、独立审查结论和未执行清单；纯 Node CI 或本机测试不等于真实安装态宿主验收。
+> **状态（2026-12-18）：跨平台扩展已提交并推送分支 `feat/cross-platform-macos-linux`；`package.json` 已升到 `0.9.2`（发布候选），未合并、未发布、未打 tag。** 0.9.2 修改版已在本机 DSH Desktop `0.3.0-rc.3` 安装态实跑通过（文档台账打开、当前会话/全部会话/刷新正常，缓存 v6 `dialect=win32`），见 `docs/acceptance-0.9.2.md`；真实安装态 macOS/Linux 宿主验收仍未完成。 仓库自动门禁与真实 runner 上的原生 POSIX 文件系统分支已通过：Windows 本机 `npm.cmd test` exit 0；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过。**真实安装态 macOS Apple Silicon/Linux 宿主、Finder/TCC、默认 APFS 真卷、SSH 隧道端到端与旧 DSH 0.2.x 宿主尚未验收。** 本文只归档实际实现、已取得的本地与 CI 证据、独立审查结论和未执行清单；纯 Node CI 或本机测试不等于真实安装态宿主验收。
 
 ## 1. 范围与结论
 
@@ -73,9 +73,9 @@ PowerShell 执行策略阻止 `npm.ps1`，以下使用 `npm.cmd`。
 
 ## 5. 提交与交付面
 
-分支 `feat/cross-platform-macos-linux` 已推送；版本保持 `0.9.1`，未合并、未打 tag、未发布。`b3d7639..a8b7bd0` 共 56 个文件变更（+4613/−1202），其中 `34abf90` 为跨平台实现（55 文件，+4520/−1154），其后 7 个提交为 POSIX CI fixture 适配与诊断、native realpath 修复和行数文档同步：`ac1cbde`、`53efa83`、`7377c10`、`6b1f675`、`0ecd164`、`345e9c6`、`a8b7bd0`。本轮文档同步随后续提交进入同一分支。团队运行目录 `.agent-teams/` 是协作元数据，未纳入产品提交与交付。
+分支 `feat/cross-platform-macos-linux` 已推送；0.9.2 发布候选已把版本从 `0.9.1` 升到 `0.9.2`，未合并、未打 tag、未发布。`b3d7639..a8b7bd0` 共 56 个文件变更（+4613/−1202），其中 `34abf90` 为跨平台实现（55 文件，+4520/−1154），其后 7 个提交为 POSIX CI fixture 适配与诊断、native realpath 修复和行数文档同步：`ac1cbde`、`53efa83`、`7377c10`、`6b1f675`、`0ecd164`、`345e9c6`、`a8b7bd0`。本轮文档同步随后续提交进入同一分支。团队运行目录 `.agent-teams/` 是协作元数据，未纳入产品提交与交付。
 
-- **运行时与包：** `index.js`、生成的 `client.js`、`package.json`；既有 `lib/` 模块及 `src/client/` 分片；新增 `lib/desktop-files.js`、`lib/dsh-home.js`、`lib/path-dialect.js`。`package.json` 版本不变，声明 `os` 与 `dsh.bundle.platforms` 为三平台，并接入现有测试/检查脚本。
+- **运行时与包：** `index.js`、生成的 `client.js`、`package.json`；既有 `lib/` 模块及 `src/client/` 分片；新增 `lib/desktop-files.js`、`lib/dsh-home.js`、`lib/path-dialect.js`。`package.json` 版本从 `0.9.1` 升到 `0.9.2`（发布候选），声明 `os` 与 `dsh.bundle.platforms` 为三平台，并接入现有测试/检查脚本。
 - **工具、测试与客户端构建：** 新增 `tools/path-dialect-check.mjs`、`tools/route-platform-check.mjs`；更新缓存/客户端/兼容/文档一致性/报告/路由/结构预算/打包冒烟等检查与无头 harness。
 - **CI：** `.github/workflows/ci.yml` 四个 job、Node 22/24 matrix、架构断言、UI 回归与现有脚本接线；run `50218247700` 8/8 通过。
 - **文档与元数据：** README×2、SECURITY、CHANGELOG、路线图、兼容性/评审状态/i18n/市场候选/registry/awesome、0.9.1 验收说明、[跨平台实现契约](cross-platform-contract.md) 与本验收记录。
@@ -90,4 +90,4 @@ PowerShell 执行策略阻止 `npm.ps1`，以下使用 `npm.cmd`。
 
 ## 7. 发布与后续
 
-本轮完成的是跨平台实现、独立审查、真机 CI 自动门禁与本机集成；分支已提交推送但未合并、未升版、未发布、未打 tag，也未发布市场条目。若后续进入发布流程，应先在实际安装态 macOS Apple Silicon、Linux x64/arm64 和旧 DSH 0.2.x 环境执行上节清单，再由发布负责人按原发布门禁决策；本轮不授予任何未验证平台的“已验收/已发布”状态。
+本轮完成的是跨平台实现、独立审查、真机 CI 自动门禁与本机集成；分支已提交推送但未合并、未发布、未打 tag，也未发布市场条目；版本已在 0.9.2 发布候选中升到 `0.9.2`。若后续进入发布流程，应先在实际安装态 macOS Apple Silicon、Linux x64/arm64 和旧 DSH 0.2.x 环境执行上节清单，再由发布负责人按原发布门禁决策；本轮不授予任何未验证平台的“已验收/已发布”状态。
