@@ -345,8 +345,11 @@ check("native POSIX: host desktopFiles open/reveal/openwith, symlink target allo
       const beforeEscape = calls.length;
       // R2: listed lexical decoy, but symlink + ".." resolves to an unlisted secret. Both routes
       // must reject without calling the host or leaking the target's content.
+      const rawReal = realpathSync(fixture.rawEscape);
+      const decoyReal = realpathSync(fixture.decoyEscape);
       result = await call("/api/open?path=" + encode(fixture.rawEscape), { method: "POST" });
-      assert.equal(result.status, 403); assert.equal(result.json.code, "PATH_NOT_IN_LEDGER");
+      assert.equal(result.status, 403, JSON.stringify({ status: result.status, json: result.json, rawReal, decoyReal, secret: realpathSync(fixture.secretEscape) }));
+      assert.equal(result.json.code, "PATH_NOT_IN_LEDGER");
       assert.equal(result.text.includes("SECRET_NOT_IN_LEDGER"), false);
       result = await call("/api/openwith?path=" + encode(fixture.rawEscape));
       assert.equal(result.status, 403); assert.equal(result.json.code, "PATH_NOT_IN_LEDGER");
