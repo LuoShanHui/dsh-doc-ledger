@@ -1,11 +1,24 @@
-# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3 / 0.9.0 / 0.9.1 / 0.9.2）
+# 评审落地状态（0.7.0 / 0.8.0 / 0.8.2 / 0.8.3 / 0.9.0 / 0.9.1 / 0.9.2 / 0.9.3）
 
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
-## 0.9.2（发布候选 · 未发布 / unreleased，2026-12-18）
+## 0.9.3（已发布 2026-12-18）
 
-0.9.2 把 0.9.1 之后的跨平台扩展纳入发布候选：`package.json` 已从 `0.9.1` 升到 **`0.9.2`**，改动提交在分支 `feat/cross-platform-macos-linux`；**tag、npm publish 与 GitHub Release 尚未执行**（发布动作待用户授权）。
+0.9.3 是 0.9.2 的文档口径补丁版：功能代码与 0.9.2 完全一致。`dsh-doc-ledger@0.9.2` 于 2026-12-18 发布到 npm（`latest = 0.9.2`，gitHead `3c0e84599500df1d8c2100bd327aa24f890dd71a`），但 0.9.2 发布包内 README / CHANGELOG 仍是发布候选口径（写「尚未发布」），npm registry 的 `readme` 字段被判 stale；npm 元数据不能原地修改，按 `release-gate` 指引前滚发布 0.9.3，把文档切到 released 终态并更新跨平台一致性断言与计数。
+
+| 落地项 | 落点 | 验证 |
+|---|---|---|
+| 版本与文档终态 | `package.json` 0.9.2 → `0.9.3`；README×2、SECURITY、CHANGELOG、market-submission、registry/awesome 描述改为已发布口径；新增 `docs/release-v0.9.3.md` / `.en.md` 与 `docs/acceptance-0.9.3.md` | `npm run check:docs` 20 项；`release-gate` 六份文档同为 `released` |
+| 跨平台一致性断言 | `tools/docs-consistency-check.mjs` 改为「实验性 + 三平台支持 + 保留 Windows x64」，禁止活跃文档自称 Unreleased（历史段落保留） | `docs-consistency` 20 项；`readme-check` 11 项；`release-notes-check` 53 项（13 版本） |
+| 门禁与发布核验 | `npm test` 合计 **441 项 / 22 支**（Windows 本机实际通过 440 项，1 项原生 POSIX 显式跳过）；`npm run check`、`check:client`、`check:ui`（23 条）、`pack:smoke`、`acceptance:auto`（A 层 19 项）均通过 | 干净副本与工作区复跑；`node tools/release-gate.mjs` 对外部真值 PASS |
+| 发布动作（2026-12-18） | `main` 合并 `feat/cross-platform-macos-linux` 并推送；`v0.9.2`、`v0.9.3` tag 推送；npm `0.9.2`、`0.9.3` 发布；GitHub Release `v0.9.2` / `v0.9.3` 创建 | `npm view dsh-doc-ledger version` = `0.9.3`；`docs/plugin-registry-entry.json` 追加 0.9.2 / 0.9.3 真实 commit 与时间戳 |
+
+验证（2026-12-18 发布后工作区）：`npm test` **441 项 / 22 支**（Windows 本机实际通过 440 项，1 项原生 POSIX 显式跳过），`npm run check:ui` **23 条**无头契约，`npm run check:client` 逐字节一致，`npm run check:docs` **20 项**通过，`npm run check` 语法链通过。发布收尾记录见 `docs/acceptance-0.9.3.md`。
+
+## 0.9.2（已发布 2026-12-18）
+
+0.9.2 把 0.9.1 之后的跨平台扩展纳入正式发布：`package.json` 从 `0.9.1` 升到 **`0.9.2`**，改动提交在分支 `feat/cross-platform-macos-linux` 并合并到 `main`；2026-12-18 发布到 npm（`latest = 0.9.2`，gitHead `3c0e84599500df1d8c2100bd327aa24f890dd71a`）并打 `v0.9.2` tag。下方表格保留 0.9.2 发布候选时的验证记录。
 
 | 落地项 | 落点 | 验证 |
 |---|---|---|
@@ -16,7 +29,7 @@
 | 客户端与文档 | 客户端按 `runtime.capabilities` / `desktop` 门控；i18n 425 keys；新增跨平台契约、验收记录与 0.9.2 release notes | `check:client` 逐字节一致（302942 字节/24 分片）、`check:ui` 23 条无头契约、`readme-check` 11 项、`release-notes-check` 49 项、`docs-consistency` 20 项 |
 | 0.9.2 本机安装与实跑 | DSH Desktop `0.3.0-rc.3`（Windows，Node v24.22.1）加载工作区修改版 | 文档台账面板打开、当前会话（10 条）/全部会话（110 个会话）切换、刷新正常；客户端日志 `data: all ok sessions=110 partial=false`；无新增客户端错误 |
 
-验证（2026-12-18 工作区）：`npm test` **437 项 / 22 支**（Windows 本机实际通过 436 项，1 项原生 POSIX 显式跳过），`npm run check:ui` **23 条**无头契约，`npm run check:client` 逐字节一致，`npm run check:docs` **20 项**通过，`npm run check` 语法链通过，`node tools/compat-check.mjs` 6/6。发布动作尚未执行：本版**尚未发布**到 GitHub Release 与 npm，验收清单见 `docs/acceptance-0.9.2.md`。
+验证（2026-12-18 工作区，0.9.2 发布候选时；当时合计 **437** 项、**22** 支，Windows 本机实际通过 436 项，1 项原生 POSIX 显式跳过），`npm run check:ui` **23 条**无头契约，`npm run check:client` 逐字节一致，`npm run check:docs` **20 项**通过，`npm run check` 语法链通过，`node tools/compat-check.mjs` 6/6。发布动作尚未执行：本版**尚未发布**到 GitHub Release 与 npm，验收清单见 `docs/acceptance-0.9.2.md`。
 
 ## 跨平台扩展（0.9.2 发布候选 · 已提交并推送分支 `feat/cross-platform-macos-linux`；未合并、未发布；以下为 0.9.2 发布前的归档记录）
 

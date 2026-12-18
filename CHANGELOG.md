@@ -3,9 +3,23 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
-## [0.9.2] - 2026-12-18 尚未发布（unreleased）
+## [0.9.3] - 2026-12-18 已发布（released）
 
-> **状态：未发布（unreleased）。** 本段是 0.9.2 发布候选的改动清单：跨平台扩展已提交到分支 `feat/cross-platform-macos-linux`，版本号已升到 `0.9.2`，但 tag、npm publish 与 GitHub Release 尚未执行（发布动作待用户授权）。平台目标、原生能力缺口与自动/真机证据分开记录；已发布 npm `0.9.1` 仍是历史 Windows x64 版本。
+> **状态：已发布（released）。** 2026-12-18 发布到 GitHub 与 npm，详见 `docs/release-v0.9.3.md`。0.9.3 是 0.9.2 的文档口径修复版：跨平台功能代码与 0.9.2 完全一致，只修正 0.9.2 发布包内 README / CHANGELOG 仍写「未发布」的问题。
+
+### Fixed
+
+- **发布包内 README / CHANGELOG 仍写「0.9.2 尚未发布」**：`dsh-doc-ledger@0.9.2` 于 2026-12-18 发布到 npm（`latest = 0.9.2`，gitHead `3c0e84599500df1d8c2100bd327aa24f890dd71a`），但该 tarball 的 README 是发布候选口径，npm registry 的 `readme` 字段因此被判 stale（`tools/release-gate.mjs` 的「npm 当前版本 README 仍不是当前发布口径」）。npm 元数据不能原地修改，按门禁指引前滚发布补丁版 `0.9.3`：文档切到 released 终态，registry 条目追加 0.9.2 与 0.9.3 的真实 commit/时间戳。
+- **门禁与测试随版本口径更新**：`tools/docs-consistency-check.mjs` 的跨平台一致性断言改为「实验性 + 三平台目标支持 + Windows x64 保留」，不再要求活跃文档自称 Unreleased（历史版本段落仍保留当时口径）；`release-notes-check` 现覆盖 13 个版本、53 项；`npm test` 合计 **441 项 / 22 支**（Windows 本机实际通过 440 项，1 项原生 POSIX 显式跳过）。
+
+### Changed
+
+- 版本 `0.9.2` → `0.9.3`；新增 `docs/release-v0.9.3.md` / `.en.md` 与 `docs/acceptance-0.9.3.md`。
+- 0.9.2 的改动内容（跨平台扩展、POSIX 能力委托与降级、路径方言与 realpath 授权、缓存 v6、门禁与真机 CI 证据）见下方 0.9.2 段与 `docs/release-v0.9.2.md`。
+
+## [0.9.2] - 2026-12-18 已发布（released）
+
+> **状态：已发布（released）。** 2026-12-18 发布到 npm（`dsh-doc-ledger@0.9.2`，`latest = 0.9.2`，gitHead `3c0e84599500df1d8c2100bd327aa24f890dd71a`；本机 `v0.9.2` tag 指向同一提交）。本段保留 0.9.2 候选时的改动清单与当时（未发布口径下）的验证记录；其中「尚未发布 / 未发布」等表述是候选时的历史状态，0.9.2 的最终文档口径与发布收尾见 0.9.3 与 `docs/acceptance-0.9.2.md`。
 
 ### Added
 
@@ -22,9 +36,9 @@
 - **尚未声明验收的范围：** 真实安装态 macOS Apple Silicon/Linux 宿主桌面、Finder/宿主应用枚举与图标/取消/通知、默认 APFS 真卷等价、SSH 隧道端到端、旧 DSH 0.2.x 宿主回归均未完成；只读/fake-host 测试、Windows 本机浏览器回归、纯 Node CI 绿灯与文档通过均不等于真实安装态宿主验收。具体证据与剩余项见 `docs/acceptance-cross-platform.md`、`docs/review-status.md` 与 `docs/cross-platform-contract.md` §14。
 
 
-### Release candidate
+### Release candidate（当时记录）
 
-- **版本与文档（2026-12-18）：** `package.json` 从 `0.9.1` 升到 **`0.9.2`**；新增中英 release notes（`docs/release-v0.9.2.md` / `docs/release-v0.9.2.en.md`）与验收清单（`docs/acceptance-0.9.2.md`），README×2、SECURITY、市场候选与 review-status 切换到 0.9.2 未发布口径。本机 Windows（Node v24.22.1，DSH `0.3.0-rc.3`）已安装并实跑 0.9.2 修改版：文档台账面板打开、当前会话/全部会话切换、刷新与缓存 v6（`dialect: win32`）重建均正常。tag、npm publish 与 GitHub Release 尚未执行。
+- **版本与文档（2026-12-18，候选时）：** `package.json` 从 `0.9.1` 升到 **`0.9.2`**；新增中英 release notes（`docs/release-v0.9.2.md` / `docs/release-v0.9.2.en.md`）与验收清单（`docs/acceptance-0.9.2.md`），README×2、SECURITY、市场候选与 review-status 切换到 0.9.2 未发布口径。本机 Windows（Node v24.22.1，DSH `0.3.0-rc.3`）已安装并实跑 0.9.2 修改版：文档台账面板打开、当前会话/全部会话切换、刷新与缓存 v6（`dialect: win32`）重建均正常。tag、npm publish 与 GitHub Release 尚未执行。
 
 ## [0.9.1] - 2026-12-15 已发布（released）
 

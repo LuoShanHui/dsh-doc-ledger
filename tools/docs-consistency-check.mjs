@@ -353,7 +353,7 @@ check("版本号只在 package.json 定义，文档同步", () => {
 });
 
 check("跨平台范围 / 实验性 在配置、README 与市场材料里一致", () => {
-  // Unreleased cross-platform support is a three-dialect contract, not a promise about macOS
+  // Shipped cross-platform support is a three-dialect contract, not a promise about macOS
   // Intel / Windows ARM64 / Linux desktop GUI. Both package declarations must agree verbatim so
   // npm can install the bundle only on targets the code has a dialect for.
   const supportedOs = ["win32", "darwin", "linux"];
@@ -369,22 +369,27 @@ check("跨平台范围 / 实验性 在配置、README 与市场材料里一致",
   assert.ok(!String(pkg.engines.dsh).includes("<"), "版本范围不得有上界：宿主升级改由运行时探测，不靠版本号整包拒绝");
   assert.ok(/^>=\d+\.\d+\.\d+/.test(String(pkg.engines.dsh)), "版本范围必须有显式下限");
   assert.match(read("index.js"), /PLUGIN_DSH_RANGE/, "the host must read the range from package.json, not a copy");
+  // 0.9.2 起跨平台支持已随正式版本发布（released）。活跃文档必须如实描述「实验性 + 三平台支持 +
+  // 保留 Windows x64」，但不得再自称 Unreleased/未发布——发布口径由 release-gate 对照外部真值，
+  // 这里只钉住跨平台范围声明本身。历史版本段落（0.9.1 及更早）保留当时口径，不在本断言范围。
   for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
     assert.ok(/experimental|实验性/i.test(text), name + " must say the plugin is experimental");
     assert.match(text, /Windows x64/, name + " must name the retained Windows x64 desktop support");
     assert.match(text, /macOS Apple Silicon/, name + " must name Apple Silicon macOS support");
     assert.match(text, /Linux x64\/arm64/, name + " must name Linux x64/arm64 Web/CLI support (not a desktop GUI)");
-    assert.match(text, /Unreleased|未发布/, name + " must say the expanded scope is unreleased in this checkout");
+    assert.equal(/Unreleased|未发布/.test(text), false, name + " must not call the shipped cross-platform scope unreleased");
   }
   assert.match(market, /实验性/, "market material must retain the experimental status");
-  assert.match(market, /Windows x64/, "market material must distinguish the published Windows x64 package");
-  assert.match(market, /macOS Apple Silicon/, "market material must name the unreleased macOS target");
-  assert.match(market, /Linux x64\/arm64/, "market material must name the unreleased Linux target");
-  assert.match(market, /Unreleased/, "market material must not present new targets as published");
+  assert.match(market, /Windows x64/, "market material must keep the retained Windows x64 desktop support");
+  assert.match(market, /macOS Apple Silicon/, "market material must name the macOS Apple Silicon target");
+  assert.match(market, /Linux x64\/arm64/, "market material must name the Linux x64/arm64 target");
+  assert.equal(/Unreleased|未发布/.test(market), false, "market material must not call the shipped cross-platform scope unreleased");
   assert.equal(/实验性\s*[·・]\s*仅\s*Windows/.test(market), false, "market material must not label the current target list Windows-only");
   const registryText = JSON.stringify(registry);
   assert.match(registryText, /experimental|实验性/i, "registry copy must retain the experimental status");
-  assert.match(registryText, /unreleased|尚未发布/i, "registry copy must not present cross-platform work as published");
+  assert.equal(/unreleased|尚未发布/i.test(registryText), false, "registry copy must not call the shipped cross-platform scope unreleased");
+  assert.match(registryText, /macOS Apple Silicon/, "registry copy must name the macOS Apple Silicon target");
+  assert.match(registryText, /Linux x64\/arm64/, "registry copy must name the Linux x64/arm64 target");
   assert.ok(registry.icon.includes("icon-512.png"), "registry icon must be the bitmap copy");
 });
 

@@ -2,7 +2,7 @@
 
 >
 > 历史复核：2026-12-14 宿主从 **0.2.2-rc.5 升级到 0.3.0-rc.1**、2026-12-15 复核 **0.3.0-rc.2**。
-> **当前状态（2026-12-18，Unreleased）：** 本机安装并运行的宿主已升级至 **0.3.0-rc.3**，目标兼容基线为 `VERIFIED_AGAINST = 0.3.0-rc.3`（历史实测到 rc.2）。t5 收尾时工具常量仍为 rc.2、直跑 2/6 失败，那是历史快照；t6 已同步 `MUST_SUPPORT` / `VERIFIED_AGAINST` 并处理后旧 os fixture，t8 最终集成重跑 `node tools/compat-check.mjs` 得 `ok - 6 compat checks`（输出 `installed 0.3.0-rc.3`）。本轮扩展已提交并推送分支 `feat/cross-platform-macos-linux`（未合并、未发布；版本已在 0.9.2 发布候选中升到 `0.9.2`）；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过。这是本机运行时/兼容探测门禁与纯 Node CI 自动套件，不是旧宿主或真实安装态新平台验收；历史复核保留，本轮记录见 §八与 [跨平台验收记录](acceptance-cross-platform.md)。
+> **当前状态（2026-12-18，Unreleased）：** 本机安装并运行的宿主已升级至 **0.3.0-rc.3**，目标兼容基线为 `VERIFIED_AGAINST = 0.3.0-rc.3`（历史实测到 rc.2）。t5 收尾时工具常量仍为 rc.2、直跑 2/6 失败，那是历史快照；t6 已同步 `MUST_SUPPORT` / `VERIFIED_AGAINST` 并处理后旧 os fixture，t8 最终集成重跑 `node tools/compat-check.mjs` 得 `ok - 6 compat checks`（输出 `installed 0.3.0-rc.3`）。本轮扩展已合并到 `main` 并于 2026-12-18 随 `0.9.2` 发布（`latest = 0.9.2`；0.9.3 为文档口径补丁版）；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过。这是本机运行时/兼容探测门禁与纯 Node CI 自动套件，不是旧宿主或真实安装态新平台验收；历史复核保留，本轮记录见 §八与 [跨平台验收记录](acceptance-cross-platform.md)。
 > 主题：版本升级不再按版本号拒绝，改由运行时探测说话。面向两类读者：升级前想知道「会不会坏」的安装者，以及要改动本插件的维护者。
 
 ---
@@ -258,10 +258,10 @@ if (/\bdsh-auth-[^=]+=/.test(cookie)) return "anonymous";
 
 ## 八、2026-12-17 兼容基线更新：DSH 0.3.0-rc.3
 
-> 本节是 0.9.2 发布候选的补充，不更改上文 0.2/0.3 历史复核，也不表示新版本已发布。
+> 本节是 0.9.2 跨平台发布的补充，不更改上文 0.2/0.3 历史复核。
 
 1. 本机安装并运行的 DSH 由 0.3.0-rc.2 升到 **0.3.0-rc.3**；t5 实测了该安装态，当时 `node tools/compat-check.mjs` 仍为 **2/6 失败**（常量仍是 rc.2、README 的运行时门禁期待 rc.2），这是历史快照。t6 已同步 `MUST_SUPPORT` / `VERIFIED_AGAINST = 0.3.0-rc.3` 并处理旧 os fixture；t8 最终集成重跑得 `ok - 6 compat checks`（`installed 0.3.0-rc.3`），程序实际对照本机安装版本。这条是安装态运行时门禁，不是对新平台或旧宿主的真机替代。
 2. t2/t3/t4 的实现报告列出三方言纯函数/注入 fixture、服务委托和客户端能力门控，后经 t7 首轮 FAIL、t10–t15 修复及第二次独立只读复验 PASS；t6/t8 已把自动测试与本地集成结果同步到验收记录。Windows 本机最终 `npm.cmd test` 为 exit 0，22 支声明计数合计 433 项，其中 432 项实际通过（含 20 项 docs-consistency）、1 项原生 POSIX 显式跳过；`check:client`、`pack:smoke`、`acceptance:auto` 与真实 Edge 驱动的 `check:ui` 也通过。随后 GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过：Linux x64/arm64 与 macOS arm64 的纯 Node 套件执行全部 11 项 route-platform checks（含 native realpath 修复后的原生 POSIX 回归），Windows 两腿保留硬 UI 门禁；该 CI 不安装真实 DSH 宿主，跳过/纯 Node 绿灯仍不算真实安装态验收。
 3. **未对 rc.3 逐包 diff/源码复核**，不声称已解释 rc.2→rc.3 每个变化；也不把旧 rc.1/rc.2 的源码比对移花接木为 rc.3 已审。宿主版本仍不设上限，运行时能力探测优先。
 4. **未做真实安装态 macOS Apple Silicon、Linux x64/arm64 宿主验收**，未验证真实 Finder/宿主应用、Linux headless/桌面环境、真实 APFS 路径、SSH 隧道浏览器端到端。GitHub Actions run `50218247700` 已在真实 Linux x64/arm64 与 macOS arm64 runner 通过纯 Node 套件及原生 POSIX 分支（含 `fs.realpathSync.native` 修复），但 CI 不安装/不运行真实 DSH 宿主，不能替代安装态验收。
-5. 本轮实现当时不升版本；0.9.2 发布候选随后把 `package.json` 从 `0.9.1` 升到 `0.9.2`，不发布、不合并，改动已提交并推送分支 `feat/cross-platform-macos-linux`。0.9.1 的已发布说明和历史验收记录保持原样。
+5. 本轮实现当时不升版本；随后 `package.json` 从 `0.9.1` 升到 `0.9.2` 并于 2026-12-18 发布（合并到 `main`、`v0.9.2` tag、npm `0.9.2`）；0.9.3 为文档口径补丁版。0.9.1 的已发布说明和历史验收记录保持原样。

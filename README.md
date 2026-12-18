@@ -8,14 +8,14 @@
 
 A DSH sidebar plugin that keeps a **per-session document ledger** — which documents a session read, created
 or modified — with time ordering, type grouping, search, two preview modes and a cross-session view.
-Supports Windows x64 Desktop, macOS Apple Silicon Desktop, and Linux x64/arm64 through Web/CLI; UI in Chinese and English. Cross-platform support ships in the **0.9.2 release candidate (Unreleased: version bumped, tag and npm publish pending)**.
+Supports Windows x64 Desktop, macOS Apple Silicon Desktop, and Linux x64/arm64 through Web/CLI; UI in Chinese and English. Cross-platform support shipped in **0.9.2 (2026-12-18)** and is carried forward by **0.9.3** (documentation-only patch).
 
 ![overview](docs/en-overview.png)
 
 <details>
 <summary><b>Contents</b></summary>
 
-- [Platforms and compatibility](#platforms-and-compatibility-unreleased)
+- [Platforms and compatibility](#platforms-and-compatibility)
 - [Quick setup (four steps)](#quick-setup-four-steps)
 - [What it does](#what-it-does)
 - [Screenshots](#screenshots)
@@ -42,9 +42,9 @@ Supports Windows x64 Desktop, macOS Apple Silicon Desktop, and Linux x64/arm64 t
 
 </details>
 
-## Platforms and compatibility (unreleased)
+## Platforms and compatibility
 
-> **Delivery scope (0.9.2 release candidate, Unreleased).** The cross-platform work is committed on branch `feat/cross-platform-macos-linux` and `package.json` is bumped to `0.9.2`; tag, npm publish and GitHub Release have not run yet. The published npm `0.9.1` remains the historical Windows release. Automated suites passed on local Windows and on the Linux x64, Linux arm64 and macOS arm64 GitHub Actions runners (run `50218247700`); installed-host desktop acceptance on macOS/Linux remains pending. See [Verified / not verified](#verified--not-verified).
+> **Delivery scope (0.9.2 shipped, carried by 0.9.3).** The cross-platform work was published in `0.9.2` on 2026-12-18 (npm `dsh-doc-ledger@0.9.2`, `latest = 0.9.2`, merged to `main`); `0.9.3` is a documentation-only patch fixing the release wording inside the published package. Automated suites passed on local Windows and on the Linux x64, Linux arm64 and macOS arm64 GitHub Actions runners (run `50218247700`); installed-host desktop acceptance on macOS/Linux remains pending. See [Verified / not verified](#verified--not-verified).
 
 | Platform | Form | Status | Desktop actions and icons |
 |---|---|---|---|
@@ -73,23 +73,23 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.3"
 }
 ```
 
-> **Release status:** `0.9.2` is not published yet (2026-12-18 release candidate; the version is bumped, but the `v0.9.2` tag, npm publish and GitHub Release have not run). `0.9.1` (2026-12-15, `v0.9.1` tag, npm `latest = 0.9.1`) is still what npm `latest` resolves to.
+> **Release status:** `0.9.3` was published on 2026-12-18 (`v0.9.3` tag, npm `latest = 0.9.3`); it is a documentation-only patch over `0.9.2`, the first release with cross-platform support (`v0.9.2` tag, npm `0.9.2`).
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
-1. Add the dependency line above (`#v0.9.2` pins the version; drop the tag to track the latest commit).
-   It can also be installed from npm as `"dsh-doc-ledger": "0.9.2"` once published.
+1. Add the dependency line above (`#v0.9.3` pins the version; drop the tag to track the latest commit).
+   It can also be installed from npm as `"dsh-doc-ledger": "0.9.3"`.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
-Requires DSH `>=0.2.0-rc.1` (no upper bound: a missing call is reported at runtime instead of the host refusing the whole package over a version string), Node `>=22.15`, and one of the declared platforms. See [Platforms and compatibility](#platforms-and-compatibility-unreleased) before installing. If installation fails, or you want to modify the code, see the local-directory option under [Installation](#installation-as-a-plugin); for behaviour boundaries see [Known limitations](#known-limitations).
+Requires DSH `>=0.2.0-rc.1` (no upper bound: a missing call is reported at runtime instead of the host refusing the whole package over a version string), Node `>=22.15`, and one of the declared platforms. See [Platforms and compatibility](#platforms-and-compatibility) before installing. If installation fails, or you want to modify the code, see the local-directory option under [Installation](#installation-as-a-plugin); for behaviour boundaries see [Known limitations](#known-limitations).
 
 > Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch injection). Supported range: DSH `>=0.2.0-rc.1`. The host installed on this machine is `0.3.0-rc.3`; the documentation baseline is `VERIFIED_AGAINST = 0.3.0-rc.3`, while historical full checks ran through rc.2. The compatibility gate now passes 6/6 against that documentation baseline; this records the local installed-state gate, Windows regression and fake-host evidence. GitHub Actions run `50218247700` passed the repository suites on the real Linux x64, Linux arm64 and macOS arm64 runners (8/8 jobs), but those jobs do not install a DSH host; installed-host macOS/Linux acceptance, Finder/TCC, real APFS volumes, SSH-tunnel end-to-end checks and old DSH 0.2.x hosts remain unverified and are not evidence of installed-host acceptance. When the host changes those interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md) — is the 0.9.2 release-candidate acceptance gate (unreleased); [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) is the historical 0.9.1 gate.
+> [`docs/acceptance-0.9.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.3.md) — is the 0.9.3 release gate; [`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md) records the 0.9.2 cross-platform acceptance; [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) is the historical 0.9.1 gate.
 > [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — optimization review status and the current cross-platform handoff.
 > [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md) — DSH 0.3.0 history, optional host capabilities, and §8's rc.3 baseline update.
 > [`docs/cross-platform-contract.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/cross-platform-contract.md) — frozen cross-platform contract and implementation/handoff checklist.
@@ -157,10 +157,10 @@ start.
 
 1. Add one GitHub-hosted dependency to the `dependencies` of
    `~/.dsh/profiles/<profile>/package.json` (pnpm clones the repo itself, **no local clone needed**;
-   `#v0.9.2` pins the version, dropping the tag tracks the development head):
+   `#v0.9.3` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.3"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -173,7 +173,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.9.2"
+   "dsh-doc-ledger": "0.9.3"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -288,7 +288,7 @@ one of them. That assertion count is derived from the script's real output by
 - **Quick look reads at most 200 KB per window**: the host supports `offset`/`limit` continuation (contract v1.1 `nextOffset`/`truncated`, re-guarded on every segment) so the panel can load further windows; use "Sidebar" or "Open with" for the host-rendered original. The dialog
   header says "raw text view · not host-rendered · first 200 KB only" — the two preview entries are no longer
   distinguishable only by guesswork.
-- **Native integration is capability-gated (0.9.2 release candidate, Unreleased)**: the legacy registry enumeration, `explorer.exe`, `choose` dialog and PowerShell icon extraction remain Win32-only. On macOS Apple Silicon and Linux x64/arm64 Web/CLI, optional host `desktopFiles` supplies opening, reveal, Open With and application icons when available; choosing an application is unsupported and extension-based file icons are not fabricated. See [Platforms and compatibility](#platforms-and-compatibility-unreleased) for accepted gaps and unverified real-machine scope.
+- **Native integration is capability-gated (cross-platform, since 0.9.2)**: the legacy registry enumeration, `explorer.exe`, `choose` dialog and PowerShell icon extraction remain Win32-only. On macOS Apple Silicon and Linux x64/arm64 Web/CLI, optional host `desktopFiles` supplies opening, reveal, Open With and application icons when available; choosing an application is unsupported and extension-based file icons are not fabricated. See [Platforms and compatibility](#platforms-and-compatibility) for accepted gaps and unverified real-machine scope.
 - **Two host capabilities are optional** and degrade silently when missing: `uiWorkspace.openSession` (no jump
   entry) and `sidebarRight.openResource` (falls back to this plugin's own dialog).
 
@@ -871,7 +871,7 @@ rather than being scattered through the reference above.
 
 ## Verified / not verified
 
-**Current 0.9.2 release-candidate gate evidence (2026-12-18):** On Windows local (Node v24.22.1, DSH `0.3.0-rc.3`), `npm test` runs all twenty-two scripts and declares **437 checks**, of which **436 pass** and **1 native-POSIX check is explicitly skipped** by `route-platform-check` (which prints `ok - 11 route platform checks (10 executed, 1 skipped on this host)`); the skipped check is neither executed nor a pass. Current per-suite figures include client-core 120, report 10, docs-consistency 20, release-notes 49 and i18n 425 keys / 369 referenced. The Windows legs of GitHub Actions run `50218247700` (commit `a8b7bd0`) passed Node 22 and 24, including the required browser gate. On the same run, the Linux x64 (`ubuntu-latest`, x86_64), Linux arm64 (`ubuntu-24.04-arm`, aarch64) and macOS Apple Silicon (`macos-15`, arm64) jobs executed all 11 route-platform checks, including the native POSIX symlink + `..`, allowlist and `realpath` regressions (`ok - 11 route platform checks`), and all eight jobs passed. The Linux arm64 leg reported the explicit headless-UI skip because no Chrome/Edge was present; Linux x64 and macOS arm64 ran 23 headless UI checks. These jobs run plain Node and do not install a real DSH host, so installed-host macOS/Linux desktop/Finder/TCC, default APFS volume equivalence, SSH-tunnel end-to-end checks and old DSH 0.2.x hosts remain unverified.
+**Current 0.9.3 gate evidence (2026-12-18):** On Windows local (Node v24.22.1, DSH `0.3.0-rc.3`), `npm test` runs all twenty-two scripts and declares **441 checks**, of which **440 pass** and **1 native-POSIX check is explicitly skipped** by `route-platform-check` (which prints `ok - 11 route platform checks (10 executed, 1 skipped on this host)`); the skipped check is neither executed nor a pass. Current per-suite figures include client-core 120, report 10, docs-consistency 20, release-notes 53 and i18n 425 keys / 369 referenced. The Windows legs of GitHub Actions run `50218247700` (commit `a8b7bd0`) passed Node 22 and 24, including the required browser gate. On the same run, the Linux x64 (`ubuntu-latest`, x86_64), Linux arm64 (`ubuntu-24.04-arm`, aarch64) and macOS Apple Silicon (`macos-15`, arm64) jobs executed all 11 route-platform checks, including the native POSIX symlink + `..`, allowlist and `realpath` regressions (`ok - 11 route platform checks`), and all eight jobs passed. The Linux arm64 leg reported the explicit headless-UI skip because no Chrome/Edge was present; Linux x64 and macOS arm64 ran 23 headless UI checks. These jobs run plain Node and do not install a real DSH host, so installed-host macOS/Linux desktop/Finder/TCC, default APFS volume equivalence, SSH-tunnel end-to-end checks and old DSH 0.2.x hosts remain unverified.
 
 Earlier measurements on this machine (Windows, DSH `0.3.0-rc.1`, 64 sessions on disk, 1 953 ledger rows):
 
@@ -892,8 +892,8 @@ Earlier measurements on this machine (Windows, DSH `0.3.0-rc.1`, 64 sessions on 
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified (the 0.9.2 release-candidate gate; see the itemised checklist in
-[`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md)):
+Not verified (the 0.9.3 release gate; see the itemised checklist in
+[`docs/acceptance-0.9.3.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.3.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
@@ -991,9 +991,9 @@ tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, C
 tools/harness/headless-check.mjs headless UI regression: 23 user-visible contracts (cold-boot late services, race, tab-remount, responsive and accessibility checks included; hard CI gate)
 ```
 
-**Total gate assertions**: 437
+**Total gate assertions**: 441
 
-`npm test` runs twenty-two check scripts in order (engine 22 + decoder 13 + routes/security 61 + path dialect 12 + route platform contract 11 + operation history 16 + cache 20 + perf 8 + client pure functions 120 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 49 + registry 4 + report 10 + release-gate self-test 9 + structural budgets 4 + client-minify proof 5 + roadmap 14 + compatibility 6 + docs consistency 20 = **437 checks**, no external dependencies). CI is configured for **two Node versions (22 / 24)** with four jobs on real runner labels: `ubuntu-latest` (Linux x64), `windows-latest` (Windows x64), `ubuntu-24.04-arm` (Linux arm64) and `macos-15` (macOS Apple Silicon arm64). The i18n suite is one case covering 425 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and runs `npm run check:ui` with one retry: the Windows job requires a browser through `DOC_LEDGER_REQUIRE_UI=1`, while a POSIX job can report the harness's explicit skip when Chromium is unavailable. GitHub Actions run `50218247700` (commit `a8b7bd0`) passed all eight jobs; it runs plain Node suites without installing a DSH host, so installed-host acceptance remains pending.
+`npm test` runs twenty-two check scripts in order (engine 22 + decoder 13 + routes/security 61 + path dialect 12 + route platform contract 11 + operation history 16 + cache 20 + perf 8 + client pure functions 120 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 53 + registry 4 + report 10 + release-gate self-test 9 + structural budgets 4 + client-minify proof 5 + roadmap 14 + compatibility 6 + docs consistency 20 = **441 checks**, no external dependencies). CI is configured for **two Node versions (22 / 24)** with four jobs on real runner labels: `ubuntu-latest` (Linux x64), `windows-latest` (Windows x64), `ubuntu-24.04-arm` (Linux arm64) and `macos-15` (macOS Apple Silicon arm64). The i18n suite is one case covering 425 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and runs `npm run check:ui` with one retry: the Windows job requires a browser through `DOC_LEDGER_REQUIRE_UI=1`, while a POSIX job can report the harness's explicit skip when Chromium is unavailable. GitHub Actions run `50218247700` (commit `a8b7bd0`) passed all eight jobs; it runs plain Node suites without installing a DSH host, so installed-host acceptance remains pending.
 
 `npm run verify` is the single local gate: it executes `npm run check` (the whole `node --check` syntax sweep) → `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 
