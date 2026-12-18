@@ -20,7 +20,7 @@
 | `awesome-lint` + README 能重新生成 | ✅ 双语描述、分类合法 |
 | `icon` 必须是 **GitHub 托管的位图**（SVG 拒收） | ✅ 条目已改用 `docs/icon-512.png`（SVG 仍保留在仓库里做矢量源） |
 | 仓库有 `dsh-plugin` topic | ✅ 已有 |
-| 描述属实、不带营销词 | ✅ 只写了功能，并标注「实验性 / 仅 Windows」 |
+| 描述属实、不带营销词 | ✅ 只写了功能并标明实验性与发行/未发布边界；本地候选尚待提交 |
 
 合并后网站自动重建，不用再动别的。想换截图不用来提 PR：本仓库根目录的
 `screenshots.json` 声明了展示用的 18 张图（中文 9 / 英文 9，含卡片默认、紧凑主题与暗色各一组），市场下次构建自动读。
@@ -30,8 +30,8 @@
  - 当前版本 **0.9.1（已发布 2026-12-15，npm latest）**（`package.json` 为唯一真源；本文件与 README / registry 条目 /
    awesome 条目由 `tools/docs-consistency-check.mjs` 交叉校验，数字过时会让 `npm test` 失败）。
    真机 B / C 验收与发布收尾记录在 `docs/acceptance-0.9.1.md`；0.9.0 / 0.8.3 的验收清单按史实保留。
-- **实验性 · 仅 Windows**：`package.json` 已声明 `"os": ["win32"]`，兼容区间
-  `dsh: >=0.2.0-rc.1`（无上界）。市场描述保留「仅 Windows」这一限定，不要写成跨平台/稳定版；
+- **实验性（Unreleased 跨平台候选）**：`package.json` 已声明 `"os": ["win32", "darwin", "linux"]`（Unreleased），兼容区间
+  `dsh: >=0.2.0-rc.1`（无上界）。当前已发布包与 npm 最新版仍是 **Windows x64**；检出里的 macOS Apple Silicon Desktop 与 Linux x64/arm64 Web/CLI 是 **Unreleased 目标支持**，本地市场候选仅描述实际形态并声明尚未发布，不改写已发布版本的历史说明、不提交 PR、不升版本发布；Linux 仅本机回环或 SSH 隧道，不新增 trusted-host，原生缺口见 README 平台矩阵。
   版本上界已经取消——兼容性由运行时探测报告缺哪个宿主接口，而不是由版本号整包拒绝。
 - 静态报告（`node tools/report.mjs`）不需要安装插件，是离线归档兜底。
 

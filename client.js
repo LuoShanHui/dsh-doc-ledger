@@ -185,9 +185,12 @@ var zh = {
 "toast.thisSession": "该会话",
 "toast.jumpUnsupported": "这个环境不支持跳转会话",
 "toast.copiedPath": "已复制路径",
-"toast.located": "已在资源管理器中定位",
-"toast.openWith": "已打开「打开方式」对话框",
-"toast.opened": "已交给系统打开",
+"toast.openRequested": "已向宿主发送打开请求",
+"toast.locateRequested": "已向宿主发送定位请求",
+"toast.openWithRequested": "已向宿主发送打开方式请求",
+"toast.openUnavailable": "当前运行时不可用：无法发送打开文件的请求。你仍可预览、复制路径或导出后查看。",
+"toast.locateUnavailable": "当前运行时不可用：无法发送在文件管理器中定位的请求。你可以复制路径后手动打开。",
+"toast.chooseUnavailable": "当前运行时不可用：无法打开选择其他程序的对话框。你可以使用可用的打开方式、预览、复制路径或导出。",
 "toast.refreshed": "已刷新",
 "toast.refreshFailed": "刷新失败：",
 "ui.sep": "　·　",
@@ -244,7 +247,7 @@ var zh = {
 "menu.noApps": "没有找到为这个类型注册的程序",
 "menu.default": "（默认）",
 "menu.chooseOther": "选择其他程序…",
-"menu.reveal": "在资源管理器中显示",
+"menu.reveal": "在文件管理器中显示",
 "menu.copyFullPath": "复制完整路径",
 "menu.uses": "操作记录",
 "menu.usesTitle": "按时间列出这次会话对这个文件的每一次读、写、交付",
@@ -336,6 +339,7 @@ var zh = {
 "preview.aria": "预览 ",
 "preview.openWith": "用 {app} 打开",
 "preview.chooseOther": "选择其他程序",
+"preview.moreActions": "更多操作",
 "preview.sidebarTitle": "在侧边栏的文档预览中打开（图片 / PDF / Office / Markdown 都由宿主渲染）",
 "preview.sidebar": "侧边栏",
 "preview.reloadTitle": "重新读取这个文件（没变时宿主只回 304，不重传正文）",
@@ -478,9 +482,10 @@ var zh = {
 "toolbar.pausedHidden": "已暂停：面板不可见",
 "toolbar.pausedResume": "，点击恢复",
 "toolbar.experimental": "实验性",
-"toolbar.experimentalTitle": "实验性插件 · 仅 Windows · 仅 DSH 0.2.x rc 区间。插件 {version} · 平台 {platform} · Node {node} · 兼容声明 {compat}",
+"toolbar.experimentalTitle": "实验性插件 · 仅 DSH 0.2.x rc 区间。插件 {version} · 平台 {platform} · Node {node} · 兼容声明 {compat}",
 "toolbar.runtimeInfo": "插件 {version} · 平台 {platform} · 兼容 DSH {compat} · 实验性",
-"degraded.platform": "缺什么：当前平台是 {platform}，不是 Windows。对你意味着什么：打开方式 / 程序图标 / 资源管理器定位不可用。你可以怎么办：换到 Windows，或用「导出」生成静态报告离线查看。",
+"degraded.desktopFiles": "缺什么：当前运行时没有可用的桌面文件集成（desktopFiles）。对你意味着什么：打开文件、在文件管理器中定位和选择打开程序不可用；预览、复制、导出和静态报告仍可使用。你可以怎么办：在本机桌面会话中使用提供该能力的宿主；Linux 仅支持本机或 SSH 隧道，请确认宿主可访问当前会话和桌面服务。",
+"degraded.desktopUnavailable": "缺什么：当前运行时没有可用的系统桌面集成。对你意味着什么：打开文件、在文件管理器中定位和选择打开程序不可用；预览、复制、导出和静态报告仍可使用。你可以怎么办：使用提供桌面集成的宿主，或复制路径后在系统文件管理器中手动打开。",
 "degraded.sessionQuery": "缺什么：宿主没有 sessionQuery。对你意味着什么：无法列出或重放会话，台账为空。你可以怎么办：确认 DSH 在兼容区间内，或改用静态报告查看已有数据。",
 "degraded.openResource": "缺什么：宿主没有 openResource。对你意味着什么：点击文件只能打开插件自带的原文弹窗，看不到宿主的渲染视图。你可以怎么办：升级到兼容区间的 DSH，或在弹窗里用「用默认程序打开」。",
 "degraded.uiWorkspace": "缺什么：宿主没有 uiWorkspace。对你意味着什么：会话卡片右键菜单里没有「跳转到会话」。你可以怎么办：升级到兼容区间的 DSH，或在宿主自己的会话列表里手动切换。",
@@ -607,9 +612,12 @@ var en = {
 "toast.thisSession": "this session",
 "toast.jumpUnsupported": "Session switching is unavailable here",
 "toast.copiedPath": "Path copied",
-"toast.located": "Revealed in Explorer",
-"toast.openWith": "Open-with dialog shown",
-"toast.opened": "Handed to the system",
+"toast.openRequested": "Open request sent to the host",
+"toast.locateRequested": "Reveal request sent to the host",
+"toast.openWithRequested": "Open-with request sent to the host",
+"toast.openUnavailable": "Not available in this runtime: no open request can be sent. Preview, copying the path and export still work.",
+"toast.locateUnavailable": "Not available in this runtime: no request to reveal the file can be sent. You can copy the path and open it manually.",
+"toast.chooseUnavailable": "Not available in this runtime: the dialog for choosing another application cannot be opened. You can use an available open action, preview, copy the path or export.",
 "toast.refreshed": "Refreshed",
 "toast.refreshFailed": "Refresh failed: ",
 "ui.sep": "  ·  ",
@@ -666,7 +674,7 @@ var en = {
 "menu.noApps": "No program registered for this file type",
 "menu.default": " (default)",
 "menu.chooseOther": "Choose another program…",
-"menu.reveal": "Reveal in Explorer",
+"menu.reveal": "Show in file manager",
 "menu.copyFullPath": "Copy full path",
 "menu.uses": "Operation history",
 "menu.usesTitle": "Every read, write and hand-off this session made to this file, in order",
@@ -758,6 +766,7 @@ var en = {
 "preview.aria": "Preview ",
 "preview.openWith": "Open with {app}",
 "preview.chooseOther": "Choose another program",
+"preview.moreActions": "More actions",
 "preview.sidebarTitle": "Open in the sidebar preview (host renders images / PDF / Office / Markdown)",
 "preview.sidebar": "Sidebar",
 "preview.reloadTitle": "Re-read this file (unchanged files get a 304, no body re-sent)",
@@ -900,9 +909,10 @@ var en = {
 "toolbar.pausedHidden": "Paused: the panel is not visible",
 "toolbar.pausedResume": ", click to resume",
 "toolbar.experimental": "experimental",
-"toolbar.experimentalTitle": "Experimental plugin · Windows only · DSH 0.2.x rc range only. Plugin {version} · platform {platform} · Node {node} · compatibility {compat}",
+"toolbar.experimentalTitle": "Experimental plugin · DSH 0.2.x rc range only. Plugin {version} · platform {platform} · Node {node} · compatibility {compat}",
 "toolbar.runtimeInfo": "Plugin {version} · platform {platform} · compatible with DSH {compat} · experimental",
-"degraded.platform": "Missing: this platform is {platform}, not Windows. What it means: open-with, program icons and Explorer reveal are unavailable. What you can do: switch to Windows, or export a static report to read the data offline.",
+"degraded.desktopFiles": "Missing: this runtime has no usable desktop file integration (desktopFiles). What it means: opening files, showing them in the file manager and choosing an opening application are unavailable; preview, copying, export and static reports still work. What you can do: use a host that offers this capability in a local desktop session. On Linux only local or SSH-tunnelled sessions are supported; make sure the host can reach this session and the desktop service.",
+"degraded.desktopUnavailable": "Missing: this runtime has no usable system desktop integration. What it means: opening files, showing them in the file manager and choosing an opening application are unavailable; preview, copying, export and static reports still work. What you can do: use a host that provides desktop integration, or copy the path and open it manually in your system file manager.",
 "degraded.sessionQuery": "Missing: the host has no sessionQuery. What it means: sessions cannot be listed or replayed, so the ledger is empty. What you can do: check that DSH is inside the compatible range, or use a static report for existing data.",
 "degraded.openResource": "Missing: the host has no openResource. What it means: clicking a file only opens the plugin's raw-text dialog, with no rendered view. What you can do: upgrade to a DSH build inside the compatible range, or use Open with default program in the dialog.",
 "degraded.uiWorkspace": "Missing: the host has no uiWorkspace. What it means: the session card menu has no Jump to session entry. What you can do: upgrade to a DSH build inside the compatible range, or switch sessions manually in the host's own list.",
@@ -1202,11 +1212,14 @@ report("session-jump-error", (error && error.message) || error);
 return false;
 }
 }
-function hostFileAddress(sessionId, path) {
+function hostFileAddress(sessionId, path, dialect) {
 var encodeSegment = function (segment) {
 return encodeURIComponent(segment).replace(/%3A/gi, ":");
 };
-var normalized = String(path).replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+var raw = String(path);
+var normalized = resolveDialect(dialect) === "win32"
+? raw.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "")
+: raw.replace(/^(?:\.\/)+/, "");
 return "dsh-resource://file/session/" + encodeSegment(String(sessionId)) + "/" +
 normalized.split("/").map(encodeSegment).join("/");
 }
@@ -1678,6 +1691,126 @@ return S;
 function defaultDir(key) {
 return key === "type" || key === "path" || key === "exists" ? "asc" : "desc";
 }
+function isDesktopDialect(value) {
+return value === "win32" || value === "darwin" || value === "linux";
+}
+function dialectFromConfig(config) {
+if (config === null || typeof config !== "object") return "";
+var runtime = config.runtime !== null && typeof config.runtime === "object" ? config.runtime : null;
+if (runtime !== null && isDesktopDialect(runtime.dialect)) return runtime.dialect;
+if (runtime !== null && isDesktopDialect(runtime.platform)) return runtime.platform;
+if (isDesktopDialect(config.dialect)) return config.dialect;
+return "";
+}
+function resolveDialect(explicit) {
+if (typeof explicit === "string" && isDesktopDialect(explicit)) return explicit;
+if (explicit !== null && typeof explicit === "object") {
+var embedded = dialectFromConfig(explicit);
+if (embedded !== "") return embedded;
+}
+if (typeof runtimeConfigInfo === "function") return dialectFromConfig(runtimeConfigInfo());
+return "win32";
+}
+function darwinIdentityKey(path) {
+return String(path === null || path === undefined ? "" : path)
+.normalize("NFD").toUpperCase().normalize("NFD").toLowerCase().normalize("NFD");
+}
+function identityKey(path, dialect) {
+var resolved = resolveDialect(dialect);
+var text = path === null || path === undefined ? "" : String(path);
+if (resolved === "win32") return text.toLowerCase();
+if (resolved === "darwin") return darwinIdentityKey(text);
+return text;
+}
+function emptyDesktopCapabilities(dialect, platform) {
+return {
+dialect: isDesktopDialect(dialect) ? dialect : "",
+platform: typeof platform === "string" ? platform : (isDesktopDialect(dialect) ? dialect : ""),
+backend: "none",
+available: false,
+actions: { open: false, reveal: false, choose: false, openWith: false },
+icons: { app: "none", file: "none" }
+};
+}
+function desktopCapabilities(config) {
+var dialect = dialectFromConfig(config);
+var runtime = config !== null && typeof config === "object" && config.runtime !== null && typeof config.runtime === "object" ? config.runtime : null;
+var platform = runtime !== null && typeof runtime.platform === "string" ? runtime.platform : dialect;
+var none = emptyDesktopCapabilities(dialect, platform);
+if (config === null || typeof config !== "object" || config.desktop === null || typeof config.desktop !== "object") return none;
+var desktop = config.desktop;
+var rawActions = desktop.actions !== null && typeof desktop.actions === "object" ? desktop.actions : {};
+var rawIcons = desktop.icons !== null && typeof desktop.icons === "object" ? desktop.icons : {};
+if (desktop.backend === "win32") {
+if (dialect !== "win32") return none;
+var winAvailable = desktop.available === true;
+return {
+dialect: "win32", platform: platform, backend: "win32", available: winAvailable,
+actions: { open: winAvailable && rawActions.open === true, reveal: winAvailable && rawActions.reveal === true, choose: winAvailable && rawActions.choose === true, openWith: winAvailable && rawActions.openWith === true },
+icons: { app: winAvailable && rawIcons.app === "win32" ? "win32" : "none", file: winAvailable && rawIcons.file === "win32" ? "win32" : "none" }
+};
+}
+if (desktop.backend === "desktopFiles") {
+if (dialect !== "darwin" && dialect !== "linux") return none;
+var posixAvailable = desktop.available === true;
+return {
+dialect: dialect, platform: platform, backend: "desktopFiles", available: posixAvailable,
+actions: {
+open: posixAvailable && rawActions.open === true,
+reveal: posixAvailable && rawActions.reveal === true,
+choose: false,
+openWith: posixAvailable && rawActions.openWith === true
+},
+icons: { app: posixAvailable && rawIcons.app === "host" ? "host" : "none", file: "none" }
+};
+}
+return none;
+}
+function currentDesktopCapabilities() {
+var next = typeof runtimeConfigInfo !== "function" ? legacyWin32Capabilities() : desktopCapabilities(runtimeConfigInfo());
+var previous = currentDesktopCapabilities.last || null;
+if (previous !== null && previous.dialect === next.dialect && previous.platform === next.platform
+&& previous.backend === next.backend && previous.available === next.available
+&& previous.actions.open === next.actions.open && previous.actions.reveal === next.actions.reveal
+&& previous.actions.choose === next.actions.choose && previous.actions.openWith === next.actions.openWith
+&& previous.icons.app === next.icons.app && previous.icons.file === next.icons.file) return previous;
+currentDesktopCapabilities.last = next;
+return next;
+}
+function legacyWin32Capabilities() {
+if (legacyWin32Capabilities.value) return legacyWin32Capabilities.value;
+legacyWin32Capabilities.value = {
+dialect: "win32", platform: "win32", backend: "win32", available: true,
+actions: { open: true, reveal: true, choose: true, openWith: true },
+icons: { app: "win32", file: "win32" }
+};
+return legacyWin32Capabilities.value;
+}
+function desktopCapabilityValue(value) {
+if (value !== null && typeof value === "object") {
+if (value.runtime !== undefined || value.desktop !== undefined) return desktopCapabilities(value);
+if (typeof value.backend === "string" && value.actions && value.icons) return value;
+}
+return currentDesktopCapabilities();
+}
+function validHostAppIcon(icon) {
+if (typeof icon !== "string" || icon.length > 1048576) return "";
+var match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(icon);
+if (match === null || match[1].length % 4 !== 0) return "";
+return match[1].slice(0, 12) === "iVBORw0KGgoA" ? icon : "";
+}
+function appIconSource(app, desktop) {
+var caps = desktop !== undefined && desktop !== null ? desktopCapabilityValue(desktop) : currentDesktopCapabilities();
+if (caps.icons.app === "win32") {
+var id = app !== null && app !== undefined && typeof app === "object" ? app.exe : app;
+return typeof id === "string" && id !== "" ? iconUrl(id) : null;
+}
+if (caps.icons.app === "host" && app !== null && typeof app === "object") {
+var valid = validHostAppIcon(app.icon);
+return valid === "" ? null : valid;
+}
+return null;
+}
 var SECTION_PREFIXES = ["u", "c", "cs", "ms"];
 function sortSpecOf(prefix, usedSort, createdSort, modifiedSort) {
 if (prefix === "u") return usedSort;
@@ -1712,7 +1845,8 @@ extSet: extSet,
 deletedOnly: source.deletedOnly === true,
 inferredOnly: source.inferredOnly === true,
 favouriteOnly: source.favouriteOnly === true,
-favourites: Object.freeze(favouriteList(source.favourites))
+favourites: Object.freeze(favouriteList(source.favourites, source.dialect)),
+dialect: resolveDialect(source.dialect)
 });
 }
 function filterIsActive(conditions) {
@@ -1737,7 +1871,7 @@ var bucket = extSet[owners[i]] || {};
 var keys = Object.keys(bucket).filter(function (name) { return bucket[name] === true; }).sort();
 for (var k = 0; k < keys.length; k += 1) extensions.push(owners[i] + "/" + keys[k]);
 }
-return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true, conditions.favouriteOnly === true]);
+return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true, conditions.favouriteOnly === true, conditions.dialect || ""]);
 }
 function deriveViewState(input) {
 var source = input || {};
@@ -1778,7 +1912,7 @@ emptyStateNeedsConditions: filterActive === true
 function passesTypeFilter(file, conditions) {
 var c = conditions || {};
 var category = String(file.category || "other");
-var ext = extOf(file.name || file.path || "");
+var ext = extOf(file.name || file.path || "", c.dialect);
 var typeSet = c.typeSet;
 var familyWanted = typeSet !== null && typeSet !== undefined && typeSet[category] === true;
 var bucket = (c.extSet || {})[category];
@@ -1792,18 +1926,18 @@ function rowPasses(file, conditions) {
 var c = conditions || {};
 if (c.deletedOnly === true && file.exists !== false) return false;
 if (c.inferredOnly === true && file.created !== "inferred") return false;
-if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
+if (c.favouriteOnly === true && isFavourite(c.favourites, file.path, c.dialect) === false) return false;
 if (passesTypeFilter(file, c) === false) return false;
-return matches(file, c.query);
+return matches(file, c.query, c.dialect);
 }
 function deletedPasses(file, conditions) {
 if (file === null || file === undefined) return false;
 if (file.exists !== false) return false;
 var c = conditions || {};
 if (c.inferredOnly === true && file.created !== "inferred") return false;
-if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
+if (c.favouriteOnly === true && isFavourite(c.favourites, file.path, c.dialect) === false) return false;
 if (passesTypeFilter(file, c) === false) return false;
-return matches(file, c.query);
+return matches(file, c.query, c.dialect);
 }
 function countDeleted(sessions, conditions) {
 var total = 0;
@@ -1819,9 +1953,9 @@ if (file === null || file === undefined) return false;
 if (file.created !== "inferred") return false;
 var c = conditions || {};
 if (c.deletedOnly === true && file.exists !== false) return false;
-if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
+if (c.favouriteOnly === true && isFavourite(c.favourites, file.path, c.dialect) === false) return false;
 if (passesTypeFilter(file, c) === false) return false;
-return matches(file, c.query);
+return matches(file, c.query, c.dialect);
 }
 function countInferred(sessions, conditions) {
 var total = 0;
@@ -1918,11 +2052,11 @@ var extensions = extensionsOf(state);
 for (var k = 0; k < extensions.length; k += 1) out.push(extensions[k]);
 return out;
 }
-function extensionCensus(files, family) {
+function extensionCensus(files, family, dialect) {
 var counts = {};
 (files || []).forEach(function (file) {
 if (family !== null && family !== undefined && String(file.category || "other") !== family) return;
-var ext = extOf(file.name || file.path || "");
+var ext = extOf(file.name || file.path || "", dialect);
 counts[ext] = (counts[ext] || 0) + 1;
 });
 return Object.keys(counts).map(function (ext) {
@@ -2108,8 +2242,8 @@ terms.push({ field: term.field, value: term.value, negated: true, window: parseD
 });
 return terms;
 }
-function fieldValueMatches(file, field, value) {
-if (field === "ext") return extOf(file.name || file.path || "") === value;
+function fieldValueMatches(file, field, value, dialect) {
+if (field === "ext") return extOf(file.name || file.path || "", dialect) === value;
 if (field === "type") return String(file.category || "other").toLowerCase() === value;
 if (field === "session") {
 var id = String(file.sessionId || "").toLowerCase();
@@ -2118,7 +2252,7 @@ return id.indexOf(value) >= 0 || title.indexOf(value) >= 0;
 }
 return false;
 }
-function matches(file, query) {
+function matches(file, query, dialect) {
 var plan = queryPlan(query);
 var free = plan.free;
 var negated = plan.negated;
@@ -2140,7 +2274,7 @@ var wanted = plan.fields[fields[f]];
 if (wanted.length === 0) continue;
 var found = false;
 for (var v = 0; v < wanted.length && found === false; v += 1) {
-found = fieldValueMatches(file, fields[f], wanted[v]);
+found = fieldValueMatches(file, fields[f], wanted[v], dialect);
 }
 if (found === false) return false;
 }
@@ -2159,7 +2293,7 @@ continue;
 }
 if (term.field === null) {
 if (haystack.indexOf(term.value) >= 0) return false;
-} else if (fieldValueMatches(file, term.field, term.value)) {
+} else if (fieldValueMatches(file, term.field, term.value, dialect)) {
 return false;
 }
 }
@@ -2179,48 +2313,63 @@ if (a === null) return b;
 if (b === null) return a;
 return a > b ? a : b;
 }
-function favouriteList(raw) {
+function favouriteList(raw, dialect) {
 var out = [];
 if (!raw) return out;
+var resolved = resolveDialect(dialect);
 var source = typeof raw === "string" ? [raw] : (raw.length === undefined ? [] : raw);
 for (var i = 0; i < source.length; i += 1) {
 var entry = source[i];
 if (typeof entry !== "string" || entry === "") continue;
-var key = entry.toLowerCase();
+var key = identityKey(entry, resolved);
 if (out.indexOf(key) < 0) out.push(key);
 }
 return out;
 }
-function isFavourite(list, path) {
+function isFavourite(list, path, dialect) {
 if (typeof path !== "string" || path === "") return false;
-var key = path.toLowerCase();
-var normalized = favouriteList(list);
+var resolved = resolveDialect(dialect);
+var key = identityKey(path, resolved);
+var normalized = favouriteList(list, resolved);
 for (var i = 0; i < normalized.length; i += 1) {
 if (normalized[i] === key) return true;
 }
 return false;
 }
-function withFavourite(list, path, on) {
-if (typeof path !== "string" || path === "") return favouriteList(list);
-var key = path.toLowerCase();
-var normalized = favouriteList(list).filter(function (entry) { return entry !== key; });
+function withFavourite(list, path, on, dialect) {
+var resolved = resolveDialect(dialect);
+if (typeof path !== "string" || path === "") return favouriteList(list, resolved);
+var key = identityKey(path, resolved);
+var normalized = favouriteList(list, resolved).filter(function (entry) { return entry !== key; });
 if (on === true) normalized.unshift(key);
 return normalized;
 }
-function noteOf(notes, path) {
+function noteOf(notes, path, dialect) {
 if (!notes || typeof notes !== "object" || typeof path !== "string" || path === "") return "";
-var key = path.toLowerCase();
+var key = identityKey(path, resolveDialect(dialect));
 var text = notes[key];
 return typeof text === "string" ? text : "";
 }
-function withNote(notes, path, text) {
+function canonicalNotes(notes, dialect) {
+var resolved = resolveDialect(dialect);
 var next = {};
-var key = typeof path === "string" ? path.toLowerCase() : "";
 var source = notes && typeof notes === "object" ? notes : {};
 for (var name in source) {
 if (!Object.prototype.hasOwnProperty.call(source, name)) continue;
 if (typeof source[name] !== "string" || source[name] === "") continue;
-next[name.toLowerCase()] = source[name];
+next[identityKey(name, resolved)] = source[name];
+}
+return next;
+}
+function withNote(notes, path, text, dialect) {
+var resolved = resolveDialect(dialect);
+var next = {};
+var key = typeof path === "string" ? identityKey(path, resolved) : "";
+var source = notes && typeof notes === "object" ? notes : {};
+for (var name in source) {
+if (!Object.prototype.hasOwnProperty.call(source, name)) continue;
+if (typeof source[name] !== "string" || source[name] === "") continue;
+next[identityKey(name, resolved)] = source[name];
 }
 if (key !== "") {
 var trimmed = typeof text === "string" ? text.replace(/\s+$/, "") : "";
@@ -2230,7 +2379,9 @@ else next[key] = trimmed;
 return next;
 }
 function hydrateSessions(sessions) {
+var dialect = arguments.length > 1 ? arguments[1] : undefined;
 var list = Array.isArray(sessions) ? sessions : [];
+var resolved = resolveDialect(dialect);
 for (var index = 0; index < list.length; index += 1) {
 var session = list[index];
 if (session === null || session === undefined) continue;
@@ -2241,23 +2392,51 @@ for (var f = 0; f < files.length; f += 1) {
 var row = files[f];
 if (row === null || row === undefined) continue;
 var path = String(row.path || "");
-if (row.name === undefined || row.name === "") row.name = baseOf(path);
-if (row.rel === undefined || row.rel === null) row.rel = relOf(path, cwd);
+if (resolved !== "") {
+if (row.name === undefined || row.name === "") row.name = baseOf(path, resolved);
+if (row.rel === undefined || row.rel === null) row.rel = relOf(path, cwd, resolved);
+}
 if (row.sessionId === undefined || row.sessionId === "") row.sessionId = sessionId;
 }
 }
 return list;
 }
-function baseOf(path) {
+function baseOf(path, dialect) {
 var text = String(path || "");
-var cut = Math.max(text.lastIndexOf("\\"), text.lastIndexOf("/"));
+var cut = resolveDialect(dialect) === "win32" ? Math.max(text.lastIndexOf("\\"), text.lastIndexOf("/")) : text.lastIndexOf("/");
 return cut >= 0 ? text.slice(cut + 1) : text;
 }
-function relOf(path, cwd) {
-var text = String(path || "");
-if (cwd === "") return text;
+function relOf(path, cwd, dialect) {
+var resolved = resolveDialect(dialect);
+if (resolved === "win32") {
+var text = String(path === null || path === undefined ? "" : path);
+if (typeof cwd !== "string" || !cwd) return text;
 var prefix = cwd.charAt(cwd.length - 1) === "\\" ? cwd : cwd + "\\";
 return text.toLowerCase().indexOf(prefix.toLowerCase()) === 0 ? text.slice(prefix.length) : text;
+}
+if (typeof path !== "string" || path.charAt(0) !== "/") return path;
+if (typeof cwd !== "string" || cwd.charAt(0) !== "/" || path === "/") return path;
+var normalizedCwd = normalizePosixClient(cwd);
+if (normalizedCwd === "") return path;
+var idParts = path.replace(/\/+$/, "").split("/").slice(1);
+var baseParts = normalizedCwd === "/" ? [] : normalizedCwd.split("/").slice(1);
+if (idParts.length <= baseParts.length) return path;
+for (var partIndex = 0; partIndex < baseParts.length; partIndex += 1) {
+if (identityKey(idParts[partIndex], resolved) !== identityKey(baseParts[partIndex], resolved)) return path;
+}
+return idParts.slice(baseParts.length).join("/");
+}
+function normalizePosixClient(input) {
+if (typeof input !== "string" || input.indexOf("\0") >= 0 || input.charAt(0) !== "/") return "";
+var raw = input.split("/");
+var parts = [];
+for (var i = 0; i < raw.length; i += 1) {
+var part = raw[i];
+if (part === "" || part === ".") continue;
+if (part === "..") { if (parts.length > 0) parts.pop(); continue; }
+parts.push(part);
+}
+return "/" + parts.join("/");
 }
 function isCreatedRow(file) {
 if (file === null || file === undefined) return false;
@@ -2323,13 +2502,17 @@ var hours = Math.round(minutes / 60);
 if (hours < 24) return { unit: "hours", n: hours };
 return { unit: "hours", n: hours };
 }
-function extOf(path) {
+function extOf(path, dialect) {
 var name = String(path || "");
-var slash = Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\"));
+var resolved = resolveDialect(dialect);
+var slash = resolved === "win32" ? Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) : name.lastIndexOf("/");
 var base = slash >= 0 ? name.slice(slash + 1) : name;
 var dot = base.lastIndexOf(".");
 if (dot <= 0 || dot === base.length - 1) return "";
-return base.slice(dot + 1).toLowerCase();
+var ext = base.slice(dot + 1);
+if (resolved === "win32") return ext.toLowerCase();
+if (!/^[A-Za-z0-9_+-]{1,16}$/.test(ext)) return "";
+return ext.toLowerCase();
 }
 var BINARY_PREVIEW_EXTS = {
 pdf: true, doc: true, docx: true, odt: true, rtf: true, epub: true,
@@ -2341,11 +2524,11 @@ exe: true, dll: true, so: true, dylib: true, bin: true, o: true, obj: true,
 lib: true, a: true, pdb: true, msi: true, deb: true, rpm: true,
 class: true, pyc: true, wasm: true, gz: true, tgz: true
 };
-function isBinaryPreviewFile(file) {
+function isBinaryPreviewFile(file, dialect) {
 if (file === null || file === undefined) return false;
 var category = String(file.category || "").toLowerCase();
 if (category === "image" || category === "media" || category === "archive" || category === "binary") return true;
-var ext = extOf(file.path || file.name || "");
+var ext = extOf(file.path || file.name || "", dialect);
 return BINARY_PREVIEW_EXTS[ext] === true;
 }
 function isPreviewableVia(via) {
@@ -2355,19 +2538,22 @@ function AppIcon(props) {
 var label = String(props.label || "?");
 var sum = 0;
 for (var i = 0; i < label.length; i++) sum = (sum + label.charCodeAt(i)) % APP_BADGE.length;
+var desktop = props.desktop && props.desktop.icons ? props.desktop : currentDesktopCapabilities();
+var src = appIconSource({ exe: props.exe, icon: props.icon }, desktop);
 var badge = react.createElement("span", {
 style: {
 position: "absolute", inset: 0, borderRadius: "3px", background: APP_BADGE[sum], color: "#fff",
 fontSize: "10px", lineHeight: "16px", textAlign: "center", fontWeight: 600,
-display: props.exe ? "none" : "block"
+display: src ? "none" : "block"
 }
 }, label.slice(0, 1));
-if (!props.exe) return react.createElement("span", { style: S.appIcon }, badge);
+if (!src) return react.createElement("span", { style: S.appIcon }, badge);
 var image = react.createElement("img", {
-src: iconUrl(props.exe),
+src: src,
 alt: "",
 width: 16,
 height: 16,
+"data-app-icon-source": desktop.icons.app,
 style: { position: "relative", width: "16px", height: "16px", objectFit: "contain", display: "block" },
 onError: function (event) {
 event.currentTarget.style.display = "none";
@@ -2472,14 +2658,33 @@ if (value === "") return "";
 if (value.length <= 3) return value;
 return value.slice(0, 2);
 }
+function PosixFileGlyph(props) {
+var size = props.size || 16;
+return react.createElement("svg", {
+width: size,
+height: size,
+viewBox: "0 0 16 16",
+"aria-hidden": "true",
+focusable: "false",
+"data-file-glyph": "tier-c",
+style: { display: "block", flex: "0 0 auto", color: categoryColor(props.category) || "currentColor" }
+},
+react.createElement("path", { d: "M3.5 1.5h5.6l3.4 3.4v9.6h-9z", fill: "currentColor", fillOpacity: "0.18", stroke: "currentColor", strokeWidth: "1.2", strokeLinejoin: "round" }),
+react.createElement("path", { d: "M9 1.5v3.5h3.5", fill: "none", stroke: "currentColor", strokeWidth: "1.2", strokeLinejoin: "round" }),
+react.createElement("circle", { cx: "8", cy: "10.4", r: "1.55", fill: "currentColor" })
+);
+}
 function FileGlyph(props) {
 useStyles();
 var ext = String(props.ext || "").toLowerCase();
 var size = props.size || 16;
-var primitives = dshPrimitives();
 var state = react.useState(ext === "" ? "fallback" : "image");
 var mode = state[0];
 var setMode = state[1];
+var desktop = props.desktop && props.desktop.icons ? props.desktop : currentDesktopCapabilities();
+var nativeFileIcons = desktop.icons.file === "win32";
+if (!nativeFileIcons) return react.createElement(PosixFileGlyph, { category: props.category, size: size });
+var primitives = dshPrimitives();
 if (primitives !== null) {
 return react.createElement(primitives.FileTypeIcon, {
 path: props.path || props.name || "",
@@ -2517,6 +2722,7 @@ useStyles();
 var file = props.file;
 var open = function () { props.onOpen(file); };
 var missing = file.exists === false;
+var desktop = props.desktop && props.desktop.icons ? props.desktop : currentDesktopCapabilities();
 var rowStyle = props.parity === 1 ? Object.assign({}, S.row, S.rowAlt) : S.row;
 return react.createElement("div", {
 style: missing ? Object.assign({}, rowStyle, S.rowMissing) : rowStyle,
@@ -2555,7 +2761,7 @@ props.onMenu(event, file);
 },
 title: file.path + (missing ? t("row.missingSuffix") : "") + t("row.hoverHint") + t("row.keyboardHint")
 },
-react.createElement(FileGlyph, { ext: extOf(file.name || file.path), path: file.path, name: file.name, category: file.category, size: 16 }),
+react.createElement(FileGlyph, { ext: extOf(file.name || file.path, desktop.dialect || undefined), path: file.path, name: file.name, category: file.category, size: 16, desktop: desktop }),
 react.createElement("span", { style: S.name, title: file.name }, highlight(file.name, props.query)),
 file.created === "confirmed" ? react.createElement("span", {
 style: S.createdTag,
@@ -2793,6 +2999,7 @@ return next;
 });
 };
 var rowsOf = function (prefix, list, open, rendered) {
+var rowDialect = props.desktop ? props.desktop.dialect : undefined;
 var reachable = rowsReachable(open, rendered);
 var sort = sortSpecOf(prefix, props.usedSort, props.createdSort, props.modifiedSort);
 var mode = rowModeOf(prefix);
@@ -2815,8 +3022,9 @@ onMenu: props.onMenu,
 onFocusIndex: setActiveRow,
 onMove: moveRow,
 onEdge: edgeRow,
-favourite: isFavourite(props.favourites, file.path),
-note: noteOf(props.notes, file.path)
+desktop: props.desktop,
+favourite: isFavourite(props.favourites, file.path, rowDialect),
+note: noteOf(props.notes, file.path, rowDialect)
 });
 });
 if (sorted.length > limit) {
@@ -3028,7 +3236,7 @@ props.onPick(entry.action);
 },
 onKeyDown: onActivate(function () { props.onPick(entry.action); })
 },
-entry.iconLabel ? h(AppIcon, { label: entry.iconLabel, exe: entry.iconExe }) : null,
+entry.iconLabel ? h(AppIcon, { label: entry.iconLabel, exe: entry.iconExe, icon: entry.icon, desktop: props.desktop }) : null,
 h("span", { style: { flex: 1 } }, entry.label),
 entry.current === true ? h("span", { style: { color: S.checkMark } }, "✓") : null
 );
@@ -3546,29 +3754,38 @@ invalidateRev: function (target) { revRef.current[target] = undefined; }
 };
 }
 function useAnnotations() {
-var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", [])); });
+var dialect = resolveDialect();
+var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", []), dialect); });
 var favourites = favouritesState[0];
 var setFavourites = favouritesState[1];
-var notesState = react.useState(function () { return loadPref("notes", {}) || {}; });
+var notesState = react.useState(function () { return canonicalNotes(loadPref("notes", {}) || {}, dialect); });
 var notes = notesState[0];
 var setNotes = notesState[1];
+react.useEffect(function () {
+if (typeof onRuntimeConfig !== "function") return undefined;
+return onRuntimeConfig(function () {
+var next = resolveDialect();
+setFavourites(function (previous) { return favouriteList(previous, next); });
+setNotes(function (previous) { return canonicalNotes(previous, next); });
+});
+}, []);
 react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
 react.useEffect(function () { savePref("notes", notes); }, [notes]);
 var importAnnotations = function (text, knownPaths) {
-var data = annotationsFromJson(text);
+var data = annotationsFromJson(text, dialect);
 if (data === null) return null;
 var known = typeof knownPaths === "function" ? knownPaths : function () { return true; };
 var unmatched = 0;
 var nextFavourites = favourites.slice();
 data.favourites.forEach(function (path) {
 if (known(path) === false) unmatched += 1;
-nextFavourites = withFavourite(nextFavourites, path, true);
+nextFavourites = withFavourite(nextFavourites, path, true, dialect);
 });
 var nextNotes = {};
 Object.keys(notes).forEach(function (path) { if (notes[path] !== "") nextNotes[path] = notes[path]; });
 Object.keys(data.notes).forEach(function (path) {
 if (known(path) === false) unmatched += 1;
-nextNotes = withNote(nextNotes, path, data.notes[path]);
+nextNotes = withNote(nextNotes, path, data.notes[path], dialect);
 });
 setFavourites(nextFavourites);
 setNotes(nextNotes);
@@ -3583,14 +3800,14 @@ return {
 favourites: favourites,
 notes: notes,
 toggleFavourite: function (path) {
-var marked = isFavourite(favourites, path) === false;
-setFavourites(withFavourite(favourites, path, marked));
+var marked = isFavourite(favourites, path, dialect) === false;
+setFavourites(withFavourite(favourites, path, marked, dialect));
 return marked;
 },
-setNote: function (path, text) { setNotes(withNote(notes, path, text)); },
-isFavourite: function (path) { return isFavourite(favourites, path); },
-noteOf: function (path) { return noteOf(notes, path); },
-exportJson: function () { return annotationsToJson(favourites, notes); },
+setNote: function (path, text) { setNotes(withNote(notes, path, text, dialect)); },
+isFavourite: function (path) { return isFavourite(favourites, path, dialect); },
+noteOf: function (path) { return noteOf(notes, path, dialect); },
+exportJson: function () { return annotationsToJson(favourites, notes, dialect); },
 importAnnotations: importAnnotations
 };
 }
@@ -4142,10 +4359,11 @@ var stamp = fmtTime(now || Date.now()).replace(/[^0-9]/g, "");
 var ext = format === "csv" ? "csv" : format === "md" ? "md" : format === "json" ? "json" : "txt";
 return "doc-ledger-" + (scope === "all" ? "all" : "current") + "-" + (stamp || "export") + "." + ext;
 }
-function annotationsToJson(favourites, notes) {
-var favs = favouriteList(favourites);
+function annotationsToJson(favourites, notes, dialect) {
+var resolved = resolveDialect(dialect);
+var favs = favouriteList(favourites, resolved);
 var pairs = [];
-var source = notes && typeof notes === "object" ? notes : {};
+var source = canonicalNotes(notes, resolved);
 Object.keys(source).forEach(function (path) {
 if (typeof source[path] !== "string" || source[path] === "") return;
 pairs.push({ path: path, text: source[path] });
@@ -4154,7 +4372,8 @@ favs.sort();
 pairs.sort(function (a, b) { return a.path < b.path ? -1 : a.path > b.path ? 1 : 0; });
 return JSON.stringify({ version: 1, favourites: favs, notes: pairs }, null, 2) + "\n";
 }
-function annotationsFromJson(text) {
+function annotationsFromJson(text, dialect) {
+var resolved = resolveDialect(dialect);
 var parsed = null;
 try {
 parsed = JSON.parse(String(text === null || text === undefined ? "" : text));
@@ -4162,13 +4381,13 @@ parsed = JSON.parse(String(text === null || text === undefined ? "" : text));
 return null;
 }
 if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-var favs = favouriteList(parsed.favourites);
+var favs = favouriteList(parsed.favourites, resolved);
 var notes = {};
 var invalid = 0;
 var rawNotes = parsed.notes;
 var addNote = function (path, value) {
 if (typeof path !== "string" || path === "" || typeof value !== "string" || value.trim() === "") return;
-notes[path.toLowerCase()] = value;
+notes[identityKey(path, resolved)] = value;
 };
 if (Array.isArray(rawNotes)) {
 rawNotes.forEach(function (pair) {
@@ -4189,6 +4408,23 @@ var hostPreviewReady = options.hostPreviewReady;
 var hostPreviewOpen = options.hostPreviewOpen;
 var sessionId = options.sessionId;
 var narrow = options.narrow === true;
+var runtimeConfig = typeof runtimeConfigInfo === "function" ? runtimeConfigInfo() : null;
+var desktopNow = function () {
+return typeof options.getDesktop === "function" ? desktopCapabilityValue(options.getDesktop()) : currentDesktopCapabilities();
+};
+var normalizeApps = function (list, caps) {
+var out = [];
+if (!caps || !caps.actions || caps.actions.openWith !== true || caps.actions.open !== true) return out;
+var source = Array.isArray(list) ? list : [];
+for (var index = 0; index < source.length; index += 1) {
+var app = source[index];
+if (app === null || typeof app !== "object") continue;
+var id = typeof app.id === "string" && app.id !== "" ? app.id : (typeof app.exe === "string" && app.exe !== "" ? app.exe : "");
+if (id === "") continue;
+out.push({ app: app, id: id, exe: typeof app.exe === "string" && app.exe !== "" ? app.exe : id });
+}
+return out;
+};
 var previewState = react.useState(null);
 var preview = previewState[0];
 var setPreview = previewState[1];
@@ -4205,6 +4441,22 @@ var menuState = react.useState(false);
 var previewMenu = menuState[0];
 var setPreviewMenu = menuState[1];
 var modalOpen = preview !== null;
+react.useEffect(function () {
+if (preview === null) return;
+var caps = desktopNow();
+if (!caps.actions || caps.actions.openWith !== true || caps.actions.open !== true) {
+setPreviewApps([]);
+setPreviewMenu(false);
+return;
+}
+setPreviewApps(function (list) { return normalizeApps(list, caps); });
+}, [runtimeConfig, preview]);
+react.useEffect(function () {
+if (previewMenu !== true) return;
+var caps = desktopNow();
+var actions = caps.actions || {};
+if (actions.choose !== true && actions.reveal !== true && !(actions.open === true && actions.openWith === true)) setPreviewMenu(false);
+}, [runtimeConfig, previewMenu]);
 react.useEffect(function () {
 if (modalOpen !== true) return undefined;
 var previous = document.activeElement;
@@ -4289,13 +4541,21 @@ previewToken.current = token;
 setPreview({ file: file, path: file.path, name: file.name, status: "loading" });
 setPreviewMenu(false);
 setPreviewApps([]);
+var caps = desktopNow();
+if (caps.actions && caps.actions.openWith === true && caps.actions.open === true) {
 getJson("/api/openwith?path=" + encodeURIComponent(file.path)).then(function (payload) {
 if (previewToken.current !== token) return;
-setPreviewApps(payload.apps || []);
+var currentCaps = desktopNow();
+if (!currentCaps.actions || currentCaps.actions.openWith !== true || currentCaps.actions.open !== true) {
+setPreviewApps([]);
+return;
+}
+setPreviewApps(normalizeApps(payload && payload.apps, currentCaps));
 }).catch(function () {
 if (previewToken.current !== token) return;
 setPreviewApps([]);
 });
+}
 loadPreviewBody(file, token);
 };
 var refreshPreview = function () {
@@ -4315,12 +4575,20 @@ if (node !== null) node.scrollTop = scrollTop;
 var renderModal = function () {
 if (preview === null) return null;
 var h = react.createElement;
+var caps = desktopNow();
+var actions = caps.actions || {};
+var canOpen = actions.open === true;
+var canOpenWith = canOpen && actions.openWith === true;
+var offeredApps = canOpenWith ? normalizeApps(previewApps, caps) : [];
 var defaultApp = null;
-for (var appIndex = 0; appIndex < previewApps.length; appIndex++) {
-if (previewApps[appIndex].isDefault) { defaultApp = previewApps[appIndex]; break; }
+for (var appIndex = 0; appIndex < offeredApps.length; appIndex++) {
+if (offeredApps[appIndex].app.isDefault) { defaultApp = offeredApps[appIndex]; break; }
 }
-var defaultLabel = defaultApp !== null ? defaultApp.label : t("preview.defaultApp");
-var binary = preview.binary === true || isBinaryPreviewFile(preview.file || {});
+var defaultLabel = defaultApp !== null
+? (typeof defaultApp.app.label === "string" && defaultApp.app.label !== "" ? defaultApp.app.label : defaultApp.id)
+: t("preview.defaultApp");
+var showNativeMenu = canOpenWith || actions.choose === true || actions.reveal === true;
+var binary = preview.binary === true || isBinaryPreviewFile(preview.file || {}, caps.dialect || undefined);
 var binaryFamily = preview.file && preview.file.category
 ? categoryLabel(preview.file.category) : t("category.binary");
 var metaBits = [];
@@ -4403,44 +4671,46 @@ first.focus();
 h("div", { style: S.modalHead },
 h("span", { style: S.cardTitle, title: preview.path }, preview.name),
 h("div", { style: S.headActions },
-h("div", { style: S.split },
-h("button", {
+showNativeMenu ? h("div", { style: S.split },
+canOpen ? h("button", {
 style: S.splitMain,
 title: t("preview.openWith", { app: defaultLabel }),
 "aria-label": t("preview.openWith", { app: defaultLabel }),
 onClick: function () { act({ kind: "open", file: preview, app: "" }); }
 },
-defaultApp !== null ? h(AppIcon, { label: defaultApp.label, exe: defaultApp.exe }) : null,
+defaultApp !== null ? h(AppIcon, { label: defaultLabel, exe: defaultApp.exe, icon: defaultApp.app.icon, desktop: caps }) : null,
 narrow === true ? null : h("span", null, t("preview.openWith", { app: defaultLabel }))
-),
-h("button", {
+) : null,
+showNativeMenu ? h("button", {
 style: S.splitArrow,
-title: t("preview.chooseOther"),
-"aria-label": t("preview.chooseOther"),
+title: actions.choose === true ? t("preview.chooseOther") : t("preview.moreActions"),
+"aria-label": actions.choose === true ? t("preview.chooseOther") : t("preview.moreActions"),
 "aria-haspopup": "menu",
 "aria-expanded": previewMenu === true,
 onClick: function (event) { event.stopPropagation(); setPreviewMenu(!previewMenu); }
-}, "\u25be"),
-previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
-previewApps.length === 0 ? h("div", { style: S.menuLabel }, t("menu.noApps")) : null,
-previewApps.map(function (app) {
+}, "\u25be") : null,
+showNativeMenu && previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
+canOpenWith && offeredApps.length === 0 ? h("div", { style: S.menuLabel }, t("menu.noApps")) : null,
+canOpenWith ? offeredApps.map(function (entry) {
+var app = entry.app;
+var appLabel = typeof app.label === "string" && app.label !== "" ? app.label : entry.id;
 return h("div", {
-key: app.exe,
+key: entry.id,
 style: S.menuItem,
-title: app.exe,
+title: entry.exe,
 role: "menuitem",
 tabIndex: 0,
 onFocus: ringOnEphemeral,
 onBlur: ringOff,
-onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }),
-onClick: function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }
+onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: entry.id }); }),
+onClick: function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: entry.id }); }
 },
-h(AppIcon, { label: app.label, exe: app.exe }),
-h("span", { style: { flex: 1 } }, app.label + (app.isDefault ? t("menu.default") : ""))
+h(AppIcon, { label: appLabel, exe: entry.exe, icon: app.icon, desktop: caps }),
+h("span", { style: { flex: 1 } }, appLabel + (app.isDefault ? t("menu.default") : ""))
 );
-}),
-h("div", { style: S.menuSep }),
-h("div", {
+}) : null,
+canOpenWith && (actions.choose === true || actions.reveal === true) ? h("div", { style: S.menuSep }) : null,
+actions.choose === true ? h("div", {
 style: S.menuItem,
 role: "menuitem",
 tabIndex: 0,
@@ -4448,8 +4718,8 @@ onFocus: ringOnEphemeral,
 onBlur: ringOff,
 onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }),
 onClick: function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }
-}, t("menu.chooseOther")),
-h("div", {
+}, t("menu.chooseOther")) : null,
+actions.reveal === true ? h("div", {
 style: S.menuItem,
 role: "menuitem",
 tabIndex: 0,
@@ -4457,9 +4727,9 @@ onFocus: ringOnEphemeral,
 onBlur: ringOff,
 onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }),
 onClick: function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }
-}, t("menu.reveal"))
+}, t("menu.reveal")) : null
 ) : null
-),
+) : null,
 hostPreviewReady() && preview.file !== null && preview.file !== undefined && preview.file.exists !== false ? h("button", {
 style: binary === true ? Object.assign({}, S.buttonOn || S.button, { fontWeight: 700 }) : S.button,
 title: binary === true ? t("preview.hostOnlyTitle") : t("preview.sidebarTitle"),
@@ -4519,10 +4789,15 @@ closePreviewMenu: function () { setPreviewMenu(false); }
 function menuItemsForFile(file, apps, options) {
 var opts = options || {};
 var list = Array.isArray(apps) ? apps : [];
+var desktop = desktopCapabilityValue(opts.desktop);
+var actions = desktop.actions || {};
 var verified = file !== null && file !== undefined && isPreviewableVia(file.via);
 var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && verified === true;
-var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
+var binary = isBinaryPreviewFile(file, desktop.dialect || undefined) && file !== null && file !== undefined && file.exists !== false;
 var items = [];
+var addSep = function () {
+if (items.length > 0 && items[items.length - 1].sep !== true) items.push({ sep: true });
+};
 if (canHost && binary === false) {
 items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
 } else if (file !== null && file !== undefined && file.exists !== false && verified !== true) {
@@ -4536,7 +4811,7 @@ title: binary ? t("menu.hostPreviewBinaryDetail") : t("menu.quickDetail"),
 action: { kind: "quick", file: file }
 });
 }
-items.push({ sep: true });
+addSep();
 items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
 items.push({
 label: (opts.isFavourite(file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
@@ -4548,26 +4823,44 @@ label: t("menu.note") + (opts.noteOf(file.path) !== "" ? t("menu.noteHas") : "")
 title: t("menu.noteTitle"),
 action: { kind: "note", file: file }
 });
-items.push({ sep: true });
+var canOpen = actions.open === true;
+if (actions.openWith === true) {
+addSep();
 items.push({ label: t("menu.openWith"), title: t("menu.openWithGroupTitle"), labelOnly: true });
-if (list.length === 0) {
+var offeredApps = [];
+if (canOpen) {
+list.forEach(function (app) {
+if (app === null || typeof app !== "object") return;
+var appId = typeof app.id === "string" && app.id !== "" ? app.id : (typeof app.exe === "string" && app.exe !== "" ? app.exe : "");
+if (appId === "") return;
+offeredApps.push({ app: app, id: appId, label: typeof app.label === "string" && app.label !== "" ? app.label : appId });
+});
+}
+if (offeredApps.length === 0) {
 items.push({ label: t("menu.noApps"), labelOnly: true });
 }
-list.forEach(function (app) {
-items.push({
-label: app.label + (app.isDefault ? t("menu.default") : ""),
-iconLabel: app.label,
-iconExe: app.exe,
-action: { kind: "open", file: file, app: app.exe }
+offeredApps.forEach(function (entry) {
+var app = entry.app;
+var item = {
+label: entry.label + (app.isDefault ? t("menu.default") : ""),
+iconLabel: entry.label,
+iconExe: typeof app.exe === "string" && app.exe !== "" ? app.exe : entry.id,
+action: { kind: "open", file: file, app: entry.id }
+};
+if (desktop.icons.app === "host" && validHostAppIcon(app.icon) !== "") item.icon = app.icon;
+items.push(item);
 });
-});
+}
 if (file.exists === false) {
-items.push({ sep: true });
+addSep();
 items.push({ label: t("menu.recheck"), title: t("menu.recheckDetail"), action: { kind: "restat", file: file } });
 }
-items.push({ sep: true });
-items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
-items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
+if (actions.choose === true || actions.reveal === true) {
+addSep();
+if (actions.choose === true) items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
+if (actions.reveal === true) items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
+}
+addSep();
 items.push({ label: t("menu.copyFullPath"), action: { kind: "copy", file: file } });
 return items;
 }
@@ -4662,7 +4955,7 @@ var onVisibility = function () { setHidden(document.visibilityState === "hidden"
 document.addEventListener("visibilitychange", onVisibility);
 return function () { document.removeEventListener("visibilitychange", onVisibility); };
 }, []);
-var BUILD_TAG = "2026-12-15 17:17";
+var BUILD_TAG = "2026-12-17 19:54";
 var themeState = react.useState(function () { return loadPref("styleTheme", "card"); });
 var theme = themeState[0];
 var setTheme = themeState[1];
@@ -4758,7 +5051,8 @@ act: function (action) { act(action); },
 hostPreviewReady: function () { return hostPreviewReady(); },
 hostPreviewOpen: function (file, id) { return hostPreviewOpen(file, id); },
 sessionId: sessionId,
-narrow: narrow
+narrow: narrow,
+getDesktop: function () { return currentDesktopCapabilities(); }
 });
 var preview = previewModal.preview;
 var previewRef = previewModal.previewRef;
@@ -4869,12 +5163,13 @@ return;
 var reader = new FileReader();
 reader.onload = function () {
 reset();
+var importDialect = resolveDialect();
 var knownPaths = function (path) {
-var key = String(path).toLowerCase();
+var key = identityKey(path, importDialect);
 for (var i = 0; i < sessions.length; i += 1) {
 var files = (sessions[i] && sessions[i].files) || [];
 for (var j = 0; j < files.length; j += 1) {
-if (String((files[j] && files[j].path) || "").toLowerCase() === key) return true;
+if (identityKey((files[j] && files[j].path) || "", importDialect) === key) return true;
 }
 }
 return false;
@@ -4946,7 +5241,7 @@ items: [
 };
 var openDefault = function (file) {
 if (file !== null && file !== undefined && file.exists !== false && hostPreviewOpen(file, sessionId)) return;
-if (isBinaryPreviewFile(file) && file.exists !== false) {
+if (isBinaryPreviewFile(file, resolveDialect()) && file.exists !== false) {
 notify(t("toast.hostPreviewUnavailable"), "error");
 return;
 }
@@ -5016,7 +5311,7 @@ return;
 }
 if (action.kind === "preview") { openDefault(file); return; }
 if (action.kind === "quick") {
-if (isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false) {
+if (isBinaryPreviewFile(file, resolveDialect()) && file !== null && file !== undefined && file.exists !== false) {
 if (hostPreviewOpen(file, sessionId) !== true) notify(t("toast.hostPreviewUnavailable"), "error");
 return;
 }
@@ -5036,10 +5331,22 @@ var invoker = menu !== null && menu !== undefined && menu.returnFocus
 editNote(file, invoker);
 return;
 }
-var mode = action.kind === "reveal" ? "reveal" : (action.kind === "choose" ? "choose" : "open");
+var mode = action.kind === "reveal" || action.kind === "choose" || action.kind === "open" ? action.kind : "";
+if (mode === "") return;
+var desktopCaps = currentDesktopCapabilities();
+var desktopActions = desktopCaps.actions || {};
+var allowed = mode === "reveal" ? desktopActions.reveal === true
+: mode === "choose" ? desktopActions.choose === true
+: desktopActions.open === true && (!action.app || desktopActions.openWith === true);
+if (!allowed) {
+if (mode === "reveal") notify(t("toast.locateUnavailable"), "error");
+else if (mode === "choose") notify(t("toast.chooseUnavailable"), "error");
+else notify(t("toast.openUnavailable"), "error");
+return;
+}
 var suffix = action.app ? "&app=" + encodeURIComponent(action.app) : "";
 postJson("/api/open?mode=" + mode + "&path=" + encodeURIComponent(file.path) + suffix).then(function () {
-notify(mode === "reveal" ? t("toast.located") : (mode === "choose" ? t("toast.openWith") : t("toast.opened")));
+notify(mode === "reveal" ? t("toast.locateRequested") : (mode === "choose" || action.app ? t("toast.openWithRequested") : t("toast.openRequested")));
 }).catch(function (error) {
 notify(String((error && error.message) || error), "error");
 });
@@ -5086,10 +5393,12 @@ return Object.assign({}, item, { action: { kind: "sort", target: target, key: it
 });
 };
 var buildFileItems = function (file, list) {
+var desktop = currentDesktopCapabilities();
 return menuItemsForFile(file, list, {
 hostPreviewReady: hostPreviewReady,
-isFavourite: function (path) { return isFavourite(favourites, path); },
-noteOf: function (path) { return noteOf(notes, path); }
+desktop: desktop,
+isFavourite: function (path) { return isFavourite(favourites, path, desktop.dialect); },
+noteOf: function (path) { return noteOf(notes, path, desktop.dialect); }
 });
 };
 var openFileMenu = function (event, file) {
@@ -5104,7 +5413,11 @@ fullPath: file.path,
 returnFocus: event.currentTarget,
 items: buildFileItems(file, [])
 });
+var desktopCaps = currentDesktopCapabilities();
+if (!desktopCaps.actions || desktopCaps.actions.openWith !== true || desktopCaps.actions.open !== true) return;
 getJson("/api/openwith?path=" + encodeURIComponent(file.path)).then(function (payload) {
+var currentCaps = currentDesktopCapabilities();
+if (!currentCaps.actions || currentCaps.actions.openWith !== true || currentCaps.actions.open !== true) return;
 setMenu(function (previous) {
 if (previous === null || previous === undefined || previous.fullPath !== file.path) return previous;
 return Object.assign({}, previous, { items: buildFileItems(file, payload.apps || []) });
@@ -5233,7 +5546,7 @@ notify(String(text).trim() === "" ? t("toast.noteCleared") : t("toast.noteSaved"
 var editNote = function (file, returnFocus) {
 var invoker = returnFocus !== null && returnFocus !== undefined
 ? returnFocus : document.activeElement;
-noteEditor.open(file, noteOf(notes, file.path), invoker);
+noteEditor.open(file, noteOf(notes, file.path, resolveDialect()), invoker);
 };
 react.useEffect(function () {
 if (noteEditor.editor === null) return undefined;
@@ -5347,9 +5660,10 @@ var activeState = scope === "all" ? allData : data;
 var ready = activeState.status === "ok";
 var sourcePayload = activeState.payload || null;
 var payload = ready ? (sourcePayload || {}) : {};
+var viewDialect = resolveDialect();
 var view = react.useMemo(function () {
 if (ready !== true || sourcePayload === null) return { sessions: [], missingCurrent: false };
-var list = hydrateSessions(Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : []);
+var list = hydrateSessions(Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : [], viewDialect);
 if (scope === "current") {
 if (sourcePayload.currentSessionId) {
 var active = list.filter(function (session) { return session.sessionId === sourcePayload.currentSessionId; });
@@ -5358,12 +5672,12 @@ return { sessions: active, missingCurrent: active.length === 0 };
 return { sessions: list.slice(0, 1), missingCurrent: false };
 }
 return { sessions: list, missingCurrent: false };
-}, [ready, scope, sourcePayload]);
+}, [ready, scope, sourcePayload, viewDialect]);
 var sessions = view.sessions;
 var missingCurrent = view.missingCurrent;
-var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
+var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites, dialect: viewDialect });
 var conditions = react.useMemo(function () {
-return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
+return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites, dialect: viewDialect });
 }, [filterSig]);
 var passesFilters = function (file) {
 return rowPasses(file, conditions);
@@ -5389,11 +5703,11 @@ if (matched > 0) visible.sessions += 1;
 });
 visible.deleted = countDeleted(sessions, conditions);
 var inferredCount = countInferred(sessions, conditions);
-var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
+var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites, dialect: viewDialect });
 var favouriteCount = 0;
 sessions.forEach(function (session) {
 (session.files || []).forEach(function (file) {
-if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+if (isFavourite(favourites, file.path, viewDialect) && rowPasses(file, favouriteBase)) favouriteCount += 1;
 });
 });
 if (!filterActive) {
@@ -5541,8 +5855,8 @@ if (!((file.reads || 0) > 0 || file.firstUsedAt || file.createdAt || (file.write
 exportRows.push({
 sessionTitle: session.title || session.sessionId,
 file: file,
-favourite: isFavourite(favourites, file.path) === true,
-note: noteOf(notes, file.path)
+favourite: isFavourite(favourites, file.path, viewDialect) === true,
+note: noteOf(notes, file.path, viewDialect)
 });
 });
 });
@@ -5663,17 +5977,26 @@ role: "status",
 var coverageLine = ready ? h("div", { style: S.coverage, title: t("summary.coverage") }, t("summary.coverage")) : null;
 var degradedReasons = [];
 if (runtimeConfig !== null) {
-var runtimeInfo = runtimeConfig.runtime || {};
 var capabilityInfo = runtimeConfig.capabilities || {};
-if (typeof runtimeInfo.platform === "string" && runtimeInfo.platform !== "" && runtimeInfo.platform !== "win32") {
-degradedReasons.push(t("degraded.platform", { platform: runtimeInfo.platform }));
+var desktopInfo = desktopCapabilities(runtimeConfig);
+var desktopActions = desktopInfo.actions || {};
+var hasNativeAction = desktopInfo.available === true && (desktopActions.open === true || desktopActions.reveal === true || desktopActions.openWith === true || desktopActions.choose === true);
+var desktopNotice = "";
+if (hasNativeAction !== true) {
+if ((desktopInfo.dialect === "darwin" || desktopInfo.dialect === "linux") && capabilityInfo.desktopFiles !== true) {
+desktopNotice = "desktopFiles";
+degradedReasons.push(t("degraded.desktopFiles"));
+} else {
+desktopNotice = "desktopUnavailable";
+degradedReasons.push(t("degraded.desktopUnavailable"));
+}
 }
 if (capabilityInfo.sessionQuery === false) degradedReasons.push(t("degraded.sessionQuery"));
-(runtimeConfig.degraded || []).forEach(function (entry) {
+(Array.isArray(runtimeConfig.degraded) ? runtimeConfig.degraded : []).forEach(function (entry) {
 if (entry === null || entry === undefined) return;
 var code = String(entry.code || "");
 if (code === "sessionQuery" && capabilityInfo.sessionQuery === false) return; 
-if (code === "platform") return; 
+if (desktopNotice !== "" && (code === "desktopFiles" || code === "desktopUnavailable")) return;
 var detail = String(entry.detail || code);
 if (detail !== "") degradedReasons.push(detail);
 });
@@ -5729,7 +6052,8 @@ onQuick: rowHandlers.quick,
 onMenu: rowHandlers.menu,
 onSessionMenu: rowHandlers.sessionMenu,
 favourites: favourites,
-notes: notes
+notes: notes,
+desktop: currentDesktopCapabilities()
 };
 };
 var hasVisibleRow = function (files) {
@@ -5810,7 +6134,7 @@ fetchScope(scopeRef.current, function () { return true; }, { force: true, silent
 )
 : null;
 var showFilterBar = view.showFilterBar;
-var censusConditions = filterConditions({ query: query, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
+var censusConditions = filterConditions({ query: query, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites, dialect: viewDialect });
 var typeTree = [];
 var censusByFamily = {};
 sessions.forEach(function (session) {
@@ -5822,7 +6146,7 @@ censusByFamily[family].push(file);
 });
 });
 Object.keys(censusByFamily).forEach(function (family) {
-var exts = extensionCensus(censusByFamily[family], null);
+var exts = extensionCensus(censusByFamily[family], null, viewDialect);
 typeTree.push({
 key: family,
 count: censusByFamily[family].length,
@@ -6375,7 +6699,7 @@ filterBar,
 pickerNode,
 conditionBar,
 h("div", { ref: listRef, style: S.list, onScroll: onListScroll, "data-dl-scroll": "1" }, body),
-h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),
+h(Menu, { menu: menu, desktop: currentDesktopCapabilities(), onPick: act, onClose: function () { setMenu(null); } }),
 renderModal(),
 renderNoteEditor(),
 renderUses(),

@@ -44,7 +44,30 @@ try {
   const manifest = packed[0];
   const tarball = join(packDir, manifest.filename);
   assert.ok(existsSync(tarball), "tarball was not created");
-  assert.ok(manifest.entryCount <= 45, "npm package grew beyond the runtime/report budget: " + manifest.entryCount + " files");
+  // The publishable budget was 45 before the POSIX runtime modules. Exactly three new runtime
+  // modules are intentional: lib/path-dialect.js, lib/dsh-home.js and lib/desktop-files.js.
+  // Do not just raise a ceiling: pin the exact 48-file manifest and reject anything outside the
+  // explicit runtime/report/docs allowlist below, so an accidental dev/test file still fails.
+  assert.equal(manifest.entryCount, 48, "npm package must contain exactly the audited 48 runtime/report/docs files");
+  const packedPaths = new Set((manifest.files || []).map((file) => file.path));
+  assert.equal(packedPaths.size, manifest.entryCount, "manifest file rows must be unique");
+  const allowedPacked = new Set([
+    "package.json", "README.md", "README.zh.md", "CHANGELOG.md", "SECURITY.md", "LICENSE",
+    "index.js", "client.js", "cordis.patch.yml", "tools/report.mjs",
+    "docs/i18n.md", "docs/i18n-strings.md", "docs/icon.svg", "docs/icon-512.png", "docs/social-preview.png",
+    "lib/desktop-files.js", "lib/dsh-home.js", "lib/exists-cache.js", "lib/host-compat.js",
+    "lib/ledger.js", "lib/origin-sample.js", "lib/path-dialect.js", "lib/path-policy.js",
+    "lib/preview-text.js", "lib/request-security.js", "lib/runtime-config.js", "lib/session-log.js",
+    "lib/ui.client.js", "lib/ui.css", "lib/ui.js"
+  ]);
+  for (const locale of ["en", "zh"]) {
+    for (const shot of ["compact", "current", "dark", "filter", "menu", "overview", "preview", "session", "sort"]) {
+      allowedPacked.add("docs/" + locale + "-" + shot + ".png");
+    }
+  }
+  assert.equal(allowedPacked.size, 48, "allowlist itself must stay exact");
+  assert.deepEqual([...packedPaths].filter((rel) => !allowedPacked.has(rel)), [], "packed files outside the audited runtime/report/docs list");
+  assert.deepEqual([...allowedPacked].filter((rel) => !packedPaths.has(rel)), [], "expected runtime/report/docs file missing from tarball");
   assert.ok(manifest.unpackedSize <= 2_500_000, "npm package is unexpectedly large: " + manifest.unpackedSize + " bytes");
 
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "doc-ledger-pack-consumer", private: true }), "utf8");

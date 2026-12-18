@@ -1189,6 +1189,27 @@ check("extOf: 从路径取小写扩展名，无扩展名返回空", () => {
   assert.equal(f("extOf")(null), "");
 });
 
+check("extOf: win32 保留旧的无界扩展名规则；POSIX 仅接受限长 ASCII 且不拆反斜杠（R3）", () => {
+  const win = (path) => f("extOf")(path, "win32");
+  assert.equal(win("C:\\w\\report.verylongextension"), "verylongextension", "win32 keeps long legacy extensions");
+  assert.equal(win("C:\\w\\notes.文档"), "文档", "win32 keeps Unicode extensions");
+  assert.equal(win("C:/w/REPORT.TXT"), "txt");
+  assert.equal(win("C:\\w\\name.a+b_c-1"), "a+b_c-1");
+  assert.equal(win("C:\\w\\trailing."), "");
+  assert.equal(win("C:\\w\\.gitignore"), "");
+  for (const dialect of ["darwin", "linux"]) {
+    const posix = (path) => f("extOf")(path, dialect);
+    assert.equal(posix("/tmp/report.verylongextension"), "", dialect + " rejects extensions over 16 characters");
+    assert.equal(posix("/tmp/notes.文档"), "", dialect + " rejects non-ASCII extensions");
+    assert.equal(posix("/tmp/REPORT.TXT"), "txt", dialect + " lowercases ASCII extensions");
+    assert.equal(posix("/tmp/name.a+b_c-1"), "a+b_c-1", dialect + " accepts bounded identifier punctuation");
+    assert.equal(posix("/tmp/trailing."), "");
+    assert.equal(posix("/tmp/.gitignore"), "");
+    assert.equal(posix("/tmp/dir\\notes.md"), "md", dialect + " keeps the literal backslash in the basename");
+    assert.equal(posix("/tmp/dir\\plain"), "", dialect + " must not treat a backslash as a separator");
+  }
+});
+
 check("fileIconUrl: 指向宿主端点并转义扩展名", () => {
   assert.equal(f("fileIconUrl")("md"), "/doc-ledger/fileicon?ext=md");
   assert.equal(f("fileIconUrl")("MD"), "/doc-ledger/fileicon?ext=md", "lowercased");
@@ -1650,6 +1671,135 @@ check("两个视图判定函数对称：各自只忽略自己那一项", () => {
   const inferredOnlyArmed = viewConditions({ inferredOnly: true });
   assert.equal(f("inferredPasses")(sessions[0].files[1], inferredOnlyArmed), true,
     "仅推断 chip 同样不得被自己那一项清空");
+});
+
+// --- POSIX runtime dialect, capability gates and path identity -----------------------------
+check("desktopCapabilities: 旧 Win32/无 host 载荷保守降级，POSIX 不信 choose 或 file 图标", () => {
+  const caps = f("desktopCapabilities");
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  const win = caps({ runtime: { platform: "win32" }, desktop: { backend: "win32", available: true, actions: { open: true, reveal: true, choose: true, openWith: true }, icons: { app: "win32", file: "win32" } } });
+  assert.equal(win.dialect, "win32", "旧 DSH 0.2.x 的 platform-only 载荷仍然推出 Win32；默认 Win32 fallback 不变");
+  assert.equal(win.backend, "win32");
+  assert.equal(win.actions.choose, true);
+  assert.equal(win.icons.file, "win32");
+  // No host service / old payload without a desktop block: no action may be guessed from the OS.
+  for (const config of [{ runtime: { dialect: "darwin", platform: "darwin" } }, { runtime: { platform: "linux" } }, null, {}, { runtime: { dialect: "freebsd", platform: "freebsd" } }]) {
+    const none = caps(config);
+    assert.equal(none.backend, "none", "缺 desktop 能力块必须保守为 none");
+    assert.equal(none.available, false);
+    assert.equal(Object.values(none.actions).every((value) => value === false), true);
+    assert.deepEqual(plain(none.icons), { app: "none", file: "none" });
+  }
+  for (const dialect of ["darwin", "linux"]) {
+    const raw = { runtime: { dialect, platform: dialect }, desktop: { backend: "desktopFiles", available: true, actions: { open: true, reveal: true, choose: true, openWith: true }, icons: { app: "host", file: "win32" } } };
+    const live = caps(raw);
+    assert.deepEqual(plain(live), { dialect, platform: dialect, backend: "desktopFiles", available: true, actions: { open: true, reveal: true, choose: false, openWith: true }, icons: { app: "host", file: "none" } });
+    raw.desktop.available = false;
+    const off = caps(raw);
+    assert.equal(off.available, false);
+    assert.equal(Object.values(off.actions).every((value) => value === false), true, "available=false 时即使 raw 声称支持也不得放行");
+    assert.deepEqual(plain(off.icons), { app: "none", file: "none" });
+    raw.desktop.available = true;
+    raw.runtime.platform = "win32"; raw.runtime.dialect = "win32";
+    assert.equal(caps(raw).backend, "none", "desktopFiles 不得配到 Win32 方言");
+  }
+  const spoof = caps({ runtime: { dialect: "linux", platform: "linux" }, desktop: { backend: "win32", available: true, actions: { open: true }, icons: { app: "win32", file: "win32" } } });
+  assert.equal(spoof.backend, "none", "Win32 legacy backend 不得跨方言放行");
+  assert.equal(spoof.actions.open, false);
+  assert.equal(spoof.icons.app, "none");
+  // This source-only VM has no live runtime provider: it is the historical Windows fixture fallback.
+  assert.equal(f("currentDesktopCapabilities")().dialect, "win32");
+  assert.equal(f("desktopCapabilityValue")(null).actions.choose, true);
+  assert.equal(f("desktopCapabilityValue")({ runtime: { platform: "darwin" } }).backend, "none", "有载荷但无能力块不得退化成 Win32");
+});
+
+check("路径身份：APFS 默认卷忽略大小写与 Unicode 规范等价；Linux 精确保留；收藏备注不串身份", () => {
+  const identityKey = f("identityKey");
+  const composed = "/Users/Me/Caf\u00e9/\u00c4.MD";
+  const decomposed = "/users/me/cafe\u0301/\u00e4.md";
+  assert.equal(identityKey(composed, "darwin"), identityKey(decomposed, "darwin"), "默认 APFS 上大小写与 NFD/NFC 等价的路径是同一身份");
+  assert.notEqual(identityKey(composed, "linux"), identityKey(decomposed, "linux"), "Linux 不可折叠大小写或重音字符");
+  assert.equal(identityKey("C:\\Work\\Notes.MD", "win32"), "c:\\work\\notes.md", "Win32 旧身份规则保留");
+
+  let favs = f("withFavourite")([], composed, true, "darwin");
+  assert.equal(f("isFavourite")(favs, decomposed, "darwin"), true);
+  assert.equal(f("isFavourite")(favs, decomposed, "linux"), false, "同一持久化条目在 Linux 不能误命中");
+  assert.equal(f("withFavourite")(favs, decomposed, false, "darwin").length, 0, "取消收藏也必须遵守 APFS 等价");
+  const linuxFav = f("withFavourite")([], "/tmp/Note.md", true, "linux");
+  assert.equal(f("isFavourite")(linuxFav, "/tmp/note.md", "linux"), false, "Linux 大小写不同是不同文件");
+
+  let notes = f("withNote")({}, composed, "  接口未定  ", "darwin");
+  assert.equal(f("noteOf")(notes, decomposed, "darwin"), "  接口未定", "备注读回并去掉尾部空白");
+  assert.equal(f("noteOf")(notes, decomposed, "linux"), "", "Linux 不继承 APFS 的合并键");
+  const legacyNotes = f("canonicalNotes")({ "/USERS/ME/CAFE\u0301/\u00c4.MD": "旧备注" }, "darwin");
+  assert.equal(f("noteOf")(legacyNotes, composed, "darwin"), "旧备注", "旧大小写键当前仍可访问");
+  assert.equal(Object.keys(f("withNote")(notes, decomposed, "   ", "darwin")).length, 0, "空白备注按 APFS 等价键删除");
+});
+
+check("POSIX 路径显示与缓水合：只按 / 分段，反斜杠是文件名；Windows 分支不回归", () => {
+  const composed = "/Users/Me/Caf\u00e9/\u00c4.MD";
+  const decomposed = "/users/me/cafe\u0301/\u00e4.md";
+  const relOf = f("relOf");
+  assert.equal(relOf(composed, "/users/me/cafe\u0301", "darwin"), "\u00c4.MD", "APFS 等价 cwd 下返回原始拼写的后缀");
+  assert.equal(relOf(composed, "/users/me/cafe\u0301", "linux"), composed, "Linux 不等价时保留绝对路径");
+  assert.equal(relOf("/tmp/docs/a\\b.md", "/tmp", "linux"), "docs/a\\b.md", "Linux 反斜杠是普通文件名字符");
+  assert.equal(f("baseOf")("/tmp/docs/a\\b.md", "linux"), "a\\b.md");
+  assert.equal(f("baseOf")("/tmp/docs/a/b.md", "darwin"), "b.md");
+  assert.equal(f("baseOf")("C:\\work\\docs\\a.md", "win32"), "a.md");
+  assert.equal(relOf("C:\\Users\\Me\\File.MD", "c:\\users\\me", "win32"), "File.MD", "Windows 大小写不敏感相对路径不变");
+  assert.equal(relOf("/tmp/a.md", "relative/cwd", "linux"), "/tmp/a.md", "非绝对 POSIX cwd 不是前缀");
+  assert.equal(f("hydrateSessions")([{ sessionId: "s", cwd: "/users/me/cafe\u0301", files: [{ path: composed }] }], "darwin")[0].files[0].rel, "\u00c4.MD");
+  const legacy = f("hydrateSessions")([{ sessionId: "old", cwd: "C:\\Work", files: [{ path: "c:\\work\\Sub\\File.MD" }] }], "win32")[0];
+  assert.equal(legacy.files[0].name, "File.MD");
+  assert.equal(legacy.files[0].rel, "Sub\\File.MD");
+  assert.equal(legacy.files[0].sessionId, "old");
+});
+
+check("菜单与图标按 host 广告的能力门控：Win32 旧菜单保留，POSIX 无选择对话框/扩展名图标", () => {
+  restoreDictionary();
+  const caps = f("desktopCapabilities");
+  const validIcon = "data:image/png;base64,iVBORw0KGgoA" + "A".repeat(8);
+  const apps = [
+    { id: "code", exe: "code", label: "VS Code", isDefault: true, icon: validIcon },
+    { id: "bad", exe: "bad", label: "Bad Icon", isDefault: false, icon: "https://remote.invalid/icon.png" }
+  ];
+  const kinds = (items) => items.filter((item) => item.action).map((item) => item.action.kind);
+  const labels = (items) => items.filter((item) => item.label).map((item) => item.label);
+
+  const winCaps = caps({ runtime: { platform: "win32" }, desktop: { backend: "win32", available: true, actions: { open: true, reveal: true, choose: true, openWith: true }, icons: { app: "win32", file: "win32" } } });
+  const winItems = f("menuItemsForFile")({ name: "a.md", path: "C:\\w\\a.md", exists: true, via: "dispatch" }, apps, menuOpts({ desktop: winCaps }));
+  assert.ok(kinds(winItems).includes("open") && kinds(winItems).includes("choose") && kinds(winItems).includes("reveal"), "Win32 菜单保留打开方式/选择其他应用/显示位置");
+  assert.equal(winItems.filter((item) => item.action && item.action.kind === "open").length, 2);
+  assert.equal(winItems.find((item) => item.action && item.action.kind === "open").icon, undefined, "Win32 应用图标仍走 legacy iconExe，不直接嵌入 host 图标");
+  assert.equal(f("appIconSource")(apps[0], winCaps), f("iconUrl")("code"), "Win32 图标来源不变");
+
+  for (const dialect of ["darwin", "linux"]) {
+    const liveCaps = caps({ runtime: { dialect, platform: dialect }, desktop: { backend: "desktopFiles", available: true, actions: { open: true, reveal: true, choose: true, openWith: true }, icons: { app: "host", file: "win32" } } });
+    const items = f("menuItemsForFile")({ name: "a.md", path: "/w/a.md", exists: true, via: "dispatch" }, apps, menuOpts({ desktop: liveCaps }));
+    assert.equal(kinds(items).includes("open"), true, dialect + " 有应用时提供打开方式应用");
+    assert.equal(kinds(items).includes("reveal"), true, dialect + " 有宿主 reveal 时可显示位置");
+    assert.equal(kinds(items).includes("choose"), false, dialect + " 无系统选择对话框，菜单不得显示死按钮");
+    assert.equal(labels(items).includes(sandbox.t("menu.chooseOther")), false);
+    assert.equal(items.some((item) => item.label === sandbox.t("menu.openWith") && item.labelOnly === true), true);
+    const opened = items.filter((item) => item.action && item.action.kind === "open");
+    assert.equal(opened.length, 2, "应用列表来自宿主，坏图标不能连应用条目一起丢掉");
+    assert.equal(opened[0].icon, validIcon, dialect + " 接受严格校验的 host PNG 图标");
+    assert.equal(opened[1].icon, undefined, dialect + " 远程 URL 图标不得进入视图");
+    assert.equal(f("appIconSource")(apps[0], liveCaps), validIcon);
+    assert.equal(f("appIconSource")(apps[1], liveCaps), null);
+
+    const unavailable = caps({ runtime: { dialect, platform: dialect }, desktop: { backend: "desktopFiles", available: false, actions: { open: true, reveal: true, choose: true, openWith: true }, icons: { app: "host", file: "host" } } });
+    const noneItems = f("menuItemsForFile")({ name: "a.md", path: "/w/a.md", exists: true, via: "dispatch" }, apps, menuOpts({ desktop: unavailable }));
+    for (const forbidden of ["open", "choose", "reveal"]) assert.equal(kinds(noneItems).includes(forbidden), false, dialect + " 不可用时不得显示 " + forbidden);
+    assert.equal(labels(noneItems).includes(sandbox.t("menu.openWith")), false, "不可用时连打开方式分组头也不显示");
+    assert.equal(f("appIconSource")(apps[0], unavailable), null);
+    assert.equal(f("appIconSource")(apps[0], undefined), f("iconUrl")("code"), "本离线 VM 无实时 provider，省略 desktop 时保留旧 Win32 iconUrl fallback（真实浏览器在 config 前为 none）");
+  }
+  const invalidIcon = f("validHostAppIcon");
+  for (const bad of ["", "https://x/icon.png", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64,AAAA", validIcon.slice(0, -1), "data:image/png;base64," + "A".repeat(1048577)]) {
+    assert.equal(invalidIcon(bad), "", "客户端只接受有界且规范填充的 PNG data URL：" + bad.slice(0, 40));
+  }
+  assert.equal(invalidIcon(validIcon), validIcon);
 });
 
 let passed = 0;

@@ -3,6 +3,176 @@
       return key === "type" || key === "path" || key === "exists" ? "asc" : "desc";
     }
 
+    // --- runtime dialect and desktop capability ---------------------------------------
+    //
+    // One identity rule, shared by annotations, relative paths and the native-action gates.
+    // The host reports a dialect through /api/config; an older payload only reported its
+    // platform. Unknown platforms are never treated as Windows. Pure helpers have a legacy
+    // fallback ONLY when no runtime provider exists at all (the offline unit-test VM); the
+    // real bundle always defines runtimeConfigInfo, whose pre-config value is null and whose
+    // conservative answer before /api/config arrives is therefore "unknown".
+
+    function isDesktopDialect(value) {
+      return value === "win32" || value === "darwin" || value === "linux";
+    }
+
+    /** Dialect carried by a config payload, deriving it from the old platform field if needed. */
+    function dialectFromConfig(config) {
+      if (config === null || typeof config !== "object") return "";
+      var runtime = config.runtime !== null && typeof config.runtime === "object" ? config.runtime : null;
+      if (runtime !== null && isDesktopDialect(runtime.dialect)) return runtime.dialect;
+      if (runtime !== null && isDesktopDialect(runtime.platform)) return runtime.platform;
+      if (isDesktopDialect(config.dialect)) return config.dialect;
+      return "";
+    }
+
+    /**
+     * Resolve an explicit dialect/config first, then the live runtime. The offline VM has no
+     * runtimeConfigInfo and keeps its historical win32 fixtures working; a browser bundle has
+     * one, so before config it is "" (exact bytes, no Windows separator or case folding).
+     */
+    function resolveDialect(explicit) {
+      if (typeof explicit === "string" && isDesktopDialect(explicit)) return explicit;
+      if (explicit !== null && typeof explicit === "object") {
+        var embedded = dialectFromConfig(explicit);
+        if (embedded !== "") return embedded;
+      }
+      if (typeof runtimeConfigInfo === "function") return dialectFromConfig(runtimeConfigInfo());
+      return "win32";
+    }
+
+    /** macOS default-volume path identity: canonical caseless APFS equivalence (§3.3). */
+    function darwinIdentityKey(path) {
+      return String(path === null || path === undefined ? "" : path)
+        .normalize("NFD").toUpperCase().normalize("NFD").toLowerCase().normalize("NFD");
+    }
+
+    /** The comparison key for a path in one dialect; never use the key as a real file path. */
+    function identityKey(path, dialect) {
+      var resolved = resolveDialect(dialect);
+      var text = path === null || path === undefined ? "" : String(path);
+      if (resolved === "win32") return text.toLowerCase();
+      if (resolved === "darwin") return darwinIdentityKey(text);
+      return text;
+    }
+
+    function emptyDesktopCapabilities(dialect, platform) {
+      return {
+        dialect: isDesktopDialect(dialect) ? dialect : "",
+        platform: typeof platform === "string" ? platform : (isDesktopDialect(dialect) ? dialect : ""),
+        backend: "none",
+        available: false,
+        actions: { open: false, reveal: false, choose: false, openWith: false },
+        icons: { app: "none", file: "none" }
+      };
+    }
+
+    /**
+     * Normalise the host's desktop block into the one shape every client surface gates on.
+     * Missing/malformed blocks are conservative: backend none, no actions, no icon requests.
+     * Callers may pass a captured config object explicitly; this pure function does not read
+     * the module runtime state.
+     */
+    function desktopCapabilities(config) {
+      var dialect = dialectFromConfig(config);
+      var runtime = config !== null && typeof config === "object" && config.runtime !== null && typeof config.runtime === "object" ? config.runtime : null;
+      var platform = runtime !== null && typeof runtime.platform === "string" ? runtime.platform : dialect;
+      var none = emptyDesktopCapabilities(dialect, platform);
+      if (config === null || typeof config !== "object" || config.desktop === null || typeof config.desktop !== "object") return none;
+      var desktop = config.desktop;
+      var rawActions = desktop.actions !== null && typeof desktop.actions === "object" ? desktop.actions : {};
+      var rawIcons = desktop.icons !== null && typeof desktop.icons === "object" ? desktop.icons : {};
+      if (desktop.backend === "win32") {
+        if (dialect !== "win32") return none;
+        var winAvailable = desktop.available === true;
+        return {
+          dialect: "win32", platform: platform, backend: "win32", available: winAvailable,
+          actions: { open: winAvailable && rawActions.open === true, reveal: winAvailable && rawActions.reveal === true, choose: winAvailable && rawActions.choose === true, openWith: winAvailable && rawActions.openWith === true },
+          icons: { app: winAvailable && rawIcons.app === "win32" ? "win32" : "none", file: winAvailable && rawIcons.file === "win32" ? "win32" : "none" }
+        };
+      }
+      if (desktop.backend === "desktopFiles") {
+        if (dialect !== "darwin" && dialect !== "linux") return none;
+        var posixAvailable = desktop.available === true;
+        return {
+          dialect: dialect, platform: platform, backend: "desktopFiles", available: posixAvailable,
+          actions: {
+            open: posixAvailable && rawActions.open === true,
+            reveal: posixAvailable && rawActions.reveal === true,
+            // There is no system choose dialog on macOS/Linux; never trust a payload that says otherwise.
+            choose: false,
+            openWith: posixAvailable && rawActions.openWith === true
+          },
+          // Host-provided application PNGs may be shown; per-extension file icons have no POSIX source.
+          icons: { app: posixAvailable && rawIcons.app === "host" ? "host" : "none", file: "none" }
+        };
+      }
+      return none;
+    }
+
+    /** Snapshot of the live /api/config capabilities; null before config means none enabled. */
+    function currentDesktopCapabilities() {
+      var next = typeof runtimeConfigInfo !== "function" ? legacyWin32Capabilities() : desktopCapabilities(runtimeConfigInfo());
+      // Keep the render prop referentially stable across unrelated renders so memoised cards,
+      // rows and previews are not invalidated. A late config (or an in-place capability change)
+      // still yields the new descriptor on the very next read.
+      var previous = currentDesktopCapabilities.last || null;
+      if (previous !== null && previous.dialect === next.dialect && previous.platform === next.platform
+        && previous.backend === next.backend && previous.available === next.available
+        && previous.actions.open === next.actions.open && previous.actions.reveal === next.actions.reveal
+        && previous.actions.choose === next.actions.choose && previous.actions.openWith === next.actions.openWith
+        && previous.icons.app === next.icons.app && previous.icons.file === next.icons.file) return previous;
+      currentDesktopCapabilities.last = next;
+      return next;
+    }
+
+    /** Offline unit-test VM only (no runtime provider at all): the historical Windows fixture. */
+    function legacyWin32Capabilities() {
+      if (legacyWin32Capabilities.value) return legacyWin32Capabilities.value;
+      legacyWin32Capabilities.value = {
+        dialect: "win32", platform: "win32", backend: "win32", available: true,
+        actions: { open: true, reveal: true, choose: true, openWith: true },
+        icons: { app: "win32", file: "win32" }
+      };
+      return legacyWin32Capabilities.value;
+    }
+
+    /** Accept a normalised capability snapshot or a full config payload for render props. */
+    function desktopCapabilityValue(value) {
+      if (value !== null && typeof value === "object") {
+        // A /api/config payload always goes back through the normaliser, even if a stray
+        // top-level field happens to be named "backend". Only the already-normalised descriptor
+        // (no runtime/desktop block) is accepted as-is.
+        if (value.runtime !== undefined || value.desktop !== undefined) return desktopCapabilities(value);
+        if (typeof value.backend === "string" && value.actions && value.icons) return value;
+      }
+      return currentDesktopCapabilities();
+    }
+
+    /** A host application icon is displayed only when it is a bounded, padded PNG data URL. */
+    function validHostAppIcon(icon) {
+      if (typeof icon !== "string" || icon.length > 1048576) return "";
+      var match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(icon);
+      if (match === null || match[1].length % 4 !== 0) return "";
+      // PNG signature base64 prefix. Host validation remains authoritative; this rejects
+      // malformed or non-PNG data URLs before they reach an <img>.
+      return match[1].slice(0, 12) === "iVBORw0KGgoA" ? icon : "";
+    }
+
+    /** Where an app icon comes from, or null for the drawn Tier C badge. Never cross-gates. */
+    function appIconSource(app, desktop) {
+      var caps = desktop !== undefined && desktop !== null ? desktopCapabilityValue(desktop) : currentDesktopCapabilities();
+      if (caps.icons.app === "win32") {
+        var id = app !== null && app !== undefined && typeof app === "object" ? app.exe : app;
+        return typeof id === "string" && id !== "" ? iconUrl(id) : null;
+      }
+      if (caps.icons.app === "host" && app !== null && typeof app === "object") {
+        var valid = validHostAppIcon(app.icon);
+        return valid === "" ? null : valid;
+      }
+      return null;
+    }
+
     /**
      * The three section-level decisions, isolated so they can be tested without React.
      *
@@ -87,7 +257,10 @@
         // "Favourites only" needs the reader's own list, so the condition set carries it: the
         // predicate then reads everything from one object like every other term (#13).
         favouriteOnly: source.favouriteOnly === true,
-        favourites: Object.freeze(favouriteList(source.favourites))
+        favourites: Object.freeze(favouriteList(source.favourites, source.dialect)),
+        // Keep the dialect with the condition set: every counting pass and row predicate must
+        // use the same path identity as the annotations it receives, including late config.
+        dialect: resolveDialect(source.dialect)
       });
     }
 
@@ -124,7 +297,7 @@
         var keys = Object.keys(bucket).filter(function (name) { return bucket[name] === true; }).sort();
         for (var k = 0; k < keys.length; k += 1) extensions.push(owners[i] + "/" + keys[k]);
       }
-      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true, conditions.favouriteOnly === true]);
+      return JSON.stringify([conditions.query, families, extensions, conditions.deletedOnly, conditions.inferredOnly === true, conditions.favouriteOnly === true, conditions.dialect || ""]);
     }
 
     /**
@@ -230,7 +403,7 @@
     function passesTypeFilter(file, conditions) {
       var c = conditions || {};
       var category = String(file.category || "other");
-      var ext = extOf(file.name || file.path || "");
+      var ext = extOf(file.name || file.path || "", c.dialect);
       var typeSet = c.typeSet;
       var familyWanted = typeSet !== null && typeSet !== undefined && typeSet[category] === true;
       var bucket = (c.extSet || {})[category];
@@ -248,9 +421,9 @@
       // "Inferred only" is the honesty view: it leaves exactly the rows whose creation the engine
       // guessed rather than confirmed. It composes with the other terms like any other filter.
       if (c.inferredOnly === true && file.created !== "inferred") return false;
-      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path, c.dialect) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
-      return matches(file, c.query);
+      return matches(file, c.query, c.dialect);
     }
 
     /**
@@ -273,9 +446,9 @@
       if (file.exists !== false) return false;
       var c = conditions || {};
       if (c.inferredOnly === true && file.created !== "inferred") return false;
-      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path, c.dialect) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
-      return matches(file, c.query);
+      return matches(file, c.query, c.dialect);
     }
 
     /**
@@ -312,9 +485,9 @@
       if (file.created !== "inferred") return false;
       var c = conditions || {};
       if (c.deletedOnly === true && file.exists !== false) return false;
-      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path) === false) return false;
+      if (c.favouriteOnly === true && isFavourite(c.favourites, file.path, c.dialect) === false) return false;
       if (passesTypeFilter(file, c) === false) return false;
-      return matches(file, c.query);
+      return matches(file, c.query, c.dialect);
     }
 
     function countInferred(sessions, conditions) {
@@ -475,11 +648,11 @@
      * @param family the family to restrict to, or null for every family
      * @returns `[{ ext, count }]`, most frequent first; `ext` is "" for extension-less files
      */
-    function extensionCensus(files, family) {
+    function extensionCensus(files, family, dialect) {
       var counts = {};
       (files || []).forEach(function (file) {
         if (family !== null && family !== undefined && String(file.category || "other") !== family) return;
-        var ext = extOf(file.name || file.path || "");
+        var ext = extOf(file.name || file.path || "", dialect);
         counts[ext] = (counts[ext] || 0) + 1;
       });
       return Object.keys(counts).map(function (ext) {
@@ -756,8 +929,8 @@
     }
 
     /** Whether one field-scoped value matches; fields are the grammar's three scopes. */
-    function fieldValueMatches(file, field, value) {
-      if (field === "ext") return extOf(file.name || file.path || "") === value;
+    function fieldValueMatches(file, field, value, dialect) {
+      if (field === "ext") return extOf(file.name || file.path || "", dialect) === value;
       if (field === "type") return String(file.category || "other").toLowerCase() === value;
       if (field === "session") {
         var id = String(file.sessionId || "").toLowerCase();
@@ -767,7 +940,7 @@
       return false;
     }
 
-    function matches(file, query) {
+    function matches(file, query, dialect) {
       var plan = queryPlan(query);
       var free = plan.free;
       var negated = plan.negated;
@@ -793,7 +966,7 @@
         if (wanted.length === 0) continue;
         var found = false;
         for (var v = 0; v < wanted.length && found === false; v += 1) {
-          found = fieldValueMatches(file, fields[f], wanted[v]);
+          found = fieldValueMatches(file, fields[f], wanted[v], dialect);
         }
         if (found === false) return false;
       }
@@ -815,7 +988,7 @@
         }
         if (term.field === null) {
           if (haystack.indexOf(term.value) >= 0) return false;
-        } else if (fieldValueMatches(file, term.field, term.value)) {
+        } else if (fieldValueMatches(file, term.field, term.value, dialect)) {
           return false;
         }
       }
@@ -852,24 +1025,26 @@
     // (via loadPref / savePref) keyed by absolute path, and never in the ledger — the ledger is
     // evidence from the log, while a star and a sentence are the user's own opinion.
 
-    /** Normalise whatever was stored into a lowercase path list, dropping junk entries. */
-    function favouriteList(raw) {
+    /** Normalise stored favourites to the active path-identity keys, dropping junk entries. */
+    function favouriteList(raw, dialect) {
       var out = [];
       if (!raw) return out;
+      var resolved = resolveDialect(dialect);
       var source = typeof raw === "string" ? [raw] : (raw.length === undefined ? [] : raw);
       for (var i = 0; i < source.length; i += 1) {
         var entry = source[i];
         if (typeof entry !== "string" || entry === "") continue;
-        var key = entry.toLowerCase();
+        var key = identityKey(entry, resolved);
         if (out.indexOf(key) < 0) out.push(key);
       }
       return out;
     }
 
-    function isFavourite(list, path) {
+    function isFavourite(list, path, dialect) {
       if (typeof path !== "string" || path === "") return false;
-      var key = path.toLowerCase();
-      var normalized = favouriteList(list);
+      var resolved = resolveDialect(dialect);
+      var key = identityKey(path, resolved);
+      var normalized = favouriteList(list, resolved);
       for (var i = 0; i < normalized.length; i += 1) {
         if (normalized[i] === key) return true;
       }
@@ -882,33 +1057,48 @@
      * A toggle rather than separate add/remove entry points: the menu item is one entry whose
      * label depends on the current state, and two functions would let that pair drift.
      */
-    function withFavourite(list, path, on) {
-      if (typeof path !== "string" || path === "") return favouriteList(list);
-      var key = path.toLowerCase();
-      var normalized = favouriteList(list).filter(function (entry) { return entry !== key; });
+    function withFavourite(list, path, on, dialect) {
+      var resolved = resolveDialect(dialect);
+      if (typeof path !== "string" || path === "") return favouriteList(list, resolved);
+      var key = identityKey(path, resolved);
+      var normalized = favouriteList(list, resolved).filter(function (entry) { return entry !== key; });
       if (on === true) normalized.unshift(key);
       return normalized;
     }
 
     /** Notes: a plain object path -> text. Empty text deletes the entry instead of storing "". */
-    function noteOf(notes, path) {
+    function noteOf(notes, path, dialect) {
       if (!notes || typeof notes !== "object" || typeof path !== "string" || path === "") return "";
-      var key = path.toLowerCase();
+      var key = identityKey(path, resolveDialect(dialect));
       var text = notes[key];
       return typeof text === "string" ? text : "";
     }
 
-    function withNote(notes, path, text) {
+    /** Re-key stored notes for the active dialect without touching the display spelling. */
+    function canonicalNotes(notes, dialect) {
+      var resolved = resolveDialect(dialect);
       var next = {};
-      var key = typeof path === "string" ? path.toLowerCase() : "";
       var source = notes && typeof notes === "object" ? notes : {};
       for (var name in source) {
         if (!Object.prototype.hasOwnProperty.call(source, name)) continue;
         if (typeof source[name] !== "string" || source[name] === "") continue;
-        // Existing keys are re-normalised, not copied verbatim: a note stored under an
-        // upper-case path by an older build would be unreachable through the lower-case lookup
-        // in `noteOf`, and would silently come back as "no note" while still occupying the key.
-        next[name.toLowerCase()] = source[name];
+        // Legacy lists may use Windows' old lowercase keys. Re-normalising makes them
+        // reachable under the active identity (APFS folds case/Unicode, Linux only re-keys).
+        next[identityKey(name, resolved)] = source[name];
+      }
+      return next;
+    }
+
+    function withNote(notes, path, text, dialect) {
+      var resolved = resolveDialect(dialect);
+      var next = {};
+      var key = typeof path === "string" ? identityKey(path, resolved) : "";
+      var source = notes && typeof notes === "object" ? notes : {};
+      for (var name in source) {
+        if (!Object.prototype.hasOwnProperty.call(source, name)) continue;
+        if (typeof source[name] !== "string" || source[name] === "") continue;
+        // Existing keys are re-normalised, not copied verbatim, so older data remains reachable.
+        next[identityKey(name, resolved)] = source[name];
       }
       if (key !== "") {
         var trimmed = typeof text === "string" ? text.replace(/\s+$/, "") : "";
@@ -938,7 +1128,9 @@
      * alone, which keeps the function idempotent and lets an older host keep working unchanged.
      */
     function hydrateSessions(sessions) {
+      var dialect = arguments.length > 1 ? arguments[1] : undefined;
       var list = Array.isArray(sessions) ? sessions : [];
+      var resolved = resolveDialect(dialect);
       for (var index = 0; index < list.length; index += 1) {
         var session = list[index];
         if (session === null || session === undefined) continue;
@@ -949,8 +1141,12 @@
           var row = files[f];
           if (row === null || row === undefined) continue;
           var path = String(row.path || "");
-          if (row.name === undefined || row.name === "") row.name = baseOf(path);
-          if (row.rel === undefined || row.rel === null) row.rel = relOf(path, cwd);
+          // Unknown dialect: wait for runtime config rather than deriving a misleading POSIX
+          // or Windows split and caching it on the shared payload row.
+          if (resolved !== "") {
+            if (row.name === undefined || row.name === "") row.name = baseOf(path, resolved);
+            if (row.rel === undefined || row.rel === null) row.rel = relOf(path, cwd, resolved);
+          }
           if (row.sessionId === undefined || row.sessionId === "") row.sessionId = sessionId;
         }
       }
@@ -958,9 +1154,9 @@
     }
 
     /** Final path segment — the same rule the host's `baseName` uses. */
-    function baseOf(path) {
+    function baseOf(path, dialect) {
       var text = String(path || "");
-      var cut = Math.max(text.lastIndexOf("\\"), text.lastIndexOf("/"));
+      var cut = resolveDialect(dialect) === "win32" ? Math.max(text.lastIndexOf("\\"), text.lastIndexOf("/")) : text.lastIndexOf("/");
       return cut >= 0 ? text.slice(cut + 1) : text;
     }
 
@@ -971,11 +1167,42 @@
      * a row that reads `src\\a.md` in one view and `C:\\work\\src\\a.md` in another is the kind of
      * inconsistency the ledger must not have.
      */
-    function relOf(path, cwd) {
-      var text = String(path || "");
-      if (cwd === "") return text;
-      var prefix = cwd.charAt(cwd.length - 1) === "\\" ? cwd : cwd + "\\";
-      return text.toLowerCase().indexOf(prefix.toLowerCase()) === 0 ? text.slice(prefix.length) : text;
+    function relOf(path, cwd, dialect) {
+      var resolved = resolveDialect(dialect);
+      if (resolved === "win32") {
+        var text = String(path === null || path === undefined ? "" : path);
+        if (typeof cwd !== "string" || !cwd) return text;
+        var prefix = cwd.charAt(cwd.length - 1) === "\\" ? cwd : cwd + "\\";
+        return text.toLowerCase().indexOf(prefix.toLowerCase()) === 0 ? text.slice(prefix.length) : text;
+      }
+      // POSIX: the same lexical cwd normalisation and per-component identity test as the host.
+      // The returned spelling comes from the identity path itself; Windows separators and case
+      // rules never touch a POSIX filename. A relative cwd is not a base for a POSIX prefix.
+      if (typeof path !== "string" || path.charAt(0) !== "/") return path;
+      if (typeof cwd !== "string" || cwd.charAt(0) !== "/" || path === "/") return path;
+      var normalizedCwd = normalizePosixClient(cwd);
+      if (normalizedCwd === "") return path;
+      var idParts = path.replace(/\/+$/, "").split("/").slice(1);
+      var baseParts = normalizedCwd === "/" ? [] : normalizedCwd.split("/").slice(1);
+      if (idParts.length <= baseParts.length) return path;
+      for (var partIndex = 0; partIndex < baseParts.length; partIndex += 1) {
+        if (identityKey(idParts[partIndex], resolved) !== identityKey(baseParts[partIndex], resolved)) return path;
+      }
+      return idParts.slice(baseParts.length).join("/");
+    }
+
+    /** Lexical absolute POSIX cwd normalisation; "" for non-absolute or NUL-bearing input. */
+    function normalizePosixClient(input) {
+      if (typeof input !== "string" || input.indexOf("\0") >= 0 || input.charAt(0) !== "/") return "";
+      var raw = input.split("/");
+      var parts = [];
+      for (var i = 0; i < raw.length; i += 1) {
+        var part = raw[i];
+        if (part === "" || part === ".") continue;
+        if (part === "..") { if (parts.length > 0) parts.pop(); continue; }
+        parts.push(part);
+      }
+      return "/" + parts.join("/");
     }
 
     /**
@@ -1100,14 +1327,23 @@
       return { unit: "hours", n: hours };
     }
 
-    /** The extension of a path, lowercased, without the dot. "" when there is none. */
-    function extOf(path) {
+    /**
+     * The extension of a path, lowercased, without the dot. "" when there is none.
+     * Win32 keeps its historical unrestricted extension (both separators, any characters,
+     * any length). POSIX keeps backslashes inside file names and accepts only the bounded
+     * ASCII identifier alphabet, so a non-matching extension yields "".
+     */
+    function extOf(path, dialect) {
       var name = String(path || "");
-      var slash = Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\"));
+      var resolved = resolveDialect(dialect);
+      var slash = resolved === "win32" ? Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) : name.lastIndexOf("/");
       var base = slash >= 0 ? name.slice(slash + 1) : name;
       var dot = base.lastIndexOf(".");
       if (dot <= 0 || dot === base.length - 1) return "";
-      return base.slice(dot + 1).toLowerCase();
+      var ext = base.slice(dot + 1);
+      if (resolved === "win32") return ext.toLowerCase();
+      if (!/^[A-Za-z0-9_+-]{1,16}$/.test(ext)) return "";
+      return ext.toLowerCase();
     }
 
     /**
@@ -1130,11 +1366,11 @@
     };
 
     /** Whether the plugin's raw-text quick look would show gibberish for this file. */
-    function isBinaryPreviewFile(file) {
+    function isBinaryPreviewFile(file, dialect) {
       if (file === null || file === undefined) return false;
       var category = String(file.category || "").toLowerCase();
       if (category === "image" || category === "media" || category === "archive" || category === "binary") return true;
-      var ext = extOf(file.path || file.name || "");
+      var ext = extOf(file.path || file.name || "", dialect);
       return BINARY_PREVIEW_EXTS[ext] === true;
     }
 
@@ -1146,4 +1382,3 @@
     function isPreviewableVia(via) {
       return via === "dispatch" || via === "code";
     }
-

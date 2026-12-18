@@ -3,6 +3,35 @@
 > 对应内部评审记录 `dsh-doc-ledger-optimization-review-2026-11-20.md` 的 §14 执行顺序。
 > 本文件只记录「做到哪、怎么验、还剩什么」，事实以代码与 `npm test` 为准。
 
+## 跨平台扩展（Unreleased，进行中的工作树；不升版、不发布、不提交）
+
+> 交接与修复归档 · 2026-12-17。本段记录当前未发布工作树；以下各版本小节保留史实。t7 独立审查首轮为 **FAIL / needs_revision**；修复由 t10/t11/t12/t14/t15 及文档 owner 落地后，reviewer 对 t7 的第二次独立只读复验结论为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0（复验未改文件）。t8 最终集成在 Windows 本机完成文档/验收归档与本地门禁重跑，证据见 [跨平台验收记录](acceptance-cross-platform.md)；这不代替真机/CI 验收，也不表示跨平台版本已发布。
+
+- **四项用户决策：** Linux Web/CLI 仅本机回环或 SSH 隧道，不新增 trusted-host 或远程浏览器放行；保持 DSH `>=0.2.0-rc.1` 兼容，`desktopFiles` 可选且缺能力只降级原生动作，Win32 fallback 只在 win32；接受无 choose 对话框、无真实按扩展名文件图标；macOS 按默认大小写不敏感 APFS 做等价身份（大小写折叠 + Unicode 规范化），Linux 保持大小写敏感。
+- **正式目标矩阵：** Windows x64 Desktop（保留）；macOS Apple Silicon Desktop；Linux x64/arm64 Web/CLI。macOS Intel、Windows ARM64、Linux 桌面 GUI、鸿蒙不在正式支持清单；未知平台 fail-fast。
+- **契约：** 冻结范围、接口、风险和验收矩阵见 [跨平台契约](cross-platform-contract.md)。其编号正文是 t1 历史冻结稿，顶部及 §13.2 记录实施后的修订；以用户四项决策和实际代码/最终验收为准。
+- **实现落地（t2/t3/t4 报告，后经 t7 审查及 t10/t11/t12/t14 修复）：** `lib/` 新增/接线路径方言与本机 DSH_HOME、exists 缓存 v6 方言隔离、记录头正确性、可选 desktopFiles 委托、POSIX 静态图标 204；客户端按 runtime capabilities 门控菜单/预览与宿主应用图标/Tier C 回退，i18n 增补跨平台文案。未修改既有 Windows backend 安全边界。文档仅记录报告与可核验的基线，不替代独立审查或真机验证。
+- **兼容基线更新（本机实跑）：** 本机实际安装并运行 DSH 0.3.0-rc.3；t6 已更新 MUST_SUPPORT / VERIFIED_AGAINST 并处理旧 os fixture，文档 owner 本轮实跑 `node tools/compat-check.mjs` 得 `ok - 6 compat checks`（输出 installed 0.3.0-rc.3）。rc.1/rc.2 的已验证史实仍见 [兼容性说明](compatibility-0.3.0.md)；本轮没有逐包 diff，也没有旧 DSH 0.2.x 或 POSIX 真机验证。
+- **结构预算复核（2026-12-17，lead 裁决）：** `tools/structure-check.mjs` 的 reviewed ceilings 调整为 `index.js` 3100→3600 行（`apply()` 2600→3100）、`src/client/80-core.js` 1250→1450 行；`120-frame-inner.js` 与 `lib/ledger.js` 不变。原因是本轮新增 POSIX 桌面路由/能力探测与方言身份路径处理，生产代码实际增长到 `index.js` 3502 行（`apply()` 2963）、`80-core.js` 1385 行；本轮不做大拆分，调整后仍通过结构门禁；t7 复核认为明示抬限可接受，t15 已按当前实测同步路线图与文档，t8 最终集成重跑结构门禁通过，并已由第二次独立复验关闭。后续若继续增长应优先拆模块而非再抬上限。
+- **最终本机实跑（2026-12-17，t8 集成，Windows，Node v24.22.1）：** `npm.cmd test` **exit 0**：22 支声明合计 433 项，其中 412 项实际通过 + 1 项原生 POSIX 显式跳过 + 20 项 docs-consistency 检查，即本机实际 432 项通过、1 项跳过，**不是 433 项全部实际执行通过**。其中 `route-platform-check` 输出 `ok - 11 route platform checks (10 executed, 1 skipped on this host)`，原生 POSIX 分支没有执行；`report-check` 得 `ok - 10 report checks`（含 R4 的空 `DSH_HOME` 回退与 `--root` 优先）；`readme-check` 得 `ok - 11 README parity checks`；`docs-consistency-check` 得 `ok - 20 docs consistency checks`。额外的 t8 集成门禁结果、命令与限制见 [跨平台验收记录](acceptance-cross-platform.md)。`npm.ps1` 受本机执行策略阻止，因此用 `npm.cmd`。
+- **独立复验结论、t8 与外部验收：** reviewer 的 t7 第二次复验为 PASS，R1–R9 已关闭，无未解决 blocker/high、新增 findings 0；这是对不同实现尝试的独立只读结论，不是文档 owner 自评。t8 最终集成已完成本地文档归档与上述门禁重跑；仍未验证真实 macOS Apple Silicon 上的应用打开/reveal/openWith、宿主应用图标、权限拒绝/取消、APFS 大小写归一与符号链接；Linux x64/arm64 Web 与 SSH 隧道的回环/origin 边界、headless 降级仍未在真机验证；旧 DSH 0.2.x 宿主上的 core 与降级尤其旧 POSIX 没有验证。macOS/Linux CI job 已配置，但本轮没有在 GitHub Actions 实际运行；配置与 YAML 检查不等于运行通过。未执行项保持未验证。
+
+### t7 审查发现与修复归档（首轮 FAIL → 独立复验 PASS）
+
+t7 首轮独立只读审查总体为 **FAIL / needs_revision**，直接阻断项是 high R1。审查认可安全主体没有新增命令注入，也没有放宽 trusted-host 或 origin；但 R1/R2 使原生 POSIX 验证不成立，R3/R4 触及 Windows 兼容与报告根一致性。修复后 reviewer 的第二次独立只读复验结论为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。以下保留首轮发现、修复去向与本机证据；独立复验不等于平台外验：
+
+| 项 | 级别 | t7 发现 | 修复归档与复验结论 |
+|---|---|---|---|
+| R1 | high | 原生 POSIX fixture 把已列入 allowlist 的 `linkOutside` 当作应拒绝的 symlink；实现按契约允许“已列出的 symlink 本身”，所以该用例首次真 POSIX CI 会红。 | t12 更正用例：未列入的 symlink 指向已列目标才拒绝；已列 symlink 本身按契约允许，并验证宿主收到 realpath。原生实 FS 分支在 Windows 显式 skip，仍待真机/CI。 |
+| R2 | medium | 仅测 `dir/../outsider.txt` 的词法归一，未覆盖真正 symlink + `..` 令原始 realpath 与词法 realpath 不同；仓库原无真实 POSIX `/api/file` realpath 授权测试。 | t12 增加原生文件系统分支，覆盖 `/api/open`、`/api/openwith`、`/api/file` 的 symlink + `..` 拒绝、合法真实目标以及不借已列目标授权；Windows skip，仍待真 POSIX 执行。 |
+| R3 | medium | POSIX 的 1–16 位 ASCII 扩展名校验被套到 win32，收紧旧行为，长扩展名与非 ASCII 扩展名受影响。 | t10 在 `lib/path-dialect.js` 恢复 win32 旧 `extOf` 语义；t11 同步 `src/client/80-core.js` 并重建 `client.js`。win32 按混合分隔符取基名、最后一个点之后原样 `toLowerCase`，无字符或长度限制；POSIX 保留 1–16 位 ASCII 校验。t12 增回归，本机 `path-dialect-check` 12 项、`client-core-check` 120 项通过；t7 复验关闭。 |
+| R4 | medium | `tools/report.mjs` 用 `??` 把 `DSH_HOME=''` 当显式根，扫描 cwd 相对目录，与插件 `dshHome()` 规则不一致。 | t14 改 `tools/report.mjs` 复用 `lib/dsh-home.js` 的 `dshHome()`；空或无效环境变量回退，显式 `--root` 仍优先。本机 `report-check` 10 项通过，含 `DSH_HOME=''` 等价未设置与 `--root` 优先级。 |
+| R5 | low | 可选 desktopFiles 只测立即成功或立即取消，未测延迟成功、宿主 promise 挂起期间取消及最终 HTTP 状态和 signal 传递。 | t12 增 deferred fake，覆盖等待宿主、路由释放或客户端断开时 abort signal、499 以及抑制晚到 200。本机 `route-platform-check` 的 10 项实际执行通过，原生 POSIX 1 项显式 skip。 |
+| R6 | low | `index.js` 注释称已列 symlink 指向未列目标仍拒绝，与实现和契约相反，会误导测试作者。 | t10 按词法 realpath、原始 realpath 与 allowlist identity 的真实授权规则重写注释；逻辑未改。此项是源码注释修正，经独立复验关闭。 |
+| R7 | low | README HTTP 表仍是旧 `/api/config` 形状，缺 dialect、desktop、新 capabilities/degraded；缓存段仍称单一 ledger 文件，未说明 darwin/linux 独立缓存和 DSH_HOME。 | 文档 owner 同步双语 README 的 `/api/open`、`/api/openwith`、`/icon`、`/fileicon`、`/api/config` 形状、POSIX `204 no-store`/`choose` 501 等降级，以及 DSH_HOME 下三方言缓存 v6。`readme-check` 11 项与 `docs-consistency-check` 20 项通过。 |
+| R8 | low | README 仍宣称旧断言总数与旧 route-platform 计数，且未披露该套件含 1 个在 Windows 显式跳过的原生 POSIX 用例。 | 文档 owner 将两版 README 同步为 22 支声明合计 433 项；逐支数组更新 route-platform 11（10 executed、1 skipped）、client-core 120、report 10；正文明确 432 项在本机通过、1 项跳过，不是全部实际执行。两版 README 与文档门禁通过。 |
+| R9 | low | Linux x64 CI job 缺显式 `uname -m` 架构断言；Linux arm64 与 macOS 已有。 | t12 在 `.github/workflows/ci.yml` 的 `ubuntu-latest` job 首步增加 `uname -s = Linux` 与 `uname -m = x86_64` 的 fail-closed 断言，与其他 CI job 一致。本轮只有本地配置/文档检查，CI 实际运行未验证。 |
+
 ## 0.9.1（已发布 2026-12-15）
 
 0.9.1 是 0.9.0 的补丁版：修复 0.3.0-rc.2 实机暴露的冷启动误报与子代理标题回落，并把复核结论固化进门禁。
@@ -14,7 +43,7 @@
 | 子代理会话标题 | `lib/ledger.js` 捕获 `subagent/descriptor.label` + `displayTitleOf()`；`index.js` 用于 payload 与磁盘缓存 | `ledger-scan-check` 新用例；本机 59 个子代理会话核验 59/59 有标题（DSH 标题仍优先） |
 | 兼容性复核与运行版本门禁 | `docs/compatibility-0.3.0.md` §七；`compat-check` 的 `MUST_SUPPORT` / `VERIFIED_AGAINST` 升到 `0.3.0-rc.2`，本机安装版本与 `VERIFIED_AGAINST` 不一致即红 | `compat-check` 6 条；`docs-consistency` 20 条 |
 
-验证（当前工作区）：`npm test` **402 项 / 20 支**，`npm run check:ui` **23 条**无头契约，
+验证（2026-12-15 当时的工作区，历史记录）：`npm test` 当时合计 **402 条断言，20 支检查**，`npm run check:ui` **23 条**无头契约，
 `npm run check:client` 逐字节一致（24 分片），`npm run check:structure` 四项预算通过。
 该版已发布到 GitHub 与 npm（`v0.9.1` tag + npm `latest = 0.9.1`），验收清单见 `docs/acceptance-0.9.1.md`。
 
@@ -63,7 +92,7 @@ fail-closed。发布包同时收敛为运行时 + 报告 CLI。`engines` 未改�
 | 项 | 落点 | 验证 |
 |---|---|---|
 | T9-F2 短命节点不再登记 | `90-widgets.js` 新增 `ringOnEphemeral()`（不写 `HOVER_NODES`）；菜单项与预览下拉共 4 处改用它 | `client-core-check` 114 项；25 轮开关菜单的 Set 规模由 T4 实测 |
-| T9-F4 拆「保留搜索词」与「全部重置」 | `120-frame-inner.js` 新增 `clearFiltersKeepQuery()`；条件条 chip 只清类型 / 视图，0 行空态按钮清 query 与草稿并换「全部重置」文案 | `i18n-check` 420 keys / 364 referenced；真实点击行为由 T4 取证 |
+| T9-F4 拆「保留搜索词」与「全部重置」 | `120-frame-inner.js` 新增 `clearFiltersKeepQuery()`；条件条 chip 只清类型 / 视图，0 行空态按钮清 query 与草稿并换「全部重置」文案 | `i18n-check` 当时计数为 420（364 referenced），该发布版本的字典基线；真实点击行为由 T4 取证 |
 | T9R2-1 零数据 / 加载态不画死态行 | `barNoTypes` 守卫 → `display:none`，节点仍在树里 | `check:ui` 当时十九条无头契约；三态 `display` 读数由 T4 取证 |
 | 预览证据 fail-closed | `/api/file` 只允许 `dispatch` / `code`；ledger 无证据时输出 `unknown`；菜单不再提供确定 403 的预览入口 | `file-uses-check` 纯门禁 + `route-check` 真实 `/api/file` fixture + `client-core-check` 菜单用例 |
 | `/api/config` 契约探测 | `index.js` 加载期定格 `CONFIG_CONTRACT`，载荷新增 `configContract` 三态 | 同一 `/api/config` 检查块断言三态与 `Config["~standard"]` 默认值 / 未知键 / 非法输入；本机实跑取值 `standard` |
@@ -167,7 +196,7 @@ O06 的 `useReducer` 全量重切；O05 的落盘介质收敛与 manifest。
 | **P0-5 检查器把「未发布」写成永久硬断言，改文档会让 `npm test` 变红** | 改成**两终态状态机**：`unreleased`（须有挂起计时 + 责任人 + 清单未全部勾选）或 `released`（当前段标题必须是日期 + `review-status` 写明已发布 + 清单全部勾选）；同时删掉「必须打 `v0.7.0`」的硬编码 | 反向探针：标题改成日期而清单留 19 项未勾 → **失败**（「已发布后清单必须全部勾选，未勾 19 项」）；补齐后 → **通过** |
 | **P1-6 / P1-7 R4 残留 14 处 + CHANGELOG 自相矛盾** | CHANGELOG 顶部状态、两条 release note、`review-status` 的「待你拍板」、`tools/harness/README`、README 导出段、`120-frame-inner.js` 与 `index.js` 注释全部改为 `dsh-app://app/` 口径；CHANGELOG 的「15 处全部改正」改为如实说明「11-23 改主段落，11-25 又找出 14 处」 | 见下一行的扫描断言 |
 | **P1-8 R4 断言只查 4 条短语黑名单** | 改为对 `currentDocs()` + 当前 CHANGELOG 段 + `index.js` / `120-frame-inner.js` / `harness/README` 做**正则扫描**（桌面版|desktop 与 file:// 同行，仅豁免「不是 / 推翻 / 当时 / 原 / 已作废」等否定语境）；删掉要求清单必含 `file:` 的反向旧断言 | 反向探针：新建 `docs/probe-r4.md` 写旧措辞 → **失败**；在 CHANGELOG 当前段插一行旧措辞 → **失败** |
-| **P1-9 数字漂移换形态复发（82 → 91 溜过 `statedNumbers`）** | 新增 `statedEvolution()`（匹配 N → M 单位，取目标值 M）与一条按**套件名**匹配的 label N → M 断言；修正 `release-v0.8.0` 的 91 → 105、16 → 18，CHANGELOG 的 88 → 105、16 → 18 | 反向探针：把 CHANGELOG 的 `客户端纯函数 82 → 115` 改回 82 → 91 → **失败** |
+| **P1-9 数字漂移换形态复发（82 → 91 溜过 `statedNumbers`）** | 新增 `statedEvolution()`（匹配 N → M 单位，取目标值 M）与一条按**套件名**匹配的 label N → M 断言；修正 `release-v0.8.0` 的 91 → 105、16 → 18，CHANGELOG 的 88 → 105、16 → 18 | 反向探针：当时把 CHANGELOG 的客户端纯函数计数由 82 篡改为 91（当时的目标值是 115）→ **失败** |
 | **P1-10 英文 README 仍说 advisory** | 英文版两处改为 hard gate，并把断言扩到**两版 README 的措辞**（不只读 `ci.yml`） | `npm test` |
 | **P0-4 验收清单循环依赖** | 装法改为两段：已发布用 tag/npm；**发布前自查**用本地路径（并注明这是唯一允许 `file:` 的场景），发布收尾加「顺序不可反」说明 | 文档自述 + `npm test` |
 | **P1-12 npm 包 78 个文件、含内部文档与本机路径** | `files` 从整个 `docs` 改为显式白名单（保留 i18n 文档、图标、16 张截图；排除验收清单 / review-status / 采样记录 / 上架材料 / i18n-plan）；README 里指向内部文档的链接改为 GitHub 绝对 URL，包内不再断链 | `npm pack --dry-run`：78 → **56 文件**；新增断言按 glob 语义核对 README 链接的每个 `docs/` 资源都在白名单里（反向探针：加一条指向 `docs/review-status.md` 的相对链接 → **失败**） |

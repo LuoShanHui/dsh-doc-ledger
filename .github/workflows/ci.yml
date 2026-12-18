@@ -13,6 +13,8 @@ permissions:
   contents: read
 
 jobs:
+  # Linux x64. The arm64 and macOS Apple Silicon legs below run the same suite on real hosts;
+  # adding them to this file is not evidence that they have executed yet (see compatibility §8).
   check:
     runs-on: ubuntu-latest
     strategy:
@@ -24,6 +26,12 @@ jobs:
         # and one newer LTS; tools/report-check.mjs keeps the two in step.
         node: ["22", "24"]
     steps:
+      - name: assert real Linux x64 runner
+        shell: bash
+        run: |
+          test "$(uname -s)" = "Linux"
+          test "$(uname -m)" = "x86_64"
+          echo "runner=$(uname -s) $(uname -m) node=$(node --version)"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -43,15 +51,10 @@ jobs:
             echo "::error title=npm test failed::$msg"
             exit 1
           }
-      # O07: the harness is the project's only UI verification, so the twelve key paths are driven
-      # headlessly. Chrome is preinstalled on GitHub runners; the script skips (exit 0) when no
-      # Chromium-family binary is found, which is why this leg cannot be the hard gate.
-      #
-      # 0.7.0 shipped this advisory "for one release", as the review asked. Two releases later the
-      # observation period is over and the review's P0-C is explicit: the net that O06 re-slicing
-      # and #4's IA subtraction depend on must be able to block a release. It is a hard gate now,
-      # with ONE automatic retry so a transient browser/CDP hiccup cannot fail an unrelated change
-      # (a permanent continue-on-error would hide a real regression forever).
+      # O07: the headless harness drives its user-visible contracts through a real Chromium.
+      # The script skips (exit 0) when no Chromium-family binary is found. The Windows leg below
+      # asserts browser presence as a hard gate; this leg retries a real failure once and otherwise
+      # preserves the skip, never claiming that a missing browser ran the UI checks.
       - name: UI regression (headless harness, retry once)
         shell: bash
         run: |
@@ -59,24 +62,28 @@ jobs:
             echo "::warning::UI regression failed; retrying once before failing the job"
             npm run check:ui
           }
-  # O02: the plugin is Windows-only, and every platform branch (Explorer launch, registry
-  # enumeration, program icons) used to be untested in CI. A Windows leg runs the same suite.
+  # Windows remains the legacy desktop backend: Explorer launch, registry enumeration and program
+  # icons keep their hard UI gate here. POSIX legs exercise the host desktopFiles contract instead.
   check-windows:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node }}
       - name: client artifact in sync with source fragments
         run: npm run check:client
       - name: syntax check
         run: npm run check
       - name: regression tests
         run: npm test
-      # The hard gate lives on this leg: Windows is the only platform the plugin supports, so Edge
-      # is always present and a skip would be a bug, not a missing dependency. `REQUIRE_UI` makes
-      # "no browser found" a failure here instead of a silent pass.
+      # The hard browser gate lives on this retained Win32 leg: Edge is present on Windows images,
+      # so a missing browser is a runner regression rather than an optional dependency. The
+      # macOS/Linux arm64 legs do not assert that unverified browser availability.
       - name: UI regression (headless harness, hard gate)
         shell: pwsh
         env:
@@ -94,4 +101,87 @@ jobs:
               Write-Host "::error title=check:ui failed::$msg"
               exit 1
             }
+          }
+  # Standard GitHub-hosted arm64 Linux runner labels are documented in actions/runner-images:
+  # Ubuntu 24.04 Arm64 -> ubuntu-24.04-arm. These are real aarch64 VMs, not an amd64 emulation job.
+  check-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - name: assert real Linux arm64 runner
+        shell: bash
+        run: |
+          test "$(uname -s)" = "Linux"
+          test "$(uname -m)" = "aarch64"
+          echo "runner=$(uname -s) $(uname -m) node=$(node --version)"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - name: client artifact in sync with source fragments
+        run: npm run check:client
+      - name: syntax check
+        run: npm run check
+      - name: regression tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee /tmp/npm-test.log || {
+            msg=$(grep -m1 -A3 'AssertionError\|Error:' /tmp/npm-test.log | head -c 900 | tr '\n' ' ')
+            echo "::error title=npm test failed (linux-arm64 Node ${{ matrix.node }})::$msg"
+            exit 1
+          }
+      # Advisory on this new leg: the harness prints its own skip when Chromium is unavailable on
+      # the arm64 image. A real harness assertion failure still fails the job after one retry.
+      - name: UI regression (headless harness, retry once where Chromium exists)
+        shell: bash
+        run: |
+          npm run check:ui || {
+            echo "::warning::UI regression failed on linux-arm64; retrying once before failing the job"
+            npm run check:ui
+          }
+  # Apple Silicon (arm64), not macos-15-intel. Per actions/runner-images the macos-15 label is the
+  # Arm64 image; the uname assertion rejects Rosetta/Intel fallback before any test runs.
+  check-macos-arm64:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - name: assert real macOS Apple Silicon runner
+        shell: bash
+        run: |
+          test "$(uname -s)" = "Darwin"
+          test "$(uname -m)" = "arm64"
+          test "$(sysctl -in sysctl.proc_translated)" != "1"
+          echo "runner=$(uname -s) $(uname -m) node=$(node --version)"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - name: client artifact in sync with source fragments
+        run: npm run check:client
+      - name: syntax check
+        run: npm run check
+      - name: regression tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee /tmp/npm-test.log || {
+            msg=$(grep -m1 -A3 'AssertionError\|Error:' /tmp/npm-test.log | head -c 900 | tr '\n' ' ')
+            echo "::error title=npm test failed (macos-arm64 Node ${{ matrix.node }})::$msg"
+            exit 1
+          }
+      # Chrome is preinstalled on GitHub macOS images; if a future image omits it the harness
+      # reports its skip honestly. Do not set DOC_LEDGER_REQUIRE_UI on an unverified runner image.
+      - name: UI regression (headless harness, retry once)
+        shell: bash
+        run: |
+          npm run check:ui || {
+            echo "::warning::UI regression failed on macos-arm64; retrying once before failing the job"
+            npm run check:ui
           }

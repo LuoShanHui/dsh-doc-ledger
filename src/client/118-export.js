@@ -155,10 +155,11 @@
      * @param favourites  array of lower-case paths (favouriteList shape)
      * @param notes       object path -> text (withNote shape)
      */
-    function annotationsToJson(favourites, notes) {
-      var favs = favouriteList(favourites);
+    function annotationsToJson(favourites, notes, dialect) {
+      var resolved = resolveDialect(dialect);
+      var favs = favouriteList(favourites, resolved);
       var pairs = [];
-      var source = notes && typeof notes === "object" ? notes : {};
+      var source = canonicalNotes(notes, resolved);
       Object.keys(source).forEach(function (path) {
         if (typeof source[path] !== "string" || source[path] === "") return;
         pairs.push({ path: path, text: source[path] });
@@ -176,7 +177,8 @@
      *
      * @returns null | { favourites: string[], notes: object, invalidPaths: number }
      */
-    function annotationsFromJson(text) {
+    function annotationsFromJson(text, dialect) {
+      var resolved = resolveDialect(dialect);
       var parsed = null;
       try {
         parsed = JSON.parse(String(text === null || text === undefined ? "" : text));
@@ -184,13 +186,13 @@
         return null;
       }
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-      var favs = favouriteList(parsed.favourites);
+      var favs = favouriteList(parsed.favourites, resolved);
       var notes = {};
       var invalid = 0;
       var rawNotes = parsed.notes;
       var addNote = function (path, value) {
         if (typeof path !== "string" || path === "" || typeof value !== "string" || value.trim() === "") return;
-        notes[path.toLowerCase()] = value;
+        notes[identityKey(path, resolved)] = value;
       };
       if (Array.isArray(rawNotes)) {
         rawNotes.forEach(function (pair) {

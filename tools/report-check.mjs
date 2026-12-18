@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { zstdCompressSync } from "node:zlib";
+import { spawnSync } from "node:child_process";
 
 const root = process.cwd();
 const work = mkdtempSync(join(tmpdir(), "doc-ledger-report-"));
@@ -180,6 +181,153 @@ check("engines 声明的 Node 版本真的带 zstd 解压", async () => {
   if (hasZstd) {
     assert.ok(major > 22 || (major === 22 && minor >= 15), "engines 不能低于真正提供 zstd 的版本");
   }
+});
+
+check("报告 --platform 注入三种方言，数据、HTML、uses 同步且非法值在任何写入前 fail-fast", async () => {
+  const { buildReport, reportPlatform } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
+  assert.equal(reportPlatform(), process.platform);
+  assert.equal(reportPlatform("linux"), "linux");
+  for (const platform of ["win32", "darwin", "linux"]) {
+    const home = join(work, "home-platform-" + platform);
+    const sessionDir = join(home, "sessions", "--work--", "session-platform-" + platform);
+    mkdirSync(sessionDir, { recursive: true });
+    const cwd = platform === "win32" ? "C:\\work" : "/work";
+    const filePath = platform === "win32" ? "C:\\work\\docs\\a.md" : "/work/docs/a.md";
+    const events = [
+      { type: "session", seq: 1, time: 1, data: { id: "session-platform-" + platform, cwd, createdAt: 1 } },
+      { type: "tool/call", seq: 2, time: 1000, data: { name: "read", callId: "c1", arguments: JSON.stringify({ file_path: filePath }) } },
+      { type: "tool/call", seq: 3, time: 2000, data: { name: "write", callId: "c2", arguments: JSON.stringify({ file_path: filePath }) } }
+    ];
+    writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from(events.map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8")));
+    const out = join(work, "platform-" + platform + ".html");
+    const usesOut = join(work, "platform-" + platform + "-uses.json");
+    const result = buildReport({ root: home, out, usesOut, limit: 5, platform });
+    assert.equal(result.data.platform, platform);
+    assert.equal(result.data.report.platform, platform);
+    const session = result.data.sessions[0];
+    assert.equal(session.files.length, 1);
+    assert.equal(session.files[0].rel, platform === "win32" ? "docs\\a.md" : "docs/a.md");
+    assert.equal(session.files[0].uses.length, 2, "uses[] must come from the same dialect fold");
+    const html = readFileSync(out, "utf8");
+    assert.ok(html.includes('window.__LEDGER_PLATFORM__ = "' + platform + '";'), "HTML must carry the injected dialect");
+    assert.ok(html.indexOf('"platform":"' + platform + '"') >= 0, "embedded payload must carry the injected dialect");
+    const payload = JSON.parse(readFileSync(usesOut, "utf8"));
+    assert.equal(payload.platform, platform, "uses export must carry the same dialect");
+    assert.equal(payload.sessions[0].files[0].path, filePath);
+    assert.equal(payload.sessions[0].files[0].rel, session.files[0].rel);
+    assert.equal(payload.sessions[0].files[0].uses.length, 2);
+  }
+  const base = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
+  const home = join(work, "home-platform-win32");
+  for (const bad of ["freebsd", "", null, 42, "WIN32"]) {
+    const out = join(work, "bad-platform-" + String(bad) + ".html");
+    const usesOut = join(work, "bad-platform-" + String(bad) + ".json");
+    assert.throws(() => base.buildReport({ root: home, out, usesOut, platform: bad }), (error) => error instanceof TypeError && /unsupported report platform/.test(error.message) && /allowed: win32, darwin, linux/.test(error.message));
+    assert.equal(existsSync(out), false, "invalid dialect must not write HTML");
+    assert.equal(existsSync(usesOut), false, "invalid dialect must not write uses");
+  }
+  for (const cliArgs of [["--platform", "freebsd"], ["--platform="], ["--platform"]]) {
+    const out = join(work, "bad-cli-" + cliArgs.join("-").replace(/[^a-z0-9-]/gi, "_") + ".html");
+    const usesOut = join(work, "bad-cli-" + cliArgs.join("-").replace(/[^a-z0-9-]/gi, "_") + ".json");
+    const child = spawnSync(process.execPath, [join(root, "tools", "report.mjs"), "--root", home, "--out", out, "--uses", usesOut, ...cliArgs], { encoding: "utf8" });
+    assert.notEqual(child.status, 0, "CLI invalid dialect must exit non-zero: " + cliArgs.join(" "));
+    assert.match(child.stderr, /allowed: win32, darwin, linux/);
+    assert.equal(existsSync(out), false, "CLI invalid dialect must not create HTML: " + cliArgs.join(" "));
+    assert.equal(existsSync(usesOut), false, "CLI invalid dialect must not create uses: " + cliArgs.join(" "));
+  }
+});
+
+check("静态报告按 POSIX/Windows 方言显示路径，离线冻结页不调用原生或插件端点", async () => {
+  const { buildReport } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
+  const vm = await import("node:vm");
+  for (const platform of ["darwin", "linux"]) {
+    const home = join(work, "home-static-" + platform);
+    const sessionDir = join(home, "sessions", "--work--", "session-static-" + platform);
+    mkdirSync(sessionDir, { recursive: true });
+    const literal = "/work/docs/a\\b.md";
+    const events = [
+      { type: "session", seq: 1, time: 1, data: { id: "session-static-" + platform, cwd: "/work", createdAt: 1 } },
+      { type: "tool/call", seq: 2, time: 1000, data: { name: "read", callId: "c1", arguments: JSON.stringify({ file_path: literal }) } },
+      { type: "tool/call", seq: 3, time: 2000, data: { name: "write", callId: "c2", arguments: JSON.stringify({ file_path: literal }) } }
+    ];
+    writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from(events.map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8")));
+    const out = join(work, "static-" + platform + ".html");
+    const result = buildReport({ root: home, out, platform });
+    assert.equal(result.data.sessions[0].files[0].rel, "docs/a\\b.md", "POSIX treats backslash as a literal filename character");
+    const html = readFileSync(out, "utf8");
+    for (const forbidden of ["/api/open", "/api/openwith", "/api/file-uses", "/api/fileicon", "/fileicon", "/icon?"]) {
+      assert.equal(html.includes(forbidden), false, "static report must not carry native action/client endpoint " + forbidden);
+    }
+    const scripts = [...html.matchAll(/<script>\n([\s\S]*?)\n<\/script>/g)].map((match) => match[1]);
+    assert.equal(scripts.length, 2, "report HTML embeds config + frozen app only");
+    const elements = new Map();
+    const element = () => ({ innerHTML: "", textContent: "", value: "", style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, addEventListener() {}, focus() {}, closest() { return null; } });
+    for (const id of ["meta", "content", "chips", "search", "sort-used", "sort-created", "group-toggle", "group-by-session", "refresh", "modal", "modal-close", "modal-path", "modal-body", "modal-foot", "toast"]) elements.set(id, element());
+    let fetchCalls = 0;
+    const sandbox = {
+      window: { location: { search: "" } },
+      document: { readyState: "complete", hidden: false, getElementById: (id) => elements.get(id) || null, querySelectorAll: () => [], addEventListener() {}, querySelector: () => null },
+      fetch: () => { fetchCalls += 1; throw new Error("static report must not fetch"); },
+      setInterval: () => { throw new Error("static report must not poll"); }, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, URLSearchParams, Date, Math, Object, Array, String, Number, Boolean, JSON
+    };
+    sandbox.window.window = sandbox.window;
+    vm.createContext(sandbox);
+    vm.runInContext(scripts[0], sandbox);
+    assert.equal(sandbox.window.__LEDGER_MODE__, "static");
+    assert.equal(sandbox.window.__LEDGER_PLATFORM__, platform);
+    vm.runInContext(scripts[1], sandbox);
+    assert.equal(fetchCalls, 0, "booting and rendering the frozen report must make zero network calls");
+    const content = elements.get("content").innerHTML;
+    assert.match(content, /<div class="name">a\\b\.md <span class="dir">docs<\/span><\/div>/, "POSIX display splits only on forward slash; literal backslash stays in the name");
+    assert.equal(/data-action|menu\.openWith|openWith|data-role="open|data-role="reveal/.test(content), false, "frozen static report has no native open/reveal/open-with controls");
+  }
+  const winHome = join(work, "home-static-win32");
+  const winDir = join(winHome, "sessions", "--work--", "session-static-win32");
+  mkdirSync(winDir, { recursive: true });
+  writeFileSync(join(winDir, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from([
+    JSON.stringify({ type: "session", seq: 1, time: 1, data: { id: "session-static-win32", cwd: "C:\\work", createdAt: 1 } }),
+    JSON.stringify({ type: "tool/call", seq: 2, time: 1000, data: { name: "read", callId: "c1", arguments: JSON.stringify({ file_path: "C:\\work\\docs\\a.md" }) } })
+  ].join("\n") + "\n", "utf8")));
+  const win = buildReport({ root: winHome, out: join(work, "static-win32.html"), platform: "win32" });
+  assert.equal(win.data.sessions[0].files[0].rel, "docs\\a.md", "Windows default behavior remains unchanged");
+});
+
+check("CLI DSH_HOME='' 回落隔离的 HOME/.dsh，与未设置一致；显式 --root 仍优先（R4）", () => {
+  const seedRoot = (homeDir, id, pathText) => {
+    const sessionDir = join(homeDir, ".dsh", "sessions", "--root-probe--", id);
+    mkdirSync(sessionDir, { recursive: true });
+    const events = [
+      { type: "session", seq: 1, time: 1, data: { id, cwd: "C:\\root-probe", createdAt: 1 } },
+      { type: "tool/call", seq: 2, time: 1000, data: { name: "read", callId: "c1", arguments: JSON.stringify({ file_path: pathText }) } }
+    ];
+    writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from(events.map((event) => JSON.stringify(event)).join("\n") + "\n", "utf8")));
+    return pathText;
+  };
+  const fallbackHome = join(work, "r4-fallback-home");
+  const explicitHome = join(work, "r4-explicit-home");
+  const fallbackMarker = "C:\\r4-fallback-root-marker.md";
+  const explicitMarker = "C:\\r4-explicit-root-marker.md";
+  seedRoot(fallbackHome, "r4-fallback-session", fallbackMarker);
+  seedRoot(explicitHome, "r4-explicit-session", explicitMarker);
+  const emptyEnv = (home) => ({ ...process.env, HOME: home, USERPROFILE: home, DSH_HOME: "" });
+  const runWithEnv = (tag, env, extraArgs) => {
+    const out = join(work, "r4-" + tag + ".html");
+    const usesOut = join(work, "r4-" + tag + ".json");
+    const child = spawnSync(process.execPath, [join(root, "tools", "report.mjs"), "--out", out, "--uses", usesOut, "--platform", "win32", ...extraArgs], { encoding: "utf8", env });
+    assert.equal(child.status, 0, tag + ": " + child.stderr);
+    assert.equal(existsSync(out), true, tag + " must write HTML from the selected root");
+    return readFileSync(usesOut, "utf8");
+  };
+  const unsetEnv = { ...process.env, HOME: fallbackHome, USERPROFILE: fallbackHome };
+  delete unsetEnv.DSH_HOME;
+  const unsetPayload = runWithEnv("dsh-home-unset", unsetEnv, []);
+  const emptyPayload = runWithEnv("dsh-home-empty", emptyEnv(fallbackHome), []);
+  assert.ok(unsetPayload.includes("r4-fallback-root-marker"), "unset DSH_HOME must read HOME/.dsh: " + unsetPayload);
+  const withoutClock = (text) => { const parsed = JSON.parse(text); delete parsed.generatedAt; return parsed; };
+  assert.deepEqual(withoutClock(emptyPayload), withoutClock(unsetPayload), "DSH_HOME='' must behave exactly like unset DSH_HOME, not resolve against the process cwd");
+  const explicitPayload = runWithEnv("root-overrides-empty-home", emptyEnv(fallbackHome), ["--root", join(explicitHome, ".dsh")]);
+  assert.ok(explicitPayload.includes("r4-explicit-root-marker"), "explicit --root must still take precedence over HOME/.dsh: " + explicitPayload);
+  assert.equal(explicitPayload.includes("r4-fallback-root-marker"), false, "explicit --root must not also read the fallback HOME/.dsh");
 });
 
 try {

@@ -1,4 +1,6 @@
-# 提交到 awesome-dsh-plugin 时用的条目。
+# 提交到 awesome-dsh-plugin 时用的本地候选条目（未提交、未发布）。
+# 当前 npm 0.9.1 仅 Windows x64；下列限定说明未发布工作树的目标支持，
+# 不得将候选元数据当作已收录、已发布或已真机验收的声明。
 #
 # 用法：复制成对方仓库的 data/plugins/LuoShanHui__dsh-doc-ledger.yml，提一个只加这一个文件的 PR。
 # 注意：**不要写 versions 字段** —— 那个列表用脚本探测 git/npm 自动生成，手写会被校验拒绝。
@@ -9,6 +11,6 @@ url: https://github.com/LuoShanHui/dsh-doc-ledger
 name: LuoShanHui/dsh-doc-ledger
 category: docs
 description:
-  en: "Doc ledger in the DSH sidebar (experimental, Windows only): documents a session used, created or modified, with type drill-down filters, search, evidence-aware preview and a cross-session view."
-  zh: "在 DSH 右侧栏按会话查看文档台账（实验性 · 仅 Windows）：用过 / 创建 / 修改了哪些文档，支持类型钻取筛选、搜索、按证据分级预览与跨会话汇总。"
+  en: "Doc ledger in the DSH sidebar (experimental; current npm 0.9.1 is Windows x64, cross-platform work is unreleased): documents a session used, created or modified, with type drill-down filters, search, evidence-aware preview and a cross-session view."
+  zh: "在 DSH 右侧栏按会话查看文档台账（实验性；已发布 npm 0.9.1 仅 Windows x64，跨平台支持尚未发布）：用过 / 创建 / 修改了哪些文档，支持类型钻取筛选、搜索、按证据分级预览与跨会话汇总。"
 icon: https://raw.githubusercontent.com/LuoShanHui/dsh-doc-ledger/main/docs/icon-512.png

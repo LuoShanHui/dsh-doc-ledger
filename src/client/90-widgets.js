@@ -6,19 +6,24 @@
       var label = String(props.label || "?");
       var sum = 0;
       for (var i = 0; i < label.length; i++) sum = (sum + label.charCodeAt(i)) % APP_BADGE.length;
+      var desktop = props.desktop && props.desktop.icons ? props.desktop : currentDesktopCapabilities();
+      // Win32 asks /icon only for a known executable. macOS/Linux may show only the host's
+      // validated PNG data URL; without either source the letter badge is the Tier C mark.
+      var src = appIconSource({ exe: props.exe, icon: props.icon }, desktop);
       var badge = react.createElement("span", {
         style: {
           position: "absolute", inset: 0, borderRadius: "3px", background: APP_BADGE[sum], color: "#fff",
           fontSize: "10px", lineHeight: "16px", textAlign: "center", fontWeight: 600,
-          display: props.exe ? "none" : "block"
+          display: src ? "none" : "block"
         }
       }, label.slice(0, 1));
-      if (!props.exe) return react.createElement("span", { style: S.appIcon }, badge);
+      if (!src) return react.createElement("span", { style: S.appIcon }, badge);
       var image = react.createElement("img", {
-        src: iconUrl(props.exe),
+        src: src,
         alt: "",
         width: 16,
         height: 16,
+        "data-app-icon-source": desktop.icons.app,
         style: { position: "relative", width: "16px", height: "16px", objectFit: "contain", display: "block" },
         onError: function (event) {
           event.currentTarget.style.display = "none";
@@ -178,7 +183,7 @@
       return primitivesModule;
     }
 
-    /** Tier C: the drawn badge. Two letters for long extensions so "yaml" reads as "ya". */
+    /** Windows Tier C fallback: the drawn extension badge underneath the native image. */
     function fileBadgeText(ext) {
       var value = String(ext || "").toLowerCase();
       if (value === "") return "";
@@ -186,16 +191,42 @@
       return value.slice(0, 2);
     }
 
+    /**
+     * POSIX Tier C: a decorative generic document glyph tinted by category. It makes no claim
+     * to be a platform association icon, shows no extension letters and reads no real file.
+     */
+    function PosixFileGlyph(props) {
+      var size = props.size || 16;
+      return react.createElement("svg", {
+        width: size,
+        height: size,
+        viewBox: "0 0 16 16",
+        "aria-hidden": "true",
+        focusable: "false",
+        "data-file-glyph": "tier-c",
+        style: { display: "block", flex: "0 0 auto", color: categoryColor(props.category) || "currentColor" }
+      },
+        react.createElement("path", { d: "M3.5 1.5h5.6l3.4 3.4v9.6h-9z", fill: "currentColor", fillOpacity: "0.18", stroke: "currentColor", strokeWidth: "1.2", strokeLinejoin: "round" }),
+        react.createElement("path", { d: "M9 1.5v3.5h3.5", fill: "none", stroke: "currentColor", strokeWidth: "1.2", strokeLinejoin: "round" }),
+        react.createElement("circle", { cx: "8", cy: "10.4", r: "1.55", fill: "currentColor" })
+      );
+    }
+
     function FileGlyph(props) {
       useStyles();
       var ext = String(props.ext || "").toLowerCase();
       var size = props.size || 16;
-      var primitives = dshPrimitives();
       // Every hook runs before the tier branch. Returning early on tier A while useState sat
       // further down would change the hook count between renders, which React rejects.
       var state = react.useState(ext === "" ? "fallback" : "image");
       var mode = state[0];
       var setMode = state[1];
+      var desktop = props.desktop && props.desktop.icons ? props.desktop : currentDesktopCapabilities();
+      var nativeFileIcons = desktop.icons.file === "win32";
+      // macOS/Linux have no per-extension association source. Do not probe, request
+      // /fileicon or show extension-letter badges there: draw our own generic Tier C glyph.
+      if (!nativeFileIcons) return react.createElement(PosixFileGlyph, { category: props.category, size: size });
+      var primitives = dshPrimitives();
       // Tier A: the host's own icon. Nothing else is evaluated or fetched for it.
       if (primitives !== null) {
         return react.createElement(primitives.FileTypeIcon, {
@@ -238,6 +269,7 @@
       var file = props.file;
       var open = function () { props.onOpen(file); };
       var missing = file.exists === false;
+      var desktop = props.desktop && props.desktop.icons ? props.desktop : currentDesktopCapabilities();
       // Zebra striping for the "table" theme: an odd row gets the faint fill. It is applied
       // through the style table so every theme inherits the same mechanism (only "table"
       // defines a visible value; the rest map it to transparent).
@@ -292,7 +324,7 @@
         // without spending another pixel of row width.
         title: file.path + (missing ? t("row.missingSuffix") : "") + t("row.hoverHint") + t("row.keyboardHint")
       },
-        react.createElement(FileGlyph, { ext: extOf(file.name || file.path), path: file.path, name: file.name, category: file.category, size: 16 }),
+        react.createElement(FileGlyph, { ext: extOf(file.name || file.path, desktop.dialect || undefined), path: file.path, name: file.name, category: file.category, size: 16, desktop: desktop }),
         react.createElement("span", { style: S.name, title: file.name }, highlight(file.name, props.query)),
         // "created" has three states and the reader can only trust the list if the guessed ones
         // say so. Confirmed = written in this session AND presented as a deliverable; inferred =
@@ -477,4 +509,3 @@
         }
       };
     }
-

@@ -203,10 +203,10 @@ function check(name, body) { cases.push([name, body]); }
  * this plugin has been verified against. A release outside this list is not claimed, so the
  * range is free to exclude it.
  */
-const MUST_SUPPORT = Object.freeze(["0.2.0-rc.1", "0.2.2-rc.5", "0.2.3-alpha.4", "0.3.0-rc.1", "0.3.0-rc.2"]);
+const MUST_SUPPORT = Object.freeze(["0.2.0-rc.1", "0.2.2-rc.5", "0.2.3-alpha.4", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3"]);
 
 /** The runtime this working copy was verified against. */
-const VERIFIED_AGAINST = "0.3.0-rc.2";
+const VERIFIED_AGAINST = "0.3.0-rc.3";
 
 check("engines.dsh 存在且是字符串", () => {
   const range = pkg.engines?.dsh;

@@ -88,12 +88,18 @@ check("指纹覆盖扫描规则，而不只是分类表", () => {
   // lib/ledger.js left every cached ledger valid, so the 16 phantom rows it had produced
   // stayed on screen until `LEDGER_ENGINE` was bumped by hand. A rule edit that does not move
   // the fingerprint is exactly the "someone forgot to bump" incident again.
-  const enginePath = fileURLToPath(new URL("../lib/ledger.js", import.meta.url));
-  const engineBytes = readFileSync(enginePath);
+  // 规则源跨两个文件：ledger.js（分类/扫描表）与 path-dialect.js（跨平台路径规则）。
+  // 两文件按固定顺序逐文件写入 相对路径 + 字节长度 + 内容，再取 sha1 前 12 位。
+  // 这里独立按同样格式重算，任一文件内容或顺序变化都必须改变 ENGINE_SOURCE_HASH。
+  const hash = createHash("sha1");
+  for (const rel of ["./lib/ledger.js", "./lib/path-dialect.js"]) {
+    const bytes = readFileSync(fileURLToPath(new URL("../" + rel, import.meta.url)));
+    hash.update(rel).update(String(bytes.length)).update(bytes);
+  }
   assert.equal(
     ENGINE_SOURCE_HASH,
-    createHash("sha1").update(engineBytes).digest("hex").slice(0, 12),
-    "ENGINE_SOURCE_HASH 必须就是 lib/ledger.js 的内容哈希"
+    hash.digest("hex").slice(0, 12),
+    "ENGINE_SOURCE_HASH 必须覆盖 lib/ledger.js 与 lib/path-dialect.js 两个规则源"
   );
   // The digest is composed in, not merely exported: a classifier edit that changed
   // ENGINE_RULES alone would still produce a different fingerprint than the source does.

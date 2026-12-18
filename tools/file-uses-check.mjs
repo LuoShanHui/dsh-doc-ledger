@@ -253,8 +253,10 @@ check("P2-04：file-uses 复用共享会话列表，session 作用域优先 log-
   writeFileSync(join(logDir, "session.v4.jsonl.zstd"), "fixture-log", "utf8");
   const previousUser = process.env.USERPROFILE;
   const previousHome = process.env.HOME;
+  const previousDshHome = process.env.DSH_HOME;
   process.env.USERPROFILE = scratch;
   process.env.HOME = scratch;
+  process.env.DSH_HOME = join(scratch, ".dsh");
   let listCalls = 0;
   let replayCalls = 0;
   const base = sessionQuery();
@@ -288,6 +290,7 @@ check("P2-04：file-uses 复用共享会话列表，session 作用域优先 log-
     if (local !== undefined) local.close();
     if (previousUser === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousUser;
     if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+    if (previousDshHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousDshHome;
     rmSync(scratch, { recursive: true, force: true });
   }
 });

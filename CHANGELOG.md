@@ -3,6 +3,23 @@
 本项目的版本记录，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。发布时同步 GitHub Releases。
 
+## [Unreleased] - 未发布（跨平台扩展）
+
+> **状态：未发布工作树。** 不升版本、不发布、不打 tag；平台目标、原生能力缺口与自动/真机证据分开记录。已发布 npm `0.9.1` 仍是 Windows x64 版本。
+
+### Added
+
+- **跨平台实现目标：** 保留 Windows x64 Desktop，新增 macOS Apple Silicon Desktop 与 Linux x64/arm64 的 Web/CLI。`package.json` 的 `os` 与 `dsh.bundle.platforms` 仅列 `win32`/`darwin`/`linux`；未知平台 fail-fast；macOS Intel、Windows ARM64、Linux 桌面 GUI、鸿蒙不在正式支持清单。
+- **POSIX 能力委托与降级：** `desktopFiles` 为可选宿主服务，存在时委托打开、reveal 与打开方式并读取宿主应用图标；macOS/Linux 无 choose 系统对话框（501），无真实按扩展名文件图标，POSIX 静态 `/icon`、`/fileicon` 恒 204 no-store。缺失/不可用的宿主服务返回只读降级 backend `none`，不伪造原生能力。实际能力由 `/api/config` 的 runtime/capabilities/desktop/degraded 与客户端门控决定；Win32 既有 registry/explorer/Shell fallback 保留且只在 win32 使用。
+- **路径身份、数据与运行时：** win32/darwin/linux 方言；POSIX file:// 与相对路径/.. 归一、允许列表与 realpath 校验；macOS 按默认大小写不敏感 APFS（大小写折叠 + Unicode 规范化，大小写敏感卷非目标），Linux 区分大小写，Windows 保持既有身份；会话记录头在缓存命中之外也保持正确；遵循非空 DSH_HOME；exists 缓存 v6 按方言/身份隔离，旧用户数据兼容。
+- **客户端与文档：** 菜单/图标/预览动作按运行时能力门控；应用图标使用宿主图像或 Tier C 绘制/隐藏；新增跨平台 i18n 文案。更新双语 README、兼容性说明、市场本地候选与路线图现行数字，新增跨平台契约与最终验收记录。
+
+### Compatibility / Verification
+
+- **保持 DSH 0.2.x 兼容路径与既有安全边界：** Linux 仅本机回环或用户 SSH 隧道，不新增 trusted-host 或远程浏览器放行。安装态运行时基线文档更新到本机运行的 DSH `0.3.0-rc.3`，保留 rc.1/rc.2 历史；`desktopFiles` 不成为必需依赖。
+- **独立复验、修复归档与最终本地回归：** t7 独立只读审查首轮为 **FAIL / needs_revision**；R3 恢复 win32 扩展名旧语义并同步客户端，R4 报告复用 `dshHome()`，R1/R2/R5/R9 补正及扩展 POSIX/CI 验证，R6 修正授权注释，R7/R8 同步文档。修复后 reviewer 对 t7 的第二次独立只读复验为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。t8 最终集成在 Windows 本机 Node v24.22.1 重跑：`npm.cmd test` exit 0，22 支声明合计 433 项 = 412 项实际通过 + 1 项 native POSIX 显式跳过 + 20 项 docs-consistency 检查，即本机实际 432 项通过、1 项跳过，**不是 433 项全部执行通过**；`route-platform-check` 自己输出 10 executed、1 skipped。`npm.cmd run check`、`check:client`（302942 字节/24 分片）、`check:docs`（20 项）、`pack:smoke`、`acceptance:auto`（A 层 19 项）与 `check:ui`（真实 Edge，23 条无头契约）均 exit 0；`git diff --check` exit 0。
+- **尚未声明验收的范围：** macOS/Linux 真机原生 POSIX 分支、真实宿主桌面/Finder、默认 APFS 真卷、SSH 端到端、旧 DSH 0.2.x 宿主回归及新增 GitHub Actions job 的实际运行均未完成；只读/fake-host 测试、Windows 本机浏览器回归、配置存在或文档通过与真机承诺均不等于通过。具体证据与剩余项见 `docs/acceptance-cross-platform.md`、`docs/review-status.md` 与 `docs/cross-platform-contract.md` §14。
+
 ## [0.9.1] - 2026-12-15 已发布（released）
 
 > **状态：已发布（released）。** 2026-12-15 发布到 GitHub 与 npm，详见 `docs/release-v0.9.1.md`。
