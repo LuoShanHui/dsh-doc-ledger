@@ -229,7 +229,7 @@ async function withLedgerFixture(body, makeQuery) {
     const body = await response.text();
     let json = null;
     try { json = JSON.parse(body); } catch { json = null; }
-    return { status: response.status, json, body };
+    return { status: response.status, json, body, headers: response.headers };
   };
   try {
     return await body({ scratch, cacheFile, localFile, literalFile, unknownFile, uncPath, content, stamp, call: callFixture });
