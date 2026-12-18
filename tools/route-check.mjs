@@ -1028,6 +1028,10 @@ check("P2-02：回放失败写入 warnings[sessionId,reason]，降级响应字�
   assert.match(payload.warnings[0].reason, /sessionQuery/);
 
   const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-warning-"));
+  // The successful session must contain a host-local path so it is not folded away as empty
+  // on POSIX; the failed session still throws before any path matters.
+  const hostCwd = HOST_IS_WINDOWS ? "C:\\fixture" : scratch;
+  const okFile = HOST_IS_WINDOWS ? "C:\\fixture\\ok.md" : join(scratch, "ok.md");
   const previousHome = process.env.USERPROFILE;
   const previousDshHome = process.env.DSH_HOME;
   const previousCache = process.env.DOC_LEDGER_CACHE_FILE;
@@ -1039,15 +1043,15 @@ check("P2-02：回放失败写入 warnings[sessionId,reason]，降级响应字�
   const query = {
     async listSessions() {
       return [
-        { header: { id: "s-broken", createdAt: 2000, cwd: "C:\\fixture" }, live: false },
-        { header: { id: "s-ok", createdAt: 1000, cwd: "C:\\fixture" } , live: false }
+        { header: { id: "s-broken", createdAt: 2000, cwd: hostCwd }, live: false },
+        { header: { id: "s-ok", createdAt: 1000, cwd: hostCwd } , live: false }
       ];
     },
     async readSession(id) {
       if (id === "s-broken") throw new Error("upstream zstd decode failed");
       return [
-        { type: "session", time: 1000, seq: 0, data: { cwd: "C:\\fixture" } },
-        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: "C:\\fixture\\ok.md" }), callId: "c1", turn: 1 } }
+        { type: "session", time: 1000, seq: 0, data: { cwd: hostCwd } },
+        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: okFile }), callId: "c1", turn: 1 } }
       ];
     }
   };
@@ -1084,6 +1088,9 @@ check("P2-02：回放失败写入 warnings[sessionId,reason]，降级响应字�
 
 check("P2-01：落盘失败后脏标记保留并经 /api/config.degraded 暴露，成功后自动清除", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-persist-"));
+  // Replay a host-local path so the session remains non-empty on POSIX and reaches the cache save.
+  const hostCwd = HOST_IS_WINDOWS ? "C:\\fixture" : scratch;
+  const dirtyFile = HOST_IS_WINDOWS ? "C:\\fixture\\dirty.md" : join(scratch, "dirty.md");
   const badTarget = join(scratch, "as-a-directory");
   mkdirSync(badTarget, { recursive: true }); // renameSync(tmp, dir) must fail on Windows
   const goodTarget = join(scratch, "ledgers.json.gz");
@@ -1101,11 +1108,11 @@ check("P2-01：落盘失败后脏标记保留并经 /api/config.degraded 暴露�
   process.env.DSH_HOME = join(scratch, ".dsh");
   const registrations = [];
   const query = {
-    async listSessions() { return [{ header: { id: FIXTURE_SESSION, createdAt: 1000, cwd: "C:\\fixture" }, live: false }]; },
+    async listSessions() { return [{ header: { id: FIXTURE_SESSION, createdAt: 1000, cwd: hostCwd }, live: false }]; },
     async readSession() {
       return [
-        { type: "session", time: 1000, seq: 0, data: { cwd: "C:\\fixture" } },
-        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: "C:\\fixture\\dirty.md" }), callId: "c1", turn: 1 } }
+        { type: "session", time: 1000, seq: 0, data: { cwd: hostCwd } },
+        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: dirtyFile }), callId: "c1", turn: 1 } }
       ];
     }
   };
