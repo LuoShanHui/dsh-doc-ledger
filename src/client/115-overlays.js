@@ -23,12 +23,23 @@
      * the ledger or the cache — and they survive a refresh, a session switch and an upgrade.
      */
     function useAnnotations() {
-      var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", [])); });
+      var dialect = resolveDialect();
+      var favouritesState = react.useState(function () { return favouriteList(loadPref("favourites", []), dialect); });
       var favourites = favouritesState[0];
       var setFavourites = favouritesState[1];
-      var notesState = react.useState(function () { return loadPref("notes", {}) || {}; });
+      var notesState = react.useState(function () { return canonicalNotes(loadPref("notes", {}) || {}, dialect); });
       var notes = notesState[0];
       var setNotes = notesState[1];
+      // /api/config can arrive after localStorage was read (or change after a host reload).
+      // Re-key in memory for the new dialect; display spellings are never rewritten.
+      react.useEffect(function () {
+        if (typeof onRuntimeConfig !== "function") return undefined;
+        return onRuntimeConfig(function () {
+          var next = resolveDialect();
+          setFavourites(function (previous) { return favouriteList(previous, next); });
+          setNotes(function (previous) { return canonicalNotes(previous, next); });
+        });
+      }, []);
       react.useEffect(function () { savePref("favourites", favourites); }, [favourites]);
       react.useEffect(function () { savePref("notes", notes); }, [notes]);
       /**
@@ -41,20 +52,20 @@
        * @returns null on bad input, else { addedFavourites, addedNotes, unmatched, invalidPaths }
        */
       var importAnnotations = function (text, knownPaths) {
-        var data = annotationsFromJson(text);
+        var data = annotationsFromJson(text, dialect);
         if (data === null) return null;
         var known = typeof knownPaths === "function" ? knownPaths : function () { return true; };
         var unmatched = 0;
         var nextFavourites = favourites.slice();
         data.favourites.forEach(function (path) {
           if (known(path) === false) unmatched += 1;
-          nextFavourites = withFavourite(nextFavourites, path, true);
+          nextFavourites = withFavourite(nextFavourites, path, true, dialect);
         });
         var nextNotes = {};
         Object.keys(notes).forEach(function (path) { if (notes[path] !== "") nextNotes[path] = notes[path]; });
         Object.keys(data.notes).forEach(function (path) {
           if (known(path) === false) unmatched += 1;
-          nextNotes = withNote(nextNotes, path, data.notes[path]);
+          nextNotes = withNote(nextNotes, path, data.notes[path], dialect);
         });
         setFavourites(nextFavourites);
         setNotes(nextNotes);
@@ -71,15 +82,15 @@
         notes: notes,
         /** Add or remove one path; the star in the row menu calls this. */
         toggleFavourite: function (path) {
-          var marked = isFavourite(favourites, path) === false;
-          setFavourites(withFavourite(favourites, path, marked));
+          var marked = isFavourite(favourites, path, dialect) === false;
+          setFavourites(withFavourite(favourites, path, marked, dialect));
           return marked;
         },
-        setNote: function (path, text) { setNotes(withNote(notes, path, text)); },
-        isFavourite: function (path) { return isFavourite(favourites, path); },
-        noteOf: function (path) { return noteOf(notes, path); },
+        setNote: function (path, text) { setNotes(withNote(notes, path, text, dialect)); },
+        isFavourite: function (path) { return isFavourite(favourites, path, dialect); },
+        noteOf: function (path) { return noteOf(notes, path, dialect); },
         /** U14: portable export / import of the reader's own annotations. */
-        exportJson: function () { return annotationsToJson(favourites, notes); },
+        exportJson: function () { return annotationsToJson(favourites, notes, dialect); },
         importAnnotations: importAnnotations
       };
     }

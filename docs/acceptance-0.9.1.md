@@ -3,6 +3,8 @@
 > **状态：0.9.1 已发布（released，2026-12-15）。** A / B / C 三层与发布收尾均已完成；`v0.9.1` tag、npm `latest = 0.9.1`、
 > GitHub Release 均已存在。本清单覆盖 0.9.1 增量（冷启动误报、子代理标题、门禁与文档）；0.9.0 的完整分层验收按史实保留在 `docs/acceptance-0.9.0.md`。
 
+> **未发布跨平台扩展不纳入本次已发布验收（2026-12-18）：** 本轮 macOS Apple Silicon、Linux 及路径/宿主能力扩展已提交并推送分支 `feat/cross-platform-macos-linux`（未合并、未升版、未发布）。reviewer 对 t7 的第二次独立只读复验为 PASS（R1–R9 关闭、无未解决 blocker/high、新增 findings 0）；其后真机 CI 暴露 Node JS `realpathSync` 与内核语义差异，commit `345e9c6` 改用 `fs.realpathSync.native` 并补强回归，commit `a8b7bd0` 同步行数；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 全通过，Linux x64/arm64 与 macOS arm64 真实 runner 执行了原生 POSIX 分支。CI 为纯 Node 自动套件、不安装真实 DSH 宿主；真实安装态 macOS/Linux 宿主、Finder/TCC、默认 APFS 真卷、SSH 端到端与旧 DSH 0.2.x 宿主尚未验收，不能写成跨平台已发布或真实安装态验收通过。下方保留 0.9.1 发布当时的历史事实。
+
 ## 安装方式
 
 1. **发布后（当前状态）**：`~/.dsh/profiles/<profile>/package.json` 写
@@ -14,7 +16,7 @@
 ## A 层 · 自动可验
 
 - [x] `npm run check`：所有运行时、客户端与工具脚本语法通过
-- [x] `npm test`：**402 项 / 20 支**，含引擎新用例、发布门禁自测、结构预算、路线图体检、兼容性探测与文档一致性
+- [x] `npm test`（2026-12-15 发布当时的历史基线）：**402 条断言，20 支检查**，含引擎新用例、发布门禁自测、结构预算、路线图体检、兼容性探测与文档一致性
 - [x] `npm run check:client`：提交的 `client.js` 与 24 个源码分片逐字节一致（284 325 字节）
 - [x] `npm run check:ui`：**23 条无头契约**，含能力缺席降级、冷启动服务晚到不误报、打开闭环与请求竞态
 - [x] `npm run acceptance:auto`：A1–A19 全 PASS（released 状态）

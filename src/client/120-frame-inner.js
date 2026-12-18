@@ -261,7 +261,8 @@
         hostPreviewReady: function () { return hostPreviewReady(); },
         hostPreviewOpen: function (file, id) { return hostPreviewOpen(file, id); },
         sessionId: sessionId,
-        narrow: narrow
+        narrow: narrow,
+        getDesktop: function () { return currentDesktopCapabilities(); }
       });
       var preview = previewModal.preview;
       var previewRef = previewModal.previewRef;
@@ -420,12 +421,13 @@
         var reader = new FileReader();
         reader.onload = function () {
           reset();
+          var importDialect = resolveDialect();
           var knownPaths = function (path) {
-            var key = String(path).toLowerCase();
+            var key = identityKey(path, importDialect);
             for (var i = 0; i < sessions.length; i += 1) {
               var files = (sessions[i] && sessions[i].files) || [];
               for (var j = 0; j < files.length; j += 1) {
-                if (String((files[j] && files[j].path) || "").toLowerCase() === key) return true;
+                if (identityKey((files[j] && files[j].path) || "", importDialect) === key) return true;
               }
             }
             return false;
@@ -519,7 +521,7 @@
         if (file !== null && file !== undefined && file.exists !== false && hostPreviewOpen(file, sessionId)) return;
         // Same rule for a plain row click: a binary file with no host preview has no useful
         // in-panel fallback, so explain that instead of rendering replacement characters.
-        if (isBinaryPreviewFile(file) && file.exists !== false) {
+        if (isBinaryPreviewFile(file, resolveDialect()) && file.exists !== false) {
           notify(t("toast.hostPreviewUnavailable"), "error");
           return;
         }
@@ -598,7 +600,7 @@
           // Binary families cannot be read as text: hand them to the host instead of opening a
           // dialog full of replacement characters (U10). A host without openResource is told so
           // rather than silently shown the same gibberish.
-          if (isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false) {
+          if (isBinaryPreviewFile(file, resolveDialect()) && file !== null && file !== undefined && file.exists !== false) {
             if (hostPreviewOpen(file, sessionId) !== true) notify(t("toast.hostPreviewUnavailable"), "error");
             return;
           }
@@ -620,10 +622,24 @@
           editNote(file, invoker);
           return;
         }
-        var mode = action.kind === "reveal" ? "reveal" : (action.kind === "choose" ? "choose" : "open");
+        // Native requests are issued only when the runtime advertised that exact action. The
+        // response proves the host accepted the request, not that another window appeared.
+        var mode = action.kind === "reveal" || action.kind === "choose" || action.kind === "open" ? action.kind : "";
+        if (mode === "") return;
+        var desktopCaps = currentDesktopCapabilities();
+        var desktopActions = desktopCaps.actions || {};
+        var allowed = mode === "reveal" ? desktopActions.reveal === true
+          : mode === "choose" ? desktopActions.choose === true
+          : desktopActions.open === true && (!action.app || desktopActions.openWith === true);
+        if (!allowed) {
+          if (mode === "reveal") notify(t("toast.locateUnavailable"), "error");
+          else if (mode === "choose") notify(t("toast.chooseUnavailable"), "error");
+          else notify(t("toast.openUnavailable"), "error");
+          return;
+        }
         var suffix = action.app ? "&app=" + encodeURIComponent(action.app) : "";
         postJson("/api/open?mode=" + mode + "&path=" + encodeURIComponent(file.path) + suffix).then(function () {
-          notify(mode === "reveal" ? t("toast.located") : (mode === "choose" ? t("toast.openWith") : t("toast.opened")));
+          notify(mode === "reveal" ? t("toast.locateRequested") : (mode === "choose" || action.app ? t("toast.openWithRequested") : t("toast.openRequested")));
         }).catch(function (error) {
           notify(String((error && error.message) || error), "error");
         });
@@ -678,10 +694,12 @@
 
       /** Menu models are pure functions in 121-menus.js; these wrappers supply the panel's state. */
       var buildFileItems = function (file, list) {
+        var desktop = currentDesktopCapabilities();
         return menuItemsForFile(file, list, {
           hostPreviewReady: hostPreviewReady,
-          isFavourite: function (path) { return isFavourite(favourites, path); },
-          noteOf: function (path) { return noteOf(notes, path); }
+          desktop: desktop,
+          isFavourite: function (path) { return isFavourite(favourites, path, desktop.dialect); },
+          noteOf: function (path) { return noteOf(notes, path, desktop.dialect); }
         });
       };
 
@@ -697,7 +715,11 @@
           returnFocus: event.currentTarget,
           items: buildFileItems(file, [])
         });
+        var desktopCaps = currentDesktopCapabilities();
+        if (!desktopCaps.actions || desktopCaps.actions.openWith !== true || desktopCaps.actions.open !== true) return;
         getJson("/api/openwith?path=" + encodeURIComponent(file.path)).then(function (payload) {
+          var currentCaps = currentDesktopCapabilities();
+          if (!currentCaps.actions || currentCaps.actions.openWith !== true || currentCaps.actions.open !== true) return;
           setMenu(function (previous) {
             if (previous === null || previous === undefined || previous.fullPath !== file.path) return previous;
             return Object.assign({}, previous, { items: buildFileItems(file, payload.apps || []) });
@@ -890,7 +912,7 @@
         // commit; the menu's returnFocus is the row that actually stays in the DOM. Prefer it.
         var invoker = returnFocus !== null && returnFocus !== undefined
           ? returnFocus : document.activeElement;
-        noteEditor.open(file, noteOf(notes, file.path), invoker);
+        noteEditor.open(file, noteOf(notes, file.path, resolveDialect()), invoker);
       };
 
       // Auto-focus, with the iframe guard. Focus is deferred one tick so the row menu's own
@@ -1028,9 +1050,10 @@
        * render (a toast, a menu, a drawer, a drag), so a memo keyed on `sessions` could never hit.
        * Scoping it here is what lets the derived-statistics memo below reuse its 2 908-row walk.
        */
+      var viewDialect = resolveDialect();
       var view = react.useMemo(function () {
         if (ready !== true || sourcePayload === null) return { sessions: [], missingCurrent: false };
-        var list = hydrateSessions(Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : []);
+        var list = hydrateSessions(Array.isArray(sourcePayload.sessions) ? sourcePayload.sessions : [], viewDialect);
         if (scope === "current") {
           if (sourcePayload.currentSessionId) {
             var active = list.filter(function (session) { return session.sessionId === sourcePayload.currentSessionId; });
@@ -1039,7 +1062,7 @@
           return { sessions: list.slice(0, 1), missingCurrent: false };
         }
         return { sessions: list, missingCurrent: false };
-      }, [ready, scope, sourcePayload]);
+      }, [ready, scope, sourcePayload, viewDialect]);
       var sessions = view.sessions;
       var missingCurrent = view.missingCurrent;
 
@@ -1051,9 +1074,9 @@
        * list and forgotten by another. Memoised on the signature so a re-render does not
        * invalidate every card.
        */
-      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
+      var filterSig = filterSignature({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites, dialect: viewDialect });
       var conditions = react.useMemo(function () {
-        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
+        return filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites, dialect: viewDialect });
       }, [filterSig]);
       var passesFilters = function (file) {
         return rowPasses(file, conditions);
@@ -1101,11 +1124,11 @@
         // just applied".
         // One line on purpose: the structural guard in client-core-check forbids a bare `query: query`
         // line in this file, because that is the shape of the second channel that once broke highlighting.
-        var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites });
+        var favouriteBase = filterConditions({ query: query, typeSet: typeSet, extSet: extSet, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favourites: favourites, dialect: viewDialect });
         var favouriteCount = 0;
         sessions.forEach(function (session) {
           (session.files || []).forEach(function (file) {
-            if (isFavourite(favourites, file.path) && rowPasses(file, favouriteBase)) favouriteCount += 1;
+            if (isFavourite(favourites, file.path, viewDialect) && rowPasses(file, favouriteBase)) favouriteCount += 1;
           });
         });
         if (!filterActive) {
@@ -1294,8 +1317,8 @@
             file: file,
             // #13: a note travels with the export (that is the point of writing one), and the star
             // travels as a column so a reader can see which rows were marked.
-            favourite: isFavourite(favourites, file.path) === true,
-            note: noteOf(notes, file.path)
+            favourite: isFavourite(favourites, file.path, viewDialect) === true,
+            note: noteOf(notes, file.path, viewDialect)
           });
         });
       });
@@ -1486,17 +1509,27 @@
       // instead of showing as "the menu is a bit shorter" or "the list is empty".
       var degradedReasons = [];
       if (runtimeConfig !== null) {
-        var runtimeInfo = runtimeConfig.runtime || {};
         var capabilityInfo = runtimeConfig.capabilities || {};
-        if (typeof runtimeInfo.platform === "string" && runtimeInfo.platform !== "" && runtimeInfo.platform !== "win32") {
-          degradedReasons.push(t("degraded.platform", { platform: runtimeInfo.platform }));
+        var desktopInfo = desktopCapabilities(runtimeConfig);
+        var desktopActions = desktopInfo.actions || {};
+        var hasNativeAction = desktopInfo.available === true && (desktopActions.open === true || desktopActions.reveal === true || desktopActions.openWith === true || desktopActions.choose === true);
+        var desktopNotice = "";
+        if (hasNativeAction !== true) {
+          if ((desktopInfo.dialect === "darwin" || desktopInfo.dialect === "linux") && capabilityInfo.desktopFiles !== true) {
+            desktopNotice = "desktopFiles";
+            degradedReasons.push(t("degraded.desktopFiles"));
+          } else {
+            desktopNotice = "desktopUnavailable";
+            degradedReasons.push(t("degraded.desktopUnavailable"));
+          }
         }
         if (capabilityInfo.sessionQuery === false) degradedReasons.push(t("degraded.sessionQuery"));
-        (runtimeConfig.degraded || []).forEach(function (entry) {
+        (Array.isArray(runtimeConfig.degraded) ? runtimeConfig.degraded : []).forEach(function (entry) {
           if (entry === null || entry === undefined) return;
           var code = String(entry.code || "");
           if (code === "sessionQuery" && capabilityInfo.sessionQuery === false) return; // already listed
-          if (code === "platform") return; // covered by runtime.platform above
+          // The localized desktop notice above already covers these two host codes.
+          if (desktopNotice !== "" && (code === "desktopFiles" || code === "desktopUnavailable")) return;
           var detail = String(entry.detail || code);
           if (detail !== "") degradedReasons.push(detail);
         });
@@ -1568,7 +1601,8 @@
           // identity on every render and defeat the card's memo. These two references only change
           // when the reader actually stars something or edits a note, which is when a repaint is due.
           favourites: favourites,
-          notes: notes
+          notes: notes,
+          desktop: currentDesktopCapabilities()
         };
       };
 
@@ -1693,7 +1727,7 @@
       // it produced 0 rows. That is the third channel of the same defect class the deleted/inferred
       // chips were fixed for on 2026-11-25; the fix is to stop hand-assembling the predicate, so a
       // sixth term cannot drift here either.
-      var censusConditions = filterConditions({ query: query, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites });
+      var censusConditions = filterConditions({ query: query, deletedOnly: deletedOnly, inferredOnly: inferredOnly, favouriteOnly: favouriteOnly, favourites: favourites, dialect: viewDialect });
       var typeTree = [];
       var censusByFamily = {};
       sessions.forEach(function (session) {
@@ -1705,7 +1739,7 @@
         });
       });
       Object.keys(censusByFamily).forEach(function (family) {
-        var exts = extensionCensus(censusByFamily[family], null);
+        var exts = extensionCensus(censusByFamily[family], null, viewDialect);
         typeTree.push({
           key: family,
           count: censusByFamily[family].length,
@@ -2480,7 +2514,7 @@
         pickerNode,
         conditionBar,
         h("div", { ref: listRef, style: S.list, onScroll: onListScroll, "data-dl-scroll": "1" }, body),
-        h(Menu, { menu: menu, onPick: act, onClose: function () { setMenu(null); } }),
+        h(Menu, { menu: menu, desktop: currentDesktopCapabilities(), onPick: act, onClose: function () { setMenu(null); } }),
         renderModal(),
         renderNoteEditor(),
         renderUses(),

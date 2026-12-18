@@ -6,13 +6,14 @@
 
 [English](README.md) · **中文**
 
-**每个会话一份文档台账**：这个会话用过哪些文档、创建 / 修改了哪些，带时间排序、类型分组、搜索、跨会话汇总，以及两种预览入口。
+**每个会话一份文档台账**：这个会话用过哪些文档、创建 / 修改了哪些，带时间排序、类型分组、搜索、跨会话汇总，以及两种预览入口。 支持 Windows x64 Desktop、macOS Apple Silicon Desktop，以及 Linux x64/arm64 的 Web/CLI；界面中英文。跨平台支持随 **0.9.2 发布候选**交付（Unreleased：版本号已升，tag 与 npm 发布待执行）。
 
 ![overview](docs/zh-overview.png)
 
 <details>
 <summary><b>目录</b></summary>
 
+- [平台与兼容性（未发布）](#平台与兼容性未发布)
 - [快速上手（四步）](#快速上手四步)
 - [它做什么](#它做什么)
 - [截图](#截图)
@@ -39,6 +40,30 @@
 
 </details>
 
+## 平台与兼容性（未发布）
+
+> **交付范围（0.9.2 发布候选，Unreleased）：** 跨平台工作已提交在分支 `feat/cross-platform-macos-linux`，`package.json` 已升到 `0.9.2`；tag、npm publish 与 GitHub Release 尚未执行。npm 已发布的 `0.9.1` 仍是历史 Windows 版本。自动套件已在本机 Windows 以及 GitHub Actions 的 Linux x64、Linux arm64、macOS arm64 runner 通过（run `50218247700`）；macOS/Linux 真实安装态宿主验收尚未运行，仍是待验项。真实安装态验收与自动/fake-host 证据不能互相替代。
+
+| 平台 | 形态 | 状态 | 原生动作与图标 |
+|---|---|---|---|
+| Windows x64（`win32`） | DSH Desktop | 正式支持，保留既有后端 | 既有 `explorer`/Shell/registry fallback、`choose`、可搜索程序列表与真实图标 |
+| macOS Apple Silicon（`darwin`） | DSH Desktop | 正式支持目标；自动套件已在真实 `macos-15` arm64 runner 通过（Node 22/24，含原生 POSIX 检查）；真实安装态 Finder/TCC/APFS 验收待完成 | 可选宿主 `desktopFiles`：打开、reveal、打开方式；宿主提供时显示应用图标；无 choose 对话框、无按扩展名的文件图标 |
+| Linux x64 / arm64（`linux`） | Web/CLI，仅本机回环或 SSH 隧道 | 正式支持目标；自动套件已在真实 `ubuntu-latest` 与 `ubuntu-24.04-arm` runner 通过（Node 22/24，含原生 POSIX 检查）；真实安装态宿主与 SSH 隧道验收待完成 | 同样委托可选 `desktopFiles`；无可用宿主服务时为只读降级，不伪造原生动作 |
+
+**不在正式支持清单：** macOS Intel、Windows ARM64、Linux 桌面 GUI、鸿蒙。未知平台 fail-fast，不承诺降级可用。Linux Web/CLI 不等于提供 Linux 桌面 GUI 或远程访问服务。
+
+**Linux 访问边界：** 只支持本机回环（`127.0.0.1` / `localhost` / `::1`），或用户自行建立、终结到回环的 SSH 隧道。不新增 `trusted-host` 配置、环境变量、CLI 开关或远程浏览器放行；原有 origin 与 loopback 校验保留。安装插件不会让远程浏览器主机名自动成为可信来源。
+
+**DSH 兼容与降级：** DSH `0.2.x` 保留既有 Windows 路径以及读取、统计、预览等 core 行为；`desktopFiles` 是可选宿主服务，绝不加入必需 Cordis 注入。服务缺失或不可用、`canOpen() !== true`、旧 POSIX 宿主均只降级原生动作，不使台账主体失效。Win32 fallback 只在 `win32` 使用，不搬到 POSIX。已在本机安装的 rc.3 上执行本检出文档/兼容门禁和 fake-host 测试；未逐包 diff rc.3，也未在真实旧 0.2.x POSIX 宿主验证。
+
+**运行时能力形状：** 读取 `GET /doc-ledger/api/config` 的 `runtime.platform`、`runtime.dialect`、`runtime.node`、`runtime.electron`、`capabilities`、`desktop`、`degraded`。`capabilities.desktopFiles` 只表示宿主方法可用；动作权威始终是 `desktop.available` 与 `desktop.actions/icons`。Windows 报 `backend: win32`。macOS/Linux 服务可用时报 `desktopFiles`、`open/reveal/openWith: true`、`choose: false`，应用图标 `host`、文件图标 `none`；否则报 `backend: none`、所有动作 false、图标 `none` 并列出降级码。客户端菜单、图标与预览动作按这些能力门控，不只凭版本或平台猜测。
+
+**接受的原生缺口：** macOS/Linux 不提供选择其他应用对话框（`choose` 不支持，API 返回 `501 UNSUPPORTED_CAPABILITY`），不伪造选择器、explorer 或注册表 fallback。没有宿主提供的真实应用图像时，应用图标采用本插件 Tier C 绘制或隐藏；文档绝不伪造按扩展名的系统图标。POSIX 的 `/icon`、`/fileicon` 恒为 `204 no-store`，不读取文件、不调用 PowerShell。走 `desktopFiles` 时，服务缺失或不能打开返回 `503 DESKTOP_UNAVAILABLE`，动作失败 `502 DESKTOP_ACTION_FAILED`，取消 `499 DESKTOP_CANCELLED`；成功返回 `backend: desktopFiles`，不编造 shell 命令。成功只表示宿主接受了动作，不证明桌面窗口可见变化。宿主应用图标只接受经白名单校验的有界 PNG data URL；坏图或缺失时回退字母徽标。
+
+**路径与数据：** Windows 保持既有大小写不敏感身份与 fallback；Linux 路径及收藏/备注键区分大小写；macOS 按默认大小写不敏感 APFS 做大小写折叠与 Unicode 规范化，大小写敏感 APFS 卷不是目标。POSIX 使用 `/`，支持严格的本机 `file://` 与相对 cwd 的路径及词法 `..` 归一；反斜杠是合法文件名字符，进入文件 URL 时用百分号编码。词法规范化不替代 `realpath`：`/api/file` 对当前 allowlist 下的真实目标授权，拒绝未列出的 symlink 逃逸；POSIX 授权以内核语义经 `fs.realpathSync.native` 解析真实路径（JS 的 `realpathSync` 会先词法折叠 `..` 再解析 symlink，与内核打开语义不一致，不用于授权），原生 POSIX 的 symlink + `..` 回归已在 Linux x64/arm64 与 macOS arm64 CI runner 执行。非空 `DSH_HOME` 用于插件状态和独立报告输入，不再硬编码 `~/.dsh`。缓存是本机派生物；schema v6 包含方言与身份版本，不混用旧缓存或跨方言缓存。既有用户数据格式保持可读，Windows 行为与测试须持续通过。
+
+**静态报告与测试：** 静态报告仍是冻结的离线“取数据 + 套模板”快照，不移植原生打开动作，也不因平台而启用原生能力，其测试以显式 `--platform` 注入覆盖三方言。自动测试以三方言纯函数/注入 fixture、API 能力矩阵与客户端门控为主。GitHub Actions run `50218247700`（commit `a8b7bd0`）在四类 runner × Node 22/24 上 8/8 job 通过：Linux x64、Linux arm64、macOS arm64 执行了原生 POSIX 文件系统路由检查，Windows job 保留 Win32 回归与必需浏览器门禁。CI 只跑纯 Node 自动套件，不安装或运行真实 DSH 宿主；真实安装态 macOS/Linux、Finder/TCC、默认 APFS 真卷、SSH 隧道端到端与旧 DSH 0.2.x 验收仍未验证。当前确证命令与仍待真机验收的清单见[已验证 / 未验证](#已验证--未验证)。
+
 ## 快速上手（四步）
 
 这一节是四步手工安装（改依赖 → pnpm 安装 → 加 patch → 刷新），不是「下载即用」；只想先看效果可以不装插件，直接生成下面的静态报告。
@@ -46,27 +71,24 @@
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
 }
 ```
 
-> **发布状态：** `0.9.1` 已发布（2026-12-15，`v0.9.1` tag + npm `latest = 0.9.1`）。
+> **发布状态：** `0.9.2` 尚未发布（2026-12-18 发布候选：版本号已升，`v0.9.2` tag、npm publish 与 GitHub Release 尚未执行）。npm `latest` 仍解析到 `0.9.1`（2026-12-15，`v0.9.1` tag）。
 > npm 包只带运行时和静态报告 CLI；`npm test`、harness 与构建检查属于源码仓库工具。
 
-1. 加上面这行依赖（`#v0.9.1` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
-   也可以换成 npm 的 `"dsh-doc-ledger": "0.9.1"`；
+1. 加上面这行依赖（`#v0.9.2` 固定版本；想跟最新开发版就写 `github:LuoShanHui/dsh-doc-ledger`）。
+   也可以换成 npm 的 `"dsh-doc-ledger": "0.9.2"`（发布后可用）；
 2. 用运行时自带的 pnpm 安装，复用已有 store（完整命令见下文「安装（插件形态）」）；
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
+要求：DSH `>=0.2.0-rc.1`（**不设上界**：升级后若宿主缺少本插件调用的接口，会在运行时报告缺哪个接口，而不是按版本号整包拒绝）、Node `>=22.15`，且属于声明的平台。安装前请读[平台与兼容性](#平台与兼容性未发布)。装不上或想改代码时看「安装（插件形态）」里的本地目录方式，行为边界看「已知限制」。
 
-要求：DSH `>=0.2.0-rc.1`（**不设上界**：升级后若宿主去掉了本插件用到的接口，会在运行时报告缺哪个接口，
-而不是让宿主按版本号整包拒绝）、**仅 Windows**（`package.json` 已声明 `"os": ["win32"]`，面板工具栏也会标注）。
-装不上或想改代码时看「安装（插件形态）」里的本地目录方式，行为边界看「已知限制」。
-
-> 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入），
-> 只在 DSH `>=0.2.0-rc.1` 上验证过（实测到 `0.3.0-rc.2`）；宿主改接口时这个插件需要跟着改。
-> 安装验收清单见 [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md)，它是 0.9.1 的发布门禁。
-> 评审逐项落地情况（做了什么、怎么验、哪些明确没做及原因）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
-> DSH 0.3.0 兼容性说明（宿主改了什么、版本范围为何调整、一份源码如何同时支持 0.2.x 与 0.3.x）见 [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md)。
+> 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入）。支持范围为 DSH `>=0.2.0-rc.1`；本机实际安装宿主为 `0.3.0-rc.3`，文档基线为 `VERIFIED_AGAINST = 0.3.0-rc.3`，历史完整复核到 rc.2。兼容性门禁现在 6/6 通过，记录的是该文档基线下的本机安装态门禁、Windows 回归与 fake-host 证据。GitHub Actions run `50218247700` 已在真实 Linux x64、Linux arm64、macOS arm64 runner 上跑通仓库套件（8/8 job），但这些 job 不安装 DSH 宿主；真实安装态 macOS/Linux 宿主验收、Finder/TCC、默认 APFS 真卷、SSH 隧道端到端与旧 DSH 0.2.x 宿主仍未验证，不构成真实安装态验收证据。宿主改接口时这个插件需要跟着改。
+> 安装验收清单 [`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md) 是 0.9.2 发布候选的验收门禁（未发布）；[`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) 是 0.9.1 的历史发布门禁。
+> 评审逐项落地情况与当前跨平台交接（做了什么、怎么验、明确未验什么）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
+> DSH 0.3.0 兼容性说明（宿主改了什么、版本范围为何调整、§八 rc.3 基线更新）见 [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md)。
+> 冻结的跨平台契约、实现清单与外部验证缺口见 [`docs/cross-platform-contract.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/cross-platform-contract.md)。
 
 ## 它做什么
 
@@ -107,10 +129,10 @@
 所以不要把包直接 `cp` 进 `node_modules/`：下次启动它会消失。
 
 1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 里加一行 GitHub 托管依赖
-（pnpm 会直接拉仓库，**不需要先 clone**；`#v0.9.1` 固定版本，省掉 tag 就跟开发版）：
+（pnpm 会直接拉仓库，**不需要先 clone**；`#v0.9.2` 固定版本，省掉 tag 就跟开发版）：
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
    ```
 
    想改代码或内网环境，就改成指向本地目录：
@@ -123,7 +145,7 @@
    少了 clone 仓库这一步；内网或镜像源上可能还没同步）：
 
    ```json
-   "dsh-doc-ledger": "0.9.1"
+   "dsh-doc-ledger": "0.9.2"
    ```
 
 2. 用运行时自带的 pnpm 安装（`<runtime>` 换成你的运行时目录；**复用已有的 store**，
@@ -191,7 +213,7 @@
 
 ## 已知限制
 
-- **会话目录布局是隐式契约**：指纹来自 `~/.dsh/sessions/<项目>/<会话 id>/session.v4.jsonl.zstd`。
+- **会话目录布局是隐式契约**：指纹来自 `$DSH_HOME/sessions/<项目>/<会话 id>/session.v4.jsonl.zstd`（未设置时为 `~/.dsh/...`）。
   找不到这个结构（换 `DSH_HOME`、运行时改布局）就自动退回到原来的 TTL 失效，功能不受影响，只是慢一点。
 - **卡片懒挂载**：离视口很远的卡片只有标题，行要等滚动/聚焦上来才构建。
   拖滚动条瞬移时，会先看到几帧标题、随后补齐；这是用「按需构建」换 43 张卡全展开的首帧。
@@ -206,7 +228,7 @@
   （关闭快照复用；QA 实测窗口从 24 s 回到 16 s，代价是放弃本轮省下的 CPU 与 `statSync`）。
   右键菜单里的「重新检查存在状态」会发 `force=1`，**同时清掉这层 stat 缓存**并立即重查
   （0.7.0 修的一致性问题）。
-- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（420 个 key），跟随宿主的界面语言；数据本身
+- **界面双语（zh / en）**：`locale` 字典覆盖面板全部文案（425 个 key），跟随宿主的界面语言；数据本身
   （会话标题、文件名、路径、程序名）按原样显示、不翻译。实现与校验见 [`docs/i18n.md`](docs/i18n.md)。
 - **shell 产生的文件是推断创建**：PTC 程序里能直接看出的 `git diff > x.diff`、`Set-Content -Path x.md`
   会记为程序文本写；目标在 shell 变量里、由解压生成或完全不经过路径参数时仍可能漏记。
@@ -292,7 +314,7 @@ HTTP 响应会按 `slimFile()` 瘦身：`uses[]` 一项就占原响应的 30%，
   **B** 是 Windows 真实的关联图标，由宿主按扩展名用 shell32 的 `SHGetFileInfo` 提取：插件进程拿不到
   `app.getFileIcon`，这是等效替代。只在 A 缺位时才渲染，也是宿主哪天不再 seed 该包时的第二档。
   **C** 是自绘徽标（扩展名前几位 + 类型色），永远可用，且垫在 B 的图片下面，同时兼任加载占位与
-  404 兜底。图标按扩展名缓存在 `~/.dsh/doc-ledger-fileicons/`，一个 `.md` 提取一次就覆盖整本台账。
+  404 兜底。Windows 上按扩展名缓存在 `$DSH_HOME/doc-ledger-fileicons/`（未设置时为 `~/.dsh/...`），一个 `.md` 提取一次就覆盖整本台账；macOS/Linux 使用下文的本机宿主路径，不提取按扩展名的系统图标。
 - **两套视觉主题**（信息密度一个维度）：下拉列表可选，差别在**结构**而非配色——
   **卡片**（默认：浅灰底上的白卡片，每张左侧 3px 强调色竖条）、
   **紧凑**（VS Code 密度：22px 行高 + 发丝分隔线）。
@@ -501,15 +523,17 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 
 ### 真实程序图标
 
-列表里的图标是**从 exe 里抽出来的真图标**（和资源管理器里看到的一样），不是首字母色块：
+在 Windows 上，旧后端列表里的图标是**从 exe 里抽出来的真图标**（和资源管理器里看到的一样），不是首字母色块：
 
 - 宿主新增 `GET /doc-ledger/icon?path=<exe>`，用 .NET 的
   `[System.Drawing.Icon]::ExtractAssociatedIcon` 抽出 32×32 图标并保存成 PNG；
-- 缓存目录 `~/.dsh/doc-ledger-icons/`，文件名是 `sha1(exe + mtime)`，
+- 缓存目录 `$DSH_HOME/doc-ledger-icons/`（未设置时为 `~/.dsh/...`），文件名是 `sha1(exe + mtime)`，
   程序升级后图标会自动刷新；进程内还有一层 Map 缓存，第二次请求约 10ms；
 - 抽不出来（或文件不存在）返回 404，客户端退回首字母色块，不会出现破图。
 
-`/api/openwith` 的每一项都带 `icon` 字段，客户端直接用 `<img>` 加载。
+Windows 上 `/api/openwith` 的每一项都带 `icon` 字段，客户端直接用 `<img>` 加载。
+
+在 macOS 和 Linux 上，宿主的 `desktopFiles` 服务提供应用名称、ID 与可选的 PNG data URL 图标；`lib/desktop-files.js` 只接受有大小上界的规范 base64 PNG data URL。面板绘制这些宿主应用图标，文件图形使用自绘的 Tier C 徽标或隐藏；它不伪造按扩展名的真实文件图标。`GET /icon` 与 `GET /fileicon` 在这些平台直接返回 **204 `cache-control: no-store`**，不读路径、不启动 PowerShell。没有可用宿主服务时，原生动作与图标均不可用（`desktop.available: false`、`backend: "none"`），显示能力提示而不是模拟桌面。
 
 ### 排序菜单
 
@@ -537,10 +561,11 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 | `GET /doc-ledger/api/all?scope=current&session=<id>` | 只回这个会话：`{ ok, data: { generatedAt, rev, channelRev, statRev, warnings[], currentSessionId, sessions[], partial, totalSessions, truncated, maxSessions } }`；契约 v1.1 的 `warnings[{sessionId,reason}]` 记录真实回放失败，`statRev` 只反映行尾文件大小，与 `rev` 解耦 |
 | `GET /doc-ledger/api/all?scope=all[&limit=120]` | 全部会话（默认 40 条）；`limit` 提高条数上限（≤300），`force=1` 绕过 9 秒快照缓存（TTL + 数据版本），`timing=1` 附带分段耗时 |
 | `GET /doc-ledger/api/file?path=[&offset=&limit=]` | `{ ok, data:{ text, bytes, shown, truncated, nextOffset?, lines, encoding, replacements, mtime } }`；缺参数 400，不在台账里 403，UNC / 网络路径 400 `UNVERIFIED_PATH`，文件不存在 404，读取失败 500；每段最多 200 KB，仍有内容时置 `truncated` 并给 `nextOffset`（最后一省略），每段都重新过台账白名单 / literal 行排除 / `isLocalPath`；有 `ETag`，未改动时回 304 |
-| `GET /doc-ledger/api/openwith?path=` | `{ ok, data: { ext, apps: [{label, exe, isDefault, icon}], default } }`；不在台账里 403 |
-| `POST /doc-ledger/api/open?mode=open|reveal|choose&path=[&app=]` | 启动结果；`app` 必须在该扩展名的枚举结果里；GET 一律 405，不在台账里 403 |
-| `GET /doc-ledger/icon?path=<exe>` | 该程序的 32×32 PNG 图标（缓存在 `~/.dsh/doc-ledger-icons/`，只接受「打开方式」枚举过的程序） |
-| `GET /doc-ledger/api/config` | `{ ok, data: { debug, maxSessions, replayConcurrency, snapshotTtlMs, observed:{host,hasOrigin,origin,hasReferer,referer,secFetchSite,hasAuthCookie}, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, configContract, capabilities:{sessionQuery,webServer,logger}, degraded[] } }`；这是宿主的 `{ ok, data }` 包裹，上面列出的字段都在 `data` 上（与本表 `/api/all`、`/api/file`、`/api/openwith` 同形）。`observed` 是插件在这一条请求上**真正看到的** host / origin / referer / sec-fetch-site / 鉴权 cookie（逐个字段恒在，`null` 仅出现在不带请求构造载荷时），`configContract` 是 `"schemastery+standard"` / `"standard"` / `"none"` 三态之一（本进程实际能兑现的配置契约）；`replayConcurrency` 回报当前生效的冷重放并发（缺省 4，可由 `config.replayConcurrency` 在 1..16 间调整，便于 `timing=1` 真机测量）；面板用它显示实验性 / 平台 / 能力缺席提示。宿主版本号取不到（没有 API），所以不谎报「版本不兼容」 |
+| `GET /doc-ledger/api/openwith?path=` | `{ ok, data: { ext, apps, default } }`；先校验台账 allowlist 与真实目标。Windows 保留旧程序条目；POSIX 把宿主 `desktopFiles.applications({ path })` 适配为 `{id, exe, label, isDefault, icon?}`（有合法宿主 PNG 时才带 `icon`），不走 Windows 图标提取；不在台账里 403 |
+| `POST /doc-ledger/api/open?mode=open\|reveal\|choose&path=[&app=]` | Windows：旧启动 / 定位后端，`app` 必须在该扩展名枚举结果里。POSIX：授权后委托宿主 `desktopFiles.open`；`choose` 能力为 false，校验目标后返回 **501** `UNSUPPORTED_CAPABILITY`；服务缺失或不可用返回 **503** `DESKTOP_UNAVAILABLE`；只有宿主 `{opened:true}` 才是 HTTP 200 成功，否则 **502** `DESKTOP_ACTION_FAILED` 或用户取消 **499** `DESKTOP_CANCELLED`。`app` 必须是刚为该真实目标枚举出的应用（否则 400 `APPLICATION_NOT_LISTED`）。GET 一律 405，不在台账里 403 |
+| `GET /doc-ledger/icon?path=<exe>` | Windows：该程序的真实 32×32 PNG 图标（缓存在 `$DSH_HOME/doc-ledger-icons/`，未设置时为 `~/.dsh/...`，只接受枚举过的程序）。macOS/Linux：恒 **204 `no-store`**，不读 `path`、不启动任何进程 |
+| `GET /doc-ledger/fileicon?ext=<ext>` | Windows：台账中出现过的扩展名的真实 shell 关联图标；缺/非法 `ext` 为 400，提取失败为 404。macOS/Linux：恒 **204 `no-store`**，不读路径或扩展名，不声称提供按扩展名的真实文件图标 |
+| `GET /doc-ledger/api/config` | `{ ok, data: { debug, maxSessions, replayConcurrency, snapshotTtlMs, observed:{host,hasOrigin,origin,hasReferer,referer,secFetchSite,hasAuthCookie}, plugin:{version,hostBuild}, runtime:{platform,dialect,node,electron}, compatibility:{dsh,os}, host:{verdict,surfaces,admission}, routeAuth, routeAdaptation, desktop, configContract, capabilities:{sessionQuery,webServer,logger,desktopFiles}, degraded[] } }`；都是宿主 `{ ok, data }` 里的 `data`。`runtime.dialect` 为 `win32` / `darwin` / `linux`；`capabilities.desktopFiles` 只表示可选服务方法存在，原生动作是否可用看 `desktop.available`、`desktop.actions`、`desktop.icons`。macOS/Linux 的 `desktop.actions.choose` 恒 false、`desktop.icons.file` 为 `none`，应用图标为 `host` 或 `none`。`degraded` 的 `{code,detail}` 仅说明支持平台内缺少可选能力，不是未知平台降级承诺。`observed` 是这条请求真正带来的头（无请求构造载荷时为 `null`）；`configContract` 三态为 `schemastery+standard` / `standard` / `none`。宿主版本号没有 API 可取，所以不谎报版本检查 |
 
 所有路由先过同源校验（见「安全模型」），跨站请求直接 403。
 
@@ -559,9 +584,9 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 | `slimFile()` 去掉客户端不读的字段（`uses` 占 30%） | 全量 613 KB → 355 KB |
 | gzip（`accept-encoding` 时） | 19 KB → 2 KB；全量 31 KB |
 | 9 秒快照缓存（TTL + 数据版本；刷新带 `force=1`） | 覆盖一个 8 s 静默轮询周期，但真实重放 / 改标题会立刻让缓存失效；重复请求 ≈ 0 成本（实测全量重建 289 ms → 命中 15 ms） |
-| 标题缓存：落盘 + 滑动 TTL + 后台单飞刷新 | 全量快照里 1264 ms 的 `readTitleSnapshots` 降到 **1 ms**（缓存文件 `~/.dsh/doc-ledger-titles.json`） |
-| **日志 `size+mtime` 指纹**做失效判据（`~/.dsh/sessions/<项目>/<id>/session.v4.jsonl.zstd`） | 关掉的会话日志不会再变，**缓存永久有效**：空闲 5 分钟后第一次全量 8363 ms → **17 ms**（只重放真的变了的会话）；扫描 50 个日志的代价 2.46 ms |
-| **每个会话的台账落盘**（`~/.dsh/doc-ledger-ledgers.json.gz`，43 KB / 43 会话，按指纹复用） | 进程重启后第一次全量 **8.3 s（全重放）/ 5.4 s（磁盘快照）→ 0.9 s**，而且拿到的是**当前**数据；旧的「磁盘快照先给旧数据」整条路径已删除（33 KB 快照文件不再生成） |
+| 标题缓存：落盘 + 滑动 TTL + 后台单飞刷新 | 全量快照里 1264 ms 的 `readTitleSnapshots` 降到 **1 ms**（缓存文件 `$DSH_HOME/doc-ledger-titles.json`，未设置时为 `~/.dsh/...`） |
+| **日志 `size+mtime` 指纹**做失效判据（`$DSH_HOME/sessions/<项目>/<id>/session.v4.jsonl.zstd`，未设置时为 `~/.dsh/...`） | 关掉的会话日志不会再变，**缓存永久有效**：空闲 5 分钟后第一次全量 8363 ms → **17 ms**（只重放真的变了的会话）；扫描 50 个日志的代价 2.46 ms |
+| **每个会话的台账落盘**（`$DSH_HOME` 下按方言隔离：Windows `doc-ledger-ledgers.json.gz`、macOS `doc-ledger-ledgers-darwin.json.gz`、Linux `doc-ledger-ledgers-linux.json.gz`；历史样本 43 KB / 43 会话，按指纹复用） | 进程重启后第一次全量 **8.3 s（全重放）/ 5.4 s（磁盘快照）→ 0.9 s**，而且拿到的是**当前**数据；旧的「磁盘快照先给旧数据」整条路径已删除（33 KB 快照文件不再生成） |
 | 台账写入去重 | 没有重放过任何会话就不重写 43 KB 文件（gzip 4.6 ms + 写盘） |
 | `rev` 指纹 + 客户端跳过 | 轮询拿到同一个 `rev` 就**不 setState**：实测 17 秒内 2 次请求、**0 次 DOM 变更**（旧版每 8 秒重渲染 900+ 行） |
 | 输入草稿放进 `SearchBox` 内部 | 敲一个键的同步开销 25–32 ms → **0.5–1.1 ms**，列表只在停止输入 150 ms 后重排一次（约 12 ms / 951 行） |
@@ -569,7 +594,7 @@ PowerShell 重定向写出的 UTF-16LE、UTF-8 文件里混进几行 GBK 的配�
 | **「全部展开」按 8 张一批分任务**（`setTimeout(0)`，不是 rAF） | 40 个会话一次展开：**2 个 85 ms 长任务（共 170 ms 阻塞）→ 5 个短任务、总计 78 ms、无 >50 ms 任务**，首批 16 张在 10–30 ms 内出现；「全部折叠」仍然是一次同步更新（行消失，本来就只有几毫秒）；展开过程中按钮同时变成「全部折叠」，点一下就中断 |
 | 图标批量提取：一次 PowerShell 处理 N 个程序 | 6 个图标 1288 ms → **255 ms**（少 80%）；图标目录 30 天自动清理，内存缓存上限 300 条 LRU |
 | 预览 / 图标带 `ETag` + `cache-control: no-cache` | 带 `If-None-Match` 的请求回 **304**（几百字节头，不重传正文）；图标换程序后不会因浏览器缓存而变旧 |
-| `openwith` 结果落盘（`~/.dsh/doc-ledger-openwith.json`，按扩展名，10 分钟 TTL） | 重启后第一次右键 **184 ms → 70 ms**，第二次 9 ms |
+| Windows `openwith` 结果落盘（`$DSH_HOME/doc-ledger-openwith.json`，按扩展名，10 分钟 TTL；POSIX 使用宿主 `desktopFiles.applications`） | 重启后第一次右键 **184 ms → 70 ms**，第二次 9 ms |
 | 客户端「滚动窗口」挂载卡片行 | 43 张卡全展开：首帧 204 ms → **79 ms**，DOM 8356 → **4172** 个节点；整卡收起时只有 194 个节点 |
 | `reg.exe` / PowerShell 改 `execFile` + 单飞 + 图标预取 | 宿主不再被同步子进程冻住（原来开一次菜单 ≈ 0.8 s 全阻塞） |
 
@@ -723,7 +748,9 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 
 ## 已验证 / 未验证
 
-已验证（本机真实数据）：
+**当前 0.9.2 发布候选门禁证据（2026-12-18）：** Windows 本机（Node v24.22.1，DSH `0.3.0-rc.3`）`npm test` 跑全二十二支脚本：共声明 **437 项**，其中本机实际通过 **436 项**，另有 **1 项原生 POSIX 契约在 `route-platform-check` 显式跳过**，不能算作已执行或通过；该脚本实际输出 `ok - 11 route platform checks (10 executed, 1 skipped on this host)`。当前各支数字含 client-core 120、report 10、docs-consistency 20、release-notes 49，i18n 为 425 keys / 369 referenced。GitHub Actions run `50218247700`（commit `a8b7bd0`）的 Windows 两腿（Node 22/24）通过并保留必需浏览器门禁；同轮 Linux x64（`ubuntu-latest`，x86_64）、Linux arm64（`ubuntu-24.04-arm`，aarch64）与 macOS Apple Silicon（`macos-15`，arm64）job 完整执行全部 11 项 route-platform checks，包括原生 POSIX 的 symlink + `..`、allowlist 与 `realpath` 回归（`ok - 11 route platform checks`），8/8 job 全部通过。Linux arm64 因无 Chrome/Edge 报告显式无头 UI 跳过；Linux x64 与 macOS arm64 运行 23 条无头 UI 契约。这些 job 只跑纯 Node、不安装真实 DSH 宿主，因此真实安装态 macOS/Linux 桌面宿主/Finder/TCC、默认 APFS 真卷等价、SSH 隧道端到端与旧 DSH 0.2.x 宿主仍未验证。
+
+以下为较早的本机测量（Windows，DSH `0.3.0-rc.1` 等当时环境）：
 
 - 引擎在 22 个 `standard` 预设的历史会话上跑通，最大单会话 3897 事件 / 63 个文件 / 241 ms；
 - host 半侧路由：`/api/all`（两种 scope、force、timing）、`/icon`、`/api/file` 的 400/404、404 分支；
@@ -775,13 +802,13 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 - **静态报告时间轴 / 操作明细**：`report.mjs` 的每一行可展开逐次操作，`--uses` 导出 JSON（`report-check` 覆盖）。
 - **force=1 清 stat 缓存**：右键「重新检查存在状态」立即反映磁盘现状。
 
-未验证（0.9.1 发布门禁，逐项清单见 [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md)）：
+未验证（0.9.2 发布候选门禁，逐项清单见 [`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md)）：
 
 - 真实 Cordis 运行时下的 slot props 与 iframe 挂载（无头回归用的是假 ctx + 真 `client.js`）；
 - 桌面版面板 UI 的加载：**链路本身已验证**（页面是 `dsh-app://app/`，宿主把 `/doc-ledger/*` 转发到回环端口，
   插件对该私有协议精确放行——见 `docs/file-origin-sample.md`），但 renderer 刷新后加载新 `client.js` 的
   一次真机目视还没做；
-- Linux / macOS（启动与图标代码按设计只支持 Windows）；
+- Linux / macOS 真机原生集成（0.9.1 时启动与图标代码只支持 Windows；0.9.2 跨平台工作仍缺真机验收，不宣称原生能力等价）；
 - 超大台账（单会话上万文件）。
 
 ## PTC 预设会话怎么记
@@ -850,13 +877,15 @@ tools/pack-smoke.mjs        从真实 npm tarball 安装到临时消费者，核
 tools/i18n-check.mjs        i18n 完整性回归：键集合 / 引用 / 占位符 / 复数覆盖
 tools/i18n-extract.mjs      抽取残留的硬编码中文串，生成 docs/i18n-strings.md
 tools/report.mjs     静态报告生成器（复用同一引擎）
-tools/ledger-scan-check.mjs    引擎回归：21 项（16 个 PTC 场景 + file:// URI 解析 + Windows 大小写同一性 + shell 写入）
+tools/ledger-scan-check.mjs    引擎回归：22 项（16 个 PTC 场景 + file:// URI 解析 + 按平台方言的路径同一性 + shell 写入）
 tools/preview-decode-check.mjs 解码回归：13 个编码场景（含 latin1 误判与半个 UTF-8 尾部的鬼影汉字）
 tools/harness/                  UI 验证工具：真 client.js + 假 ctx + 合成台账（npm run harness）
-tools/route-check.mjs          宿主路由与安全回归：59 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
+tools/route-check.mjs          宿主路由与安全回归：61 项（回环 Host、rebinding 矩阵、请求头缺失 / 畸形矩阵、同源 403、台账白名单先于 stat、POST-only、400/404/405、/api/config 事实）
+tools/path-dialect-check.mjs    路径方言回归：12 项（win32/darwin/linux 解析、本机 file://、路径身份、allowlist/cache 隔离、DSH_HOME）
+tools/route-platform-check.mjs  路由平台契约回归：11 项（Windows 本机执行 10 项，另有 1 项原生 POSIX 跳过）（runtime 能力、desktopFiles 降级、origin/loopback 与按平台门控的 HTTP 形状）
 tools/file-uses-check.mjs      操作记录路由回归：16 项（会话归属校验、跨会话聚合、逐次字段白名单、ETag 304、非常驻会话 404、预览白名单的 literal 边界）
 tools/cache-check.mjs          缓存决策 + 引擎指纹 + 分页保护 + 失效依赖图（O05）+ rev / channelRev 拆分 + 网络路径 stat 守卫：20 项
-tools/perf-check.mjs           运行时性能不变量：stat TTL / LRU、快照 TTL + 数据版本、memo 依赖、并发与页大小钳制、会话列表复用、响应体单次编码、行载荷瘦身、切 tab 双快照不克隆：9 项
+tools/perf-check.mjs           运行时性能不变量：stat TTL / LRU、快照 TTL + 数据版本、memo 依赖、并发与页大小钳制、会话列表复用、响应体单次编码、行载荷瘦身、切 tab 双快照不克隆：8 项
 tools/verify.mjs                单一串行验证门禁（npm run verify）：把 check:ui / acceptance:auto 分到 8897 / 8898 两个 DOC_LEDGER_UI_PORT
 tools/release-gate.mjs         显式发布状态门禁（npm run release:gate）：tag / npm / GitHub Release / npm README / 仓库 README 对账；--self-test 进入 npm test
 tools/structure-check.mjs      结构预算：派生主文件行数、useState 数与 apply() 长度
@@ -866,7 +895,7 @@ tools/client-minify.mjs       客户端压缩器：只去注释与缩进，绝�
 tools/roadmap-check.mjs       路线图层门禁：方向数、证据锚点、三档齐备、「不做」段、当前态数字与任务集非空（14 项）
 tools/compat-check.mjs        DSH 版本范围门禁：范围覆盖所有必须支持的版本、两处声明一致、活跃文档不再声明旧范围（6 项）
 tools/client-minify-check.mjs 客户端压缩等价证明：产物与分片拼接的令牌流相同 ⇒ 压缩只改了注释与空白（5 项）
-tools/client-core-check.mjs    客户端纯函数回归：115 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、有界 UI 内存、死代码守卫）
+tools/client-core-check.mjs    客户端纯函数回归：120 项（分词 AND、排序、合并、缺失时间戳、格式化、高亮、复数、语言快照、分区决策、图标地址、资源地址、筛选状态、仅推断计数、新鲜度、有界 UI 内存、死代码守卫、跨平台客户端助手）
 tools/theme-check.mjs          主题工厂回归：15 项（两套主题、已下线主题的彻底删除、key 集合一致、两两可区分、宿主 token、N1 / N3 / N4 与 color-mix 兜底）
 tools/row-time-check.mjs       行时间回归：6 项（每行一个时间戳，按分区选择；文件大小后缀）
 tools/readme-check.mjs         双语 README 一致性：小节、互链、锚点、图片存在性、语言前缀、npm files 覆盖
@@ -875,13 +904,13 @@ tools/docs-consistency-check.mjs 文档 ↔ 代码一致性：断言总数、i18
 tools/harness/headless-check.mjs 无头 UI 回归：23 条用户可见契约（含冷启动服务晚到、请求竞态、切 tab 恢复与响应式 / 辅助功能）
 tools/release-notes-check.mjs  Release notes 一致性：英文孪生、结构、配图钉 tag
 tools/registry-check.mjs       市场条目：图标路径真实存在、awesome 列表要位图
-tools/report-check.mjs         静态报告生成 + zstd 增量尾读 / engines 契约 + O11 对拍：7 项
+tools/report-check.mjs         静态报告生成 + 显式路径方言的载荷校验 + zstd 增量尾读 / engines 契约 + O11 对拍：10 项
 ```
 
-**门禁总数**：402（`npm test` 二十支检查的断言数之和）
+**门禁总数**：437（`npm test` 二十二支检查的声明数之和；Windows 本机实际通过 436 项、另有 1 项原生 POSIX 跳过）
 
-`npm test` 依次跑二十支检查（引擎 22 + 解码 13 + 路由/安全 61 + 操作记录 16 + 缓存 20 + 性能 8 + 客户端 115 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 45 + 市场条目 4 + 报告 7 + 发布门禁自测 9 + 结构预算 4 + 压缩等价证明 5 + 路线图体检 14 + 兼容性 6 + 文档一致性 20 = **402 项**，无外部依赖），CI 里**两套 Node（22 / 24）**各跑一遍，另有一个 `windows-latest` leg 跑同一套。i18n 这一支是一整个用例，覆盖 420 个 key。
-CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归；0.7.0 里先 `continue-on-error` 一个版本，再转硬门禁）。
+`npm test` 依次跑二十二支检查（引擎 22 + 解码 13 + 路由/安全 61 + 路径方言 12 + 路由平台契约 11 + 操作记录 16 + 缓存 20 + 性能 8 + 客户端纯函数 120 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 49 + 市场条目 4 + 报告 10 + 发布门禁自测 9 + 结构预算 4 + 压缩等价证明 5 + 路线图体检 14 + 兼容性 6 + 文档一致性 20 = **437 项**，无外部依赖）。CI 使用真实 runner 标签配置四个 job：`ubuntu-latest`（Linux x64）、`windows-latest`（Windows x64）、`ubuntu-24.04-arm`（Linux arm64）与 `macos-15`（macOS Apple Silicon arm64），均为 **两套 Node（22 / 24）**。i18n 这一支是一整个用例，覆盖 425 个 key。
+CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归，一次重试）：Windows job 通过 `DOC_LEDGER_REQUIRE_UI=1` 要求真实浏览器；POSIX job 在 Chromium 不可用时可以报告 harness 的显式跳过。GitHub Actions run `50218247700`（commit `a8b7bd0`）已通过全部 8 个 job；它运行纯 Node 套件、不安装 DSH 宿主，真实安装态宿主验收仍待完成。
 
 `npm run verify` 是本地的**单一验证门禁**：严格按 `npm run check`（全量 `node --check` 语法扫描）→
 `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs`

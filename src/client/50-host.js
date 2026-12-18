@@ -220,14 +220,18 @@
 
     /**
      * `dsh-resource://file/session/<id>/<path>`, spelled exactly like DSH's own
-     * address grammar: backslashes normalize to `/`, every segment is
-     * component-encoded, and `:` stays literal so a Windows drive letter survives.
+     * address grammar. Windows normalizes backslashes and keeps the drive's literal
+     * colon; POSIX keeps literal backslashes (encoded as part of a filename) and its
+     * leading absolute slash, so `.../session/s//etc/hosts` is intentionally double.
      */
-    function hostFileAddress(sessionId, path) {
+    function hostFileAddress(sessionId, path, dialect) {
       var encodeSegment = function (segment) {
         return encodeURIComponent(segment).replace(/%3A/gi, ":");
       };
-      var normalized = String(path).replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+      var raw = String(path);
+      var normalized = resolveDialect(dialect) === "win32"
+        ? raw.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "")
+        : raw.replace(/^(?:\.\/)+/, "");
       return "dsh-resource://file/session/" + encodeSegment(String(sessionId)) + "/" +
         normalized.split("/").map(encodeSegment).join("/");
     }

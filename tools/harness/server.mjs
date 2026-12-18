@@ -300,8 +300,17 @@ const server = createServer((req, res) => {
         debug: false,
         maxSessions: 40,
         plugin: { version: VERSION + "-harness" },
-        runtime: { platform: "win32", node: process.versions.node, electron: false },
-        compatibility: { dsh: ">=0.2.0-rc.1", os: ["win32"] },
+        runtime: { platform: "win32", dialect: "win32", node: process.versions.node, electron: false },
+        compatibility: { dsh: ">=0.2.0-rc.1", os: ["win32", "darwin", "linux"] },
+        // Keep the fixture on the production Windows payload shape. The client gates native actions
+        // on `desktop`; omitting it makes a healthy host look like an older host without desktop
+        // integration, so this harness would report a false degraded banner and hide menu entries.
+        desktop: {
+          backend: "win32",
+          available: true,
+          actions: { open: true, reveal: true, choose: true, openWith: true },
+          icons: { app: "win32", file: "win32" },
+        },
         // The same shape the host reports (O01's capability table): every dependency is probed and
         // named, so the panel's degraded banner can be driven from a fixture instead of by hand.
         capabilities: { sessionQuery: !none, webServer: true, logger: true },

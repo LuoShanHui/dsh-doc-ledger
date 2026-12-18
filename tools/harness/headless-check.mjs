@@ -423,7 +423,8 @@ async function main() {
       // stays, but no menuitem may offer a preview/quick action on a literal row.
       await evaluate('(function () { var mark = document.querySelector("[data-via=\\"literal\\"]"); var row = mark.closest("[data-row-index]"); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); return true; })()');
       await waitFor('document.querySelectorAll("[data-menu-item]").length > 0', "the literal row menu");
-      const literalMenu = await evaluate('({ items: window.__h.all("[data-menu-item]").map(function (n) { return n.textContent; }), note: document.querySelector("[data-preview-guessed]") !== null, open: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("选择其他程序") >= 0; }), reveal: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("资源管理器") >= 0; }), copy: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("复制完整路径") >= 0; }) })');
+      // The reveal action uses the host-neutral menu.reveal label now shared by Windows and POSIX.
+      const literalMenu = await evaluate('({ items: window.__h.all("[data-menu-item]").map(function (n) { return n.textContent; }), note: document.querySelector("[data-preview-guessed]") !== null, open: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("选择其他程序") >= 0; }), reveal: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("在文件管理器中显示") >= 0; }), copy: window.__h.all("[data-menu-item]").some(function (n) { return n.textContent.indexOf("复制完整路径") >= 0; }) })');
       assert(literalMenu.note === true, "literal 行必须保留「预览不可用」的说明项");
       assert(literalMenu.items.every((text) => text.indexOf("预览") < 0 && text.indexOf("快速查看") < 0),
         "literal 行不得有任何 menuitem 预览入口，实际 " + JSON.stringify(literalMenu.items));
@@ -985,7 +986,9 @@ async function main() {
       await navigate("?locale=en");
       const english = await evaluate('window.__h.text()');
       assert(english.indexOf("All sessions") >= 0, "英文界面应出现 All sessions");
-      const raw = english.match(/(?:toolbar|filter|summary|section|menu|preview|export|search|empty|row|enter|degraded).[a-zA-Z_.]+/g) || [];
+      // A raw key is a namespace followed by a literal dot. Leaving that dot unescaped also matched
+      // ordinary English prose such as "export and" in the degraded copy.
+      const raw = english.match(/(?:toolbar|filter|summary|section|menu|preview|export|search|empty|row|enter|degraded)\.[a-zA-Z_.]+/g) || [];
       assert(raw.length === 0, "英文界面出现裸 key：" + raw.slice(0, 3).join(", "));
       await navigate("");
       const chinese = await evaluate('window.__h.text()');

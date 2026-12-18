@@ -17,8 +17,8 @@
  * three channels — ptc-dispatch (exact), program-text tool calls, and absolute path literals
  * (heuristic) — with a documented accuracy ceiling; see README's "PTC 预设会话怎么记".
  */
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile, spawn } from "node:child_process";
@@ -36,12 +36,15 @@ import {
   statRevOf
 } from "./lib/path-policy.js";
 import { countLines, decodePreview } from "./lib/preview-text.js";
-import { decodeLogSince } from "./lib/session-log.js";
+import { cachedMeta, decodeLogSince } from "./lib/session-log.js";
 import { ROUTE_AUTH, isHostProtocolUrl, isLoopbackHost, originProblem } from "./lib/request-security.js";
 
 export { ROUTE_AUTH };
 import { compatibilitySummary, hostSessions, hostWebServer, registerRouteCompat, safeHostCompatibility } from "./lib/host-compat.js";
 import { createExistsCache } from "./lib/exists-cache.js";
+import { dshHome } from "./lib/dsh-home.js";
+import { canonicalLocalPath, dialectOf, extOf, identityKey, localPathKey } from "./lib/path-dialect.js";
+import { adaptHostApplications, hostDesktopFiles, isDesktopCancellation } from "./lib/desktop-files.js";
 import {
   CONFIG_CONTRACT,
   CONFIG_SCHEMA_FIELDS,
@@ -154,13 +157,15 @@ const COLD_TTL_MS = 300000;
  * @param {Array<{files?: Array<{path?: string, via?: string}>}>} ledgers folded ledgers
  * @returns {{ known: Set<string>, previewable: Set<string> }} lower-cased path sets
  */
-export function ledgerPathGate(ledgers) {
+export function ledgerPathGate(ledgers, platform = process.platform) {
+  const dialect = dialectOf(platform);
   const known = new Set();
   const previewable = new Set();
   for (const ledger of Array.isArray(ledgers) ? ledgers : []) {
     for (const file of ledger?.files ?? []) {
       if (typeof file?.path !== "string" || file.path === "") continue;
-      const key = file.path.toLowerCase();
+      const key = dialect === "win32" ? file.path.toLowerCase() : localPathKey(file.path, dialect);
+      if (key === "") continue;
       known.add(key);
       if (file.via === "dispatch" || file.via === "code") previewable.add(key);
     }
@@ -196,28 +201,34 @@ const TITLE_TTL_LIVE_MS = 60 * 1000;
 /** Even a title that keeps getting refreshed is re-read once a day. */
 const TITLE_HARD_TTL_MS = 24 * 60 * 60 * 1000;
 /** Persisted so a client restart does not pay the whole storage read again. */
-const TITLE_FILE = join(homedir(), ".dsh", "doc-ledger-titles.json");
+function titleFile() { return join(dshHome(), "doc-ledger-titles.json"); }
 /**
  * Folded per-session ledgers, keyed by the log's `size:mtime` stamp. A restart then only
  * replays the sessions whose logs actually changed instead of all of them, and the data
  * it serves is current (unlike a snapshot of the previous response).
  */
-const LEDGER_FILE_DEFAULT = join(homedir(), ".dsh", "doc-ledger-ledgers.json.gz");
+function ledgerFileDefault(dialect = dialectOf(process.platform)) {
+  const name = dialect === "darwin" ? "doc-ledger-ledgers-darwin.json.gz"
+    : dialect === "linux" ? "doc-ledger-ledgers-linux.json.gz"
+      : "doc-ledger-ledgers.json.gz";
+  return join(dshHome(), name);
+}
 /**
  * Test-only redirect for the ledger projection, resolved per call (like
  * `originSampleDir`) so a route test can inject a fixture without touching a developer's
  * real cache. Not a user-facing knob: it is not in Config and never enters a response body.
  */
-function ledgerCacheFile() {
+function ledgerCacheFile(dialect = dialectOf(process.platform)) {
   const override = process.env.DOC_LEDGER_CACHE_FILE;
-  return typeof override === "string" && override !== "" ? override : LEDGER_FILE_DEFAULT;
+  return typeof override === "string" && override !== "" ? override : ledgerFileDefault(dialect);
 }
 /**
  * Bumped when the persisted *shape* changes, so an old file is ignored instead of half-read.
  * Exported so route-check can write a fixture cache that this exact build will accept — a
  * hard-coded number in the test would silently stop exercising the path after a bump.
  */
-export const LEDGER_VERSION = 5;
+export const LEDGER_VERSION = 6;
+export const LEDGER_IDENTITY_VERSION = 1;
 /**
  * Bumped whenever the ledger *meaning* changes (scanner rules, how `created` is decided, the
  * category table): cached ledgers carry it, so an upgraded plugin re-derives instead of
@@ -267,19 +278,26 @@ export const ENGINE_RULES = [
  * cached ledger untouched, so the 16 phantom rows it had produced stayed on screen until the
  * engine number was bumped by hand.
  *
- * Reading the source closes the gap permanently. `lib/ledger.js` is a pure function module with
- * no host imports (its own header says so), so hashing its bytes is a faithful stand-in for
- * hashing its behaviour, and it costs one synchronous read at module-evaluate time. A change to
- * any rule — a regex, a category, the `created` tri-state — moves the fingerprint, and every
- * cached row is re-derived on the next start without anyone having to remember anything.
+ * Reading the source closes the gap permanently. The rules live in `lib/ledger.js` and its pure
+ * path/scanning module `lib/path-dialect.js`, so hashing both sets of bytes is a faithful stand-in
+ * for hashing their behaviour, and it costs two synchronous reads at module-evaluate time. A
+ * change to any rule — a regex, a category, the `created` tri-state, a path/scanning rule — moves
+ * the fingerprint, and every cached row is re-derived on the next start without anyone having to
+ * remember anything.
  *
  * Deliberately not hashed: this file (`index.js`), whose caching, routing and UI code is not part
  * of what a row means. Editing the transport must not force a full replay.
  */
 export const ENGINE_SOURCE_HASH = (() => {
   try {
-    const source = readFileSync(fileURLToPath(new URL("./lib/ledger.js", import.meta.url)));
-    return createHash("sha1").update(source).digest("hex").slice(0, 12);
+    const digest = createHash("sha1");
+    for (const relative of ["./lib/ledger.js", "./lib/path-dialect.js"]) {
+      const source = readFileSync(fileURLToPath(new URL(relative, import.meta.url)));
+      digest.update(relative);
+      digest.update(String(source.length));
+      digest.update(source);
+    }
+    return digest.digest("hex").slice(0, 12);
   } catch {
     // An unreadable engine only costs a stale cache; it must never stop the plugin from loading.
     return "unreadable";
@@ -474,7 +492,7 @@ export function cacheGraphProblems() {
  * temporary directory. Returns the names it actually removed.
  */
 export function cleanObsoleteFiles(dir) {
-  const target = dir ?? join(homedir(), ".dsh");
+  const target = dir ?? dshHome();
   const gone = [];
   for (const name of ["doc-ledger-snapshot.json.gz", "doc-ledger-snapshot.json"]) {
     try {
@@ -579,7 +597,7 @@ export function apply(ctx, config = {}) {
   function knownPathSet() {
     loadLedgerCache();
     if (knownPathsEpoch === ledgerEpoch) return knownPaths;
-    const gate = ledgerPathGate([...cache.values()].map((entry) => entry?.ledger));
+    const gate = ledgerPathGate([...cache.values()].map((entry) => entry?.ledger), runtimeDialect);
     knownPaths = gate.known;
     previewPaths = gate.previewable;
     knownPathsEpoch = ledgerEpoch;
@@ -589,14 +607,16 @@ export function apply(ctx, config = {}) {
   function isKnownPath(path) {
     if (typeof path !== "string" || path === "") return false;
     knownPathSet();
-    return knownPaths.has(path.toLowerCase());
+    const key = runtimeDialect === "win32" ? path.toLowerCase() : localPathKey(path, runtimeDialect);
+    return key !== "" && knownPaths.has(key);
   }
 
   /** True when the path is in a ledger AND is not a bare `literal` guess (preview gate). */
   function isPreviewablePath(path) {
     if (typeof path !== "string" || path === "") return false;
     knownPathSet();
-    return previewPaths.has(path.toLowerCase());
+    const key = runtimeDialect === "win32" ? path.toLowerCase() : localPathKey(path, runtimeDialect);
+    return key !== "" && previewPaths.has(key);
   }
 
   function readEvents(read) {
@@ -666,14 +686,15 @@ export function apply(ctx, config = {}) {
    * what actually moved instead of replaying every closed session on a 5 minute timer.
    * Returns id -> stamp, or null when the layout is not what we expect (fall back to TTL).
    */
-  let sessionLogIndexCache = { at: 0, map: null };
+  let sessionLogIndexCache = { at: 0, rootKey: "", map: null };
   function sessionLogIndex() {
     const now = Date.now();
-    if (now - sessionLogIndexCache.at < 1000) return sessionLogIndexCache.map;
+    const rootKey = dshHome();
+    if (now - sessionLogIndexCache.at < 1000 && sessionLogIndexCache.rootKey === rootKey) return sessionLogIndexCache.map;
     try {
-      const root = join(homedir(), ".dsh", "sessions");
+      const root = join(rootKey, "sessions");
       if (!existsSync(root)) {
-        sessionLogIndexCache = { at: now, map: null };
+        sessionLogIndexCache = { at: now, rootKey, map: null };
         return null;
       }
       const index = new Map();
@@ -701,10 +722,10 @@ export function apply(ctx, config = {}) {
           }
         }
       }
-      sessionLogIndexCache = { at: now, map: index.size > 0 ? index : null };
+      sessionLogIndexCache = { at: now, rootKey, map: index.size > 0 ? index : null };
       return sessionLogIndexCache.map;
     } catch {
-      sessionLogIndexCache = { at: now, map: null };
+      sessionLogIndexCache = { at: now, rootKey, map: null };
       return null;
     }
   }
@@ -751,7 +772,10 @@ export function apply(ctx, config = {}) {
    * The existence cache (TTL + batch LRU + the local-path guard) lives in
    * lib/exists-cache.js — it was a 60-line island inside a 2,500-line apply().
    */
-  const existsCache = createExistsCache();
+  const runtimeDialect = dialectOf(process.platform);
+  const existsCache = createExistsCache({ platform: runtimeDialect });
+  const desktopFiles = hostDesktopFiles(ctx);
+  const activeDesktopControllers = new Set();
   const statOf = existsCache.statOf;
   const rememberExists = existsCache.remember;
 
@@ -795,7 +819,7 @@ export function apply(ctx, config = {}) {
       try {
         const full = decodeLogSince(log.file, 0);
         if (full.reset !== true) {
-          state = createLedger(record.header);
+          state = createLedger(record.header, { platform: runtimeDialect });
           for (const event of full.events) {
             if (event.type !== "session") applyEvent(state, event);
           }
@@ -810,7 +834,7 @@ export function apply(ctx, config = {}) {
       // Folded inline on purpose: the host decode dominates (measured 446-1 800 ms), while the
       // fold is ~17 ms and a worker's structured clone made it slower.
       const events = readEvents(await query.readSession(sessionId));
-      state = createLedger(record.header);
+      state = createLedger(record.header, { platform: runtimeDialect });
       for (const event of events) {
         if (event.type !== "session") applyEvent(state, event);
       }
@@ -877,8 +901,8 @@ export function apply(ctx, config = {}) {
     if (titleCacheLoaded) return;
     titleCacheLoaded = true;
     try {
-      if (!existsSync(TITLE_FILE)) return;
-      const parsed = JSON.parse(readFileSync(TITLE_FILE, "utf8"));
+      if (!existsSync(titleFile())) return;
+      const parsed = JSON.parse(readFileSync(titleFile(), "utf8"));
       for (const [id, entry] of Object.entries(parsed ?? {})) {
         const title = typeof entry?.title === "string" ? entry.title : null;
         const at = Number(entry?.at ?? 0);
@@ -898,10 +922,10 @@ export function apply(ctx, config = {}) {
         const entries = [...titleCache.entries()].sort((a, b) => b[1].at - a[1].at).slice(0, 300);
         const out = {};
         for (const [id, entry] of entries) out[id] = { title: entry.title, at: entry.at, fetchedAt: entry.fetchedAt };
-        mkdirSync(dirname(TITLE_FILE), { recursive: true });
-        const tmp = TITLE_FILE + ".tmp";
+        mkdirSync(dirname(titleFile()), { recursive: true });
+        const tmp = titleFile() + ".tmp";
         writeFileSync(tmp, JSON.stringify(out), "utf8");
-        renameSync(tmp, TITLE_FILE);
+        renameSync(tmp, titleFile());
       } catch {
         /* persisting titles is best effort */
       }
@@ -999,9 +1023,10 @@ export function apply(ctx, config = {}) {
       if (!existsSync(ledgerFile)) return;
       const parsed = JSON.parse(gunzipSync(readFileSync(ledgerFile)).toString("utf8"));
       if (parsed?.version !== LEDGER_VERSION) return;
-      // A file written by rules we no longer run is discarded wholesale: a partial trust would
-      // mix old and new category labels inside one table, which is worse than a slow first build.
+      // A file written by another dialect/identity algorithm or rules we no longer run is
+      // discarded wholesale; cached entries from one platform must never seed another.
       if (parsed.engine !== ENGINE_FINGERPRINT) return;
+      if (parsed.dialect !== runtimeDialect || parsed.identityVersion !== LEDGER_IDENTITY_VERSION) return;
       for (const [id, entry] of Object.entries(parsed.entries ?? {})) {
         if (typeof entry?.stamp !== "string" || entry?.ledger?.counts === undefined) continue;
         if (entry.engine !== ENGINE_FINGERPRINT) continue;
@@ -1031,7 +1056,7 @@ export function apply(ctx, config = {}) {
           ledgerPersistProblem = null;
           return;
         }
-        const out = { version: LEDGER_VERSION, engine: ENGINE_FINGERPRINT, savedAt: Date.now(), entries: {} };
+        const out = { version: LEDGER_VERSION, engine: ENGINE_FINGERPRINT, dialect: runtimeDialect, identityVersion: LEDGER_IDENTITY_VERSION, savedAt: Date.now(), entries: {} };
         for (const [id, entry] of entries) {
           out.entries[id] = {
             stamp: entry.stamp,
@@ -1312,26 +1337,83 @@ export function apply(ctx, config = {}) {
      * describe is by definition not being streamed to us, and the replay below refreshes it anyway
      * if it is.
      */
+    // The session header is immutable for one log stamp. Remember the small parsed header
+    // separately from the folded ledger so a timer expiry does not decode a long log twice.
+    const currentHeaderCache = new Map();
+    function currentHeaderFromLog(preferredId, log) {
+      if (!log || typeof log.file !== "string" || log.file === "") return {};
+      const stamp = log.stamp ?? (String(log.size) + ":" + String(log.mtime));
+      const hit = currentHeaderCache.get(preferredId);
+      if (hit !== undefined && hit.stamp === stamp && hit.file === log.file) return hit.fields;
+      let fields = {};
+      try {
+        const decoded = decodeLogSince(log.file, 0);
+        if (decoded.reset !== true) {
+          const event = decoded.events.find((item) => item?.type === "session" && item.data && typeof item.data === "object");
+          if (event !== undefined) {
+            fields = {
+              id: event.data.id,
+              createdAt: event.data.createdAt,
+              cwd: event.data.cwd,
+              agentPreset: event.data.agentPreset,
+            };
+          }
+        }
+      } catch {
+        /* an unreadable/torn log keeps the projection and cache fallbacks */
+      }
+      currentHeaderCache.delete(preferredId);
+      currentHeaderCache.set(preferredId, { stamp, file: log.file, fields });
+      while (currentHeaderCache.size > 256) {
+        const oldest = currentHeaderCache.keys().next().value;
+        if (oldest === undefined) break;
+        currentHeaderCache.delete(oldest);
+      }
+      return fields;
+    }
+
     function recordForCurrent(preferredId, logs) {
       if (typeof preferredId !== "string" || preferredId === "") return null;
       if (logs === null || logs === undefined) return null;
       const cached = cache.get(preferredId);
-      const hasLog = logs.has(preferredId);
+      const log = logs.get(preferredId);
+      const hasLog = log !== undefined;
       // A session this process has replayed but whose log vanished is still worth showing: its
       // documents are known. Anything else needs a log on disk to be more than a guess.
       if (!hasLog && cached === undefined) return null;
       const known = cached?.ledger;
+      const fromLog = hasLog ? currentHeaderFromLog(preferredId, log) : {};
+      // Only a readable log may consult its projection metadata. A deleted log uses the existing
+      // ledger cache alone, exactly as it did before this correction.
+      let fromProjection = {};
+      if (hasLog) {
+        try { fromProjection = cachedMeta(dshHome(), preferredId) ?? {}; } catch { fromProjection = {}; }
+      }
+      const pick = (name, fallback) => {
+        for (const source of [fromLog, fromProjection, known]) {
+          if (source === null || source === undefined) continue;
+          const value = source[name];
+          if (value === undefined || value === null) continue;
+          if (name === "cwd" && typeof value !== "string") continue;
+          return value;
+        }
+        return fallback;
+      };
+      const createdAt = pick("createdAt", null);
+      const cwd = pick("cwd", "");
+      const agentPreset = pick("agentPreset", null);
+      const headerId = typeof fromLog.id === "string" && fromLog.id !== "" ? fromLog.id : preferredId;
       return {
         header: {
-          id: preferredId,
-          createdAt: known?.createdAt ?? null,
-          cwd: known?.cwd ?? "",
-          agentPreset: known?.agentPreset ?? null,
+          id: headerId,
+          createdAt,
+          cwd,
+          agentPreset,
         },
         id: preferredId,
-        createdAt: known?.createdAt ?? null,
-        cwd: known?.cwd ?? "",
-        agentPreset: known?.agentPreset ?? null,
+        createdAt,
+        cwd,
+        agentPreset,
         live: false,
         parentSession: null,
       };
@@ -1522,7 +1604,7 @@ export function apply(ctx, config = {}) {
   }
 
   /** Real application icons, extracted from the executable and cached as PNG. */
-  const ICON_DIR = join(homedir(), ".dsh", "doc-ledger-icons");
+  const iconDir = () => join(dshHome(), "doc-ledger-icons");
   const ICON_CACHE_MAX = 300;
   const ICON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
   /** exe -> cached PNG path, or null when extraction is known to fail (LRU order). */
@@ -1547,8 +1629,8 @@ export function apply(ctx, config = {}) {
     const timer = setTimeout(() => {
       try {
         const cutoff = Date.now() - ICON_TTL_MS;
-        for (const name of readdirSync(ICON_DIR)) {
-          const file = join(ICON_DIR, name);
+        for (const name of readdirSync(iconDir())) {
+          const file = join(iconDir(), name);
           try {
             const info = statSync(file);
             if (info.isFile() && info.mtimeMs < cutoff) unlinkSync(file);
@@ -1572,7 +1654,7 @@ export function apply(ctx, config = {}) {
       return null;
     }
     const name = createHash("sha1").update(exe.toLowerCase() + "|" + stamp).digest("hex") + ".png";
-    return { exe, file: join(ICON_DIR, name) };
+    return { exe, file: join(iconDir(), name) };
   }
 
   function iconOnDisk(file) {
@@ -1589,7 +1671,7 @@ export function apply(ctx, config = {}) {
       const listFile = join(tmpdir(), "doc-ledger-icons-" + process.pid + "-" + Date.now() + ".txt");
       const lines = jobs.map((job) => job.exe + "|" + job.file).join("\r\n");
       try {
-        mkdirSync(ICON_DIR, { recursive: true });
+        mkdirSync(iconDir(), { recursive: true });
         // A BOM keeps Windows PowerShell from re-reading the paths as ANSI.
         writeFileSync(listFile, "\uFEFF" + lines, "utf8");
       } catch {
@@ -1639,7 +1721,7 @@ export function apply(ctx, config = {}) {
    * Extracted per extension, not per path: the icon is an association, so 40 `.md` files cost
    * one extraction. When this 404s the client falls back to its own drawing (tier C).
    */
-  const FILEICON_DIR = join(homedir(), ".dsh", "doc-ledger-fileicons");
+  const fileIconDir = () => join(dshHome(), "doc-ledger-fileicons");
   const FILEICON_KEEP_MAX = 200;
   /** ext -> cached PNG path ("" when extraction is known to fail), LRU ordered. */
   const fileIconCache = new Map();
@@ -1663,7 +1745,7 @@ export function apply(ctx, config = {}) {
   }
 
   function fileIconPath(ext) {
-    return join(FILEICON_DIR, ext + "-" + createHash("sha1").update("v1:" + ext).digest("hex").slice(0, 8) + ".png");
+    return join(fileIconDir(), ext + "-" + createHash("sha1").update("v1:" + ext).digest("hex").slice(0, 8) + ".png");
   }
 
   function fileIconOnDisk(file) {
@@ -1680,8 +1762,8 @@ export function apply(ctx, config = {}) {
     fileIconPruned = true;
     const timer = setTimeout(() => {
       try {
-        const entries = readdirSync(FILEICON_DIR)
-          .map((name) => ({ name, file: join(FILEICON_DIR, name) }))
+        const entries = readdirSync(fileIconDir())
+          .map((name) => ({ name, file: join(fileIconDir(), name) }))
           .map((entry) => {
             try {
               return { ...entry, at: statSync(entry.file).mtimeMs };
@@ -1716,7 +1798,7 @@ export function apply(ctx, config = {}) {
       const listFile = join(tmpdir(), "doc-ledger-fileicons-" + process.pid + "-" + Date.now() + ".txt");
       const lines = jobs.map((job) => job.ext + "|" + job.file).join("\r\n");
       try {
-        mkdirSync(FILEICON_DIR, { recursive: true });
+        mkdirSync(fileIconDir(), { recursive: true });
         writeFileSync(listFile, "\uFEFF" + lines, "utf8");
       } catch {
         resolve(new Set());
@@ -1830,6 +1912,11 @@ export function apply(ctx, config = {}) {
 
   /** Serve one extracted file icon, or 404 so the client draws its own fallback. */
   async function handleFileIcon(res, url) {
+    if (runtimeDialect !== "win32") {
+      res.writeHead(204, { "cache-control": "no-store" });
+      res.end();
+      return;
+    }
     const ext = safeExt(url.searchParams.get("ext"));
     if (ext === "") {
       sendJson(res, 400, { error: "ext required" });
@@ -1943,6 +2030,11 @@ export function apply(ctx, config = {}) {
 
   /** Serve the cached PNG icon of one executable. */
   async function handleIcon(res, url) {
+    if (runtimeDialect !== "win32") {
+      res.writeHead(204, { "cache-control": "no-store" });
+      res.end();
+      return;
+    }
     const exe = url.searchParams.get("path") ?? "";
     if (exe === "" || !isAbsolute(exe) || !/\.(exe|ico|lnk)$/i.test(exe)) {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -2018,15 +2110,15 @@ export function apply(ctx, config = {}) {
   let openWithSaveTimer = null;
 
   /** Extension -> programs changes only when software is installed, so it survives restarts. */
-  const OPENWITH_FILE = join(homedir(), ".dsh", "doc-ledger-openwith.json");
+  const openWithFile = () => join(dshHome(), "doc-ledger-openwith.json");
   const OPENWITH_SAVE_MAX = 200;
 
   function loadOpenWithCache() {
     if (openWithLoaded) return;
     openWithLoaded = true;
     try {
-      if (!existsSync(OPENWITH_FILE)) return;
-      const parsed = JSON.parse(readFileSync(OPENWITH_FILE, "utf8"));
+      if (!existsSync(openWithFile())) return;
+      const parsed = JSON.parse(readFileSync(openWithFile(), "utf8"));
       for (const [ext, entry] of Object.entries(parsed ?? {})) {
         if (!Array.isArray(entry?.list) || typeof entry.at !== "number") continue;
         if (Date.now() - entry.at >= OPENWITH_TTL_MS) continue;
@@ -2045,10 +2137,10 @@ export function apply(ctx, config = {}) {
         const out = {};
         const entries = [...openWithCache.entries()].sort((left, right) => right[1].at - left[1].at).slice(0, OPENWITH_SAVE_MAX);
         for (const [ext, entry] of entries) out[ext] = { at: entry.at, list: entry.list };
-        mkdirSync(dirname(OPENWITH_FILE), { recursive: true });
-        const tmp = OPENWITH_FILE + ".tmp";
+        mkdirSync(dirname(openWithFile()), { recursive: true });
+        const tmp = openWithFile() + ".tmp";
         writeFileSync(tmp, JSON.stringify(out));
-        renameSync(tmp, OPENWITH_FILE);
+        renameSync(tmp, openWithFile());
       } catch {
         /* best effort */
       }
@@ -2182,6 +2274,241 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  /** Send a JSON refusal only while the client socket can still receive it. */
+  function sendDesktopJson(res, status, payload) {
+    if (res === null || res === undefined || res.writableEnded === true || res.destroyed === true) return;
+    try {
+      sendJson(res, status, payload);
+    } catch {
+      /* the client disconnected while the host operation was in flight */
+    }
+  }
+
+  function rejectDesktop(res, status, code, error) {
+    sendDesktopJson(res, status, { ok: false, code, error });
+  }
+
+  /** Tie an in-flight host call to this request and to the plugin's route lifetime. */
+  function beginDesktopRequest(req, res) {
+    const controller = new AbortController();
+    activeDesktopControllers.add(controller);
+    const abort = () => {
+      activeDesktopControllers.delete(controller);
+      if (!controller.signal.aborted) controller.abort();
+    };
+    if (typeof req?.once === "function") req.once("aborted", abort);
+    if (typeof res?.once === "function") res.once("close", abort);
+    if (req?.aborted === true || res?.destroyed === true) abort();
+    return {
+      signal: controller.signal,
+      dispose() {
+        activeDesktopControllers.delete(controller);
+        if (typeof req?.removeListener === "function") req.removeListener("aborted", abort);
+        if (typeof res?.removeListener === "function") res.removeListener("close", abort);
+      },
+    };
+  }
+
+  /**
+   * Authorize a POSIX desktop target and return the real path the host may receive.
+   *
+   * The original candidate C must already be in the ledger allowlist. Let Rraw be
+   * realpath(C), and Rc be the realpath of C's lexically normalized spelling.
+    * Real paths use the OS-native resolver: Node's JS realpathSync normalizes `..`
+    * lexically before walking symlinks, which would mismatch the kernel when `..`
+    * follows a symlink.
+   * When Rc exists and identity(Rraw) equals identity(Rc), the target is authorized; this
+   * includes a listed symlink itself. When those identities differ (for example, a symlink
+   * followed by ".." resolves to a different target), or Rc cannot be obtained, authorization
+   * additionally requires identity(Rraw) itself to be in the allowlist. Missing paths never
+   * fall back to their parent on POSIX, and the host/fs receive only the verified actual
+   * path Rraw, never an unverified spelling.
+   */
+  function verifyPosixDesktopTarget(res, target, allowDirectory) {
+    if (typeof target !== "string" || target === "") {
+      rejectDesktop(res, 400, "INVALID_PATH", "路径必须是绝对路径");
+      return "";
+    }
+    const lexical = canonicalLocalPath(target, runtimeDialect);
+    if (lexical === "") {
+      rejectDesktop(res, 400, "INVALID_PATH", "路径必须是本机绝对路径");
+      return "";
+    }
+    if (!isKnownPath(target)) {
+      rejectDesktop(res, 403, "PATH_NOT_IN_LEDGER", "只能打开台账里出现过的文件");
+      return "";
+    }
+    const localProblem = nonLocalPathProblem(target, runtimeDialect);
+    if (localProblem !== "") {
+      rejectDesktop(res, 400, "UNVERIFIED_PATH", localProblem);
+      return "";
+    }
+    let realPath;
+    try {
+      realPath = realpathSync.native(target);
+    } catch {
+      rejectDesktop(res, 404, "NOT_FOUND", "文件已不存在或无法访问");
+      return "";
+    }
+    let lexicalReal = "";
+    try {
+      lexicalReal = realpathSync.native(lexical);
+    } catch {
+      lexicalReal = "";
+    }
+    const realLocal = canonicalLocalPath(realPath, runtimeDialect);
+    const lexicalRealLocal = lexicalReal === "" ? "" : canonicalLocalPath(lexicalReal, runtimeDialect);
+    if (realLocal === "" || (lexicalReal !== "" && lexicalRealLocal === "")) {
+      rejectDesktop(res, 400, "UNVERIFIED_PATH", "路径无法验证为本机绝对路径");
+      return "";
+    }
+    if (lexicalReal === "" || identityKey(realLocal, runtimeDialect) !== identityKey(lexicalRealLocal, runtimeDialect)) {
+      if (!isKnownPath(realLocal)) {
+        rejectDesktop(res, 403, "PATH_NOT_IN_LEDGER", "符号链接指向台账之外的路径");
+        return "";
+      }
+    }
+    let info;
+    try {
+      info = statSync(realPath);
+    } catch {
+      rejectDesktop(res, 404, "NOT_FOUND", "文件已不存在或无法访问");
+      return "";
+    }
+    if (!info.isFile() && !(allowDirectory && info.isDirectory())) {
+      rejectDesktop(res, 400, "UNSUPPORTED_PATH_TYPE", allowDirectory ? "只能打开或定位普通文件与目录" : "只能打开普通文件");
+      return "";
+    }
+    return realPath;
+  }
+
+  /** POSIX /api/open: host desktopFiles only, with the same verified path on every call. */
+  async function handlePosixOpen(req, res, url) {
+    const rawMode = url.searchParams.get("mode") ?? "open";
+    if (rawMode !== "open" && rawMode !== "reveal" && rawMode !== "choose") {
+      rejectDesktop(res, 400, "INVALID_MODE", "不支持的打开方式");
+      return;
+    }
+    const target = url.searchParams.get("path") ?? "";
+    const realPath = verifyPosixDesktopTarget(res, target, rawMode === "reveal");
+    if (realPath === "") return;
+    if (rawMode === "choose") {
+      rejectDesktop(res, 501, "UNSUPPORTED_CAPABILITY", "当前平台无法显示系统「打开方式」对话框");
+      return;
+    }
+    if (!desktopFiles.available) {
+      rejectDesktop(res, 503, "DESKTOP_UNAVAILABLE", "宿主未提供可用的桌面文件服务");
+      return;
+    }
+    const request = beginDesktopRequest(req, res);
+    try {
+      const openable = await desktopFiles.canOpen();
+      if (request.signal.aborted) {
+        rejectDesktop(res, 499, "DESKTOP_CANCELLED", "桌面请求已取消");
+        return;
+      }
+      if (!openable) {
+        rejectDesktop(res, 503, "DESKTOP_UNAVAILABLE", "宿主当前不能打开桌面文件");
+        return;
+      }
+      const appId = rawMode === "open" ? (url.searchParams.get("app") ?? "") : "";
+      let chosenId = null;
+      let chosenLabel = null;
+      if (appId !== "") {
+        const rawApps = await desktopFiles.applications({ path: realPath }, request.signal);
+        if (request.signal.aborted) {
+          rejectDesktop(res, 499, "DESKTOP_CANCELLED", "桌面请求已取消");
+          return;
+        }
+        const apps = adaptHostApplications(rawApps);
+        const chosen = apps.find((entry) => entry.id === appId);
+        if (chosen === undefined) {
+          rejectDesktop(res, 400, "APPLICATION_NOT_LISTED", "所选应用不在宿主为该文件返回的应用列表中");
+          return;
+        }
+        chosenId = chosen.id;
+        chosenLabel = chosen.label;
+      }
+      const params = { path: realPath };
+      if (rawMode === "reveal") params.action = "reveal";
+      else if (chosenId !== null) params.application = chosenId;
+      const result = await desktopFiles.open(params, request.signal);
+      if (request.signal.aborted) {
+        rejectDesktop(res, 499, "DESKTOP_CANCELLED", "桌面请求已取消");
+        return;
+      }
+      if (result?.opened !== true) {
+        rejectDesktop(res, 502, "DESKTOP_ACTION_FAILED", "宿主未能完成桌面操作");
+        return;
+      }
+      sendDesktopJson(res, 200, {
+        ok: true,
+        data: {
+          mode: rawMode,
+          path: realPath,
+          app: chosenId,
+          label: chosenLabel,
+          command: null,
+          backend: "desktopFiles",
+        },
+      });
+    } catch (error) {
+      if (isDesktopCancellation(error, request.signal)) {
+        rejectDesktop(res, 499, "DESKTOP_CANCELLED", "桌面请求已取消");
+      } else {
+        rejectDesktop(res, 502, "DESKTOP_ACTION_FAILED", "宿主未能完成桌面操作");
+      }
+    } finally {
+      request.dispose();
+    }
+  }
+
+  /** POSIX /api/openwith: adapt the host's authorized application list for the checked file. */
+  async function handlePosixOpenWith(req, res, url) {
+    const target = url.searchParams.get("path") ?? "";
+    const realPath = verifyPosixDesktopTarget(res, target, false);
+    if (realPath === "") return;
+    if (!desktopFiles.available) {
+      rejectDesktop(res, 503, "DESKTOP_UNAVAILABLE", "宿主未提供可用的桌面文件服务");
+      return;
+    }
+    const request = beginDesktopRequest(req, res);
+    try {
+      const openable = await desktopFiles.canOpen();
+      if (request.signal.aborted) {
+        rejectDesktop(res, 499, "DESKTOP_CANCELLED", "桌面请求已取消");
+        return;
+      }
+      if (!openable) {
+        rejectDesktop(res, 503, "DESKTOP_UNAVAILABLE", "宿主当前不能打开桌面文件");
+        return;
+      }
+      const rawApps = await desktopFiles.applications({ path: realPath }, request.signal);
+      if (request.signal.aborted) {
+        rejectDesktop(res, 499, "DESKTOP_CANCELLED", "桌面请求已取消");
+        return;
+      }
+      const apps = adaptHostApplications(rawApps);
+      const ext = extOf(realPath, runtimeDialect);
+      sendDesktopJson(res, 200, {
+        ok: true,
+        data: {
+          ext: ext === "" ? "" : "." + ext,
+          apps,
+          default: apps.find((entry) => entry.isDefault) ?? null,
+        },
+      });
+    } catch (error) {
+      if (isDesktopCancellation(error, request.signal)) {
+        rejectDesktop(res, 499, "DESKTOP_CANCELLED", "桌面请求已取消");
+      } else {
+        rejectDesktop(res, 502, "DESKTOP_ACTION_FAILED", "宿主未能完成桌面操作");
+      }
+    } finally {
+      request.dispose();
+    }
+  }
+
   /** Hand one file to a chosen application, reveal it, or show the Windows "open with" dialog. */
   async function handleOpen(req, res, url) {
     // Launching a program must never be a GET: a link, an <img> or a prefetch would be
@@ -2189,6 +2516,10 @@ export function apply(ctx, config = {}) {
     // for us, so the method itself is the first line of defence.
     if (String(req?.method ?? "GET").toUpperCase() !== "POST") {
       sendJson(res, 405, { ok: false, error: "请用 POST 调用" });
+      return;
+    }
+    if (runtimeDialect !== "win32") {
+      await handlePosixOpen(req, res, url);
       return;
     }
     const rawMode = url.searchParams.get("mode") ?? "open";
@@ -2262,7 +2593,11 @@ export function apply(ctx, config = {}) {
   }
 
   /** The "open with" list for one file, default first. */
-  async function handleOpenWith(res, url) {
+  async function handleOpenWith(req, res, url) {
+    if (runtimeDialect !== "win32") {
+      await handlePosixOpenWith(req, res, url);
+      return;
+    }
     const target = url.searchParams.get("path") ?? "";
     if (target === "" || !isAbsolute(target)) {
       sendJson(res, 400, { ok: false, error: "路径必须是绝对路径" });
@@ -2282,7 +2617,7 @@ export function apply(ctx, config = {}) {
   }
 
   /** Client diagnostics are opt-in (config.debug) and the log is capped at 1 MB. */
-  const CLIENT_LOG = join(homedir(), ".dsh", "doc-ledger-client.log");
+  const clientLog = () => join(dshHome(), "doc-ledger-client.log");
   const CLIENT_LOG_MAX = 1024 * 1024;
   /**
    * Hard cap on ONE `/api/_clienterror` request body.
@@ -2312,7 +2647,7 @@ export function apply(ctx, config = {}) {
   /** Client-side diagnostics sink: the browser half posts its boot trace here. */
   function handleClientReport(res, url, body) {
     if (config.debug === true) {
-      appendCapped(CLIENT_LOG, JSON.stringify({ at: Date.now(), url: url.search ?? "", body: String(body).slice(0, 4000) }) + "\n");
+      appendCapped(clientLog(), JSON.stringify({ at: Date.now(), url: url.search ?? "", body: String(body).slice(0, 4000) }) + "\n");
     }
     sendJson(res, 200, { ok: true });
   }
@@ -2440,11 +2775,13 @@ export function apply(ctx, config = {}) {
       return hit.ledger;
     }
     const stamp = sessionLogIndex()?.get(record.id)?.stamp ?? null;
-    const key = record.id + "|" + (stamp ?? "no-index");
+    // The root is part of the key too: a profile switch or a test overriding DSH_HOME must not
+    // reuse uses[] folded from another home just because id and size:mtime happened to match.
+    const key = record.id + "|" + dshHome() + "|" + (stamp ?? "no-index");
     const entry = usesCache.get(key);
     if (entry !== undefined && Date.now() - entry.at < USES_TTL_MS) return entry.ledger;
     try {
-      const ledger = buildLedger(readEvents(await query.readSession(record.id)), { header: record.header });
+      const ledger = buildLedger(readEvents(await query.readSession(record.id)), { header: record.header, platform: runtimeDialect });
       const now = Date.now();
       usesCache.set(key, { at: now, ledger });
       while (usesCache.size > USES_CACHE_MAX) {
@@ -2540,14 +2877,48 @@ export function apply(ctx, config = {}) {
     // Every continuation re-enters this handler, so the allowlist, the non-previewable-row
     // exclusion (isPreviewablePath) and this isLocalPath gate are all re-applied for EVERY offset
     // segment. No segment can bypass the guard by carrying a different `offset` / `limit`.
-    const localProblem = nonLocalPathProblem(path);
+    const localProblem = nonLocalPathProblem(path, runtimeDialect);
     if (localProblem !== "") {
       sendJson(res, 400, { ok: false, error: localProblem, code: "UNVERIFIED_PATH" });
       return;
     }
+    // POSIX checks authorization against the real target, not only the lexical candidate.
+    // A listed symlink may resolve to its target; a lexical `..` after a symlink can escape
+    // to a different target, which is authorized only when that real target is itself listed.
+    // The old Windows route keeps its native historical path handling unchanged.
+    let actualPath = path;
+    if (runtimeDialect !== "win32") {
+      const lexical = canonicalLocalPath(path, runtimeDialect);
+      let rawReal;
+      try {
+        rawReal = realpathSync.native(path);
+      } catch {
+        sendJson(res, 404, { ok: false, error: "文件已不存在：" + path });
+        return;
+      }
+      let canonicalReal = "";
+      try {
+        canonicalReal = realpathSync.native(lexical);
+      } catch {
+        /* Rc may be absent only when the lexical spelling itself does not exist. */
+      }
+      const realLocal = canonicalLocalPath(rawReal, runtimeDialect);
+      const lexicalReal = canonicalLocalPath(canonicalReal, runtimeDialect);
+      if (realLocal === "" || (canonicalReal !== "" && lexicalReal === "")) {
+        sendJson(res, 400, { ok: false, error: "解析后的路径不是本机绝对路径，不提供预览", code: "UNVERIFIED_PATH" });
+        return;
+      }
+      if (canonicalReal === "" || identityKey(realLocal, runtimeDialect) !== identityKey(lexicalReal, runtimeDialect)) {
+        if (!isPreviewablePath(realLocal)) {
+          sendJson(res, 403, { ok: false, error: "只能预览台账里出现过的文件" });
+          return;
+        }
+      }
+      actualPath = rawReal;
+    }
     let stat;
     try {
-      stat = statSync(path);
+      stat = statSync(actualPath);
     } catch {
       sendJson(res, 404, { ok: false, error: "文件已不存在：" + path });
       return;
@@ -2572,7 +2943,7 @@ export function apply(ctx, config = {}) {
       const buffer = Buffer.alloc(cap);
       let read = 0;
       if (cap > 0) {
-        const fd = openSync(path, "r");
+        const fd = openSync(actualPath, "r");
         try {
           // readSync may return fewer bytes than asked; decoding the whole zero-filled buffer
           // would append NULs. The position argument is the REAL offset in the file.
@@ -2664,18 +3035,25 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  /** One identity function for uses lookups: Windows keeps case-folding, Linux is exact,
+   *  macOS shares the APFS-equivalent identity used by ledgers and the allowlist. */
+  function usesPathKey(path) {
+    if (typeof path !== "string" || path === "") return "";
+    return runtimeDialect === "win32" ? path.toLowerCase() : localPathKey(path, runtimeDialect);
+  }
+
   /** Session ids whose ledger is already resident (from the poll cache or the drawer's own cache). */
-  function residentSessionIds(wantedLowerCase) {
+  function residentSessionIds(wanted) {
     const ids = new Set();
     for (const [id, entry] of cache) {
       const files = entry?.ledger?.files;
-      if (Array.isArray(files) && files.some((file) => String(file?.path ?? "").toLowerCase() === wantedLowerCase)) ids.add(id);
+      if (Array.isArray(files) && files.some((file) => usesPathKey(file?.path) === wanted)) ids.add(id);
     }
     for (const key of usesCache.keys()) {
       const id = key.slice(0, key.indexOf("|"));
       const entry = usesCache.get(key);
       const files = entry?.ledger?.files;
-      if (id !== "" && Array.isArray(files) && files.some((file) => String(file?.path ?? "").toLowerCase() === wantedLowerCase)) ids.add(id);
+      if (id !== "" && Array.isArray(files) && files.some((file) => usesPathKey(file?.path) === wanted)) ids.add(id);
     }
     return [...ids];
   }
@@ -2714,7 +3092,7 @@ export function apply(ctx, config = {}) {
       return;
     }
     const records = normalizeRecords(listed, 0);
-    const wanted = path.toLowerCase();
+    const wanted = usesPathKey(path);
     const groups = [];
     let truncated = false;
     if (session !== null && session !== "") {
@@ -2728,7 +3106,7 @@ export function apply(ctx, config = {}) {
         sendJson(res, 500, { ok: false, error: "重放会话失败" });
         return;
       }
-      const file = (ledger.files ?? []).find((entry) => String(entry?.path ?? "").toLowerCase() === wanted);
+      const file = (ledger.files ?? []).find((entry) => usesPathKey(entry?.path) === wanted);
       if (file === undefined) {
         // 403, not 404: the caller asked about a path in a session that does not own it.
         sendJson(res, 403, { ok: false, error: "路径不属于该会话" });
@@ -2750,7 +3128,7 @@ export function apply(ctx, config = {}) {
       for (let index = 0; index < page.length; index += 1) {
         const ledger = ledgers[index];
         if (ledger === null || ledger === undefined) continue;
-        const file = (ledger.files ?? []).find((entry) => String(entry?.path ?? "").toLowerCase() === wanted);
+        const file = (ledger.files ?? []).find((entry) => usesPathKey(entry?.path) === wanted);
         if (file === undefined) continue;
         groups.push(usesGroupOf(ledger.sessionId || page[index], file));
       }
@@ -2827,6 +3205,12 @@ export function apply(ctx, config = {}) {
         return typeof logger.warn === "function" || typeof logger.info === "function";
       },
     },
+    {
+      id: "desktopFiles",
+      optional: true,
+      detail: "The host exposes no usable desktopFiles service: open-with, program icons and reveal are unavailable.",
+      probe: () => desktopFiles.available === true,
+    },
   ];
 
   /**
@@ -2847,7 +3231,7 @@ export function apply(ctx, config = {}) {
    * from a real service lookup. The host's own DSH version is deliberately absent because there
    * is no API for it — the panel must not promise a check that cannot be performed.
    */
-  function runtimeConfigPayload(req) {
+  async function runtimeConfigPayload(req) {
     // O01: the capabilities the panel depends on, each probed rather than assumed. The list is
     // declared once (`HOST_CAPABILITIES`) so a new dependency cannot be added to the client
     // without appearing here — an unprobed capability is exactly how "the menu is a bit shorter"
@@ -2862,7 +3246,7 @@ export function apply(ctx, config = {}) {
         present = false;
       }
       capabilities[capability.id] = present;
-      if (!present) degraded.push({ code: capability.id, detail: capability.detail });
+      if (!present && capability.optional !== true) degraded.push({ code: capability.id, detail: capability.detail });
     }
     // Surface-level compatibility, reported next to the capability list so the panel banner
     // names the exact host call that went missing. The client renders any unknown code by its
@@ -2875,8 +3259,49 @@ export function apply(ctx, config = {}) {
         detail: "宿主拒绝了路由的 auth 字段，已退回宿主默认准入策略：" + routeAdaptation
       });
     }
-    if (process.platform !== "win32") {
-      degraded.push({ code: "platform", detail: "This plugin is Windows-only; open-with, program icons and reveal use shell32/Explorer." });
+    let desktop;
+    if (runtimeDialect === "win32") {
+      desktop = {
+        backend: "win32",
+        available: true,
+        actions: { open: true, reveal: true, choose: true, openWith: true },
+        icons: { app: "win32", file: "win32" },
+      };
+    } else if (runtimeDialect === "darwin" || runtimeDialect === "linux") {
+      let usable = false;
+      if (desktopFiles.available) {
+        try {
+          usable = (await desktopFiles.canOpen()) === true;
+        } catch {
+          usable = false;
+        }
+      }
+      if (usable) {
+        desktop = {
+          backend: "desktopFiles",
+          available: true,
+          actions: { open: true, reveal: true, choose: false, openWith: true },
+          icons: { app: "host", file: "none" },
+        };
+      } else {
+        desktop = {
+          backend: "none",
+          available: false,
+          actions: { open: false, reveal: false, choose: false, openWith: false },
+          icons: { app: "none", file: "none" },
+        };
+        degraded.push(desktopFiles.available
+          ? { code: "desktopUnavailable", detail: "The host desktopFiles service cannot open desktop files in this environment: open-with, program icons and reveal are unavailable." }
+          : { code: "desktopFiles", detail: "The host exposes no usable desktopFiles service: open-with, program icons and reveal are unavailable." });
+      }
+    } else {
+      desktop = {
+        backend: "none",
+        available: false,
+        actions: { open: false, reveal: false, choose: false, openWith: false },
+        icons: { app: "none", file: "none" },
+      };
+      degraded.push({ code: "platform", detail: "This platform has no desktop backend in this plugin; open-with, program icons and reveal are unavailable." });
     }
     // P2-01: persistence is best effort, but a failed atomic rename must be visible. The batch
     // stays dirty and is retried on the next save; this entry disappears once a write succeeds.
@@ -2915,6 +3340,7 @@ export function apply(ctx, config = {}) {
       plugin: { version: PLUGIN_VERSION, hostBuild: hostBuildMarker() },
       runtime: {
         platform: process.platform,
+        dialect: runtimeDialect,
         node: process.versions.node,
         electron: typeof process.versions.electron === "string"
       },
@@ -2928,6 +3354,7 @@ export function apply(ctx, config = {}) {
       // policy than the one written here — so it is reported, not assumed.
       routeAuth: ROUTE_AUTH,
       routeAdaptation,
+      desktop,
       // Which config contracts this process honours (see CONFIG_CONTRACT). A payload field, not a
       // config key: it answers "will the host's validator accept the Config shape we exported?"
       // without changing the five tunables or the compatibility window.
@@ -2963,7 +3390,8 @@ export function apply(ctx, config = {}) {
   // A host that validates the route descriptor instead of ignoring unknown keys would throw on
   // `auth`; refusing to start over an optional field is the same failure as a version gate, so
   // the registration retries once without it (lib/host-compat.js) and says so in the log.
-  ctx.effect(() => registerRouteCompat(ctx, {
+  ctx.effect(() => {
+    const disposeRoute = registerRouteCompat(ctx, {
     kind: "prefix",
     path: base,
     // DSH 0.3.x authenticates webServer routes and defaults to "required"; 0.2.x ignores the field.
@@ -3000,7 +3428,7 @@ export function apply(ctx, config = {}) {
       }
       if (url.pathname === base + "/api/all") return handleAll(res, url);
       if (url.pathname === base + "/api/open") return handleOpen(req, res, url);
-      if (url.pathname === base + "/api/openwith") return handleOpenWith(res, url);
+      if (url.pathname === base + "/api/openwith") return handleOpenWith(req, res, url);
       if (url.pathname === base + "/api/_clienterror") {
         // Diagnostics are a POST sink, and the body is bounded on the way IN.
         //
@@ -3041,18 +3469,36 @@ export function apply(ctx, config = {}) {
       // against a bundle that cannot see the host's Loader entry. Without this the client's
       // whole diagnostics channel is dead, because report() gates on a flag nobody set.
       if (url.pathname === base + "/api/config") {
-        sendJson(res, 200, { ok: true, data: runtimeConfigPayload(req) });
+        runtimeConfigPayload(req).then((payload) => {
+          try {
+            if (!res.writableEnded && !res.destroyed) sendJson(res, 200, { ok: true, data: payload });
+          } catch {
+            /* the client went away while capabilities were probed */
+          }
+        }, () => {
+          try {
+            if (!res.writableEnded && !res.destroyed) sendJson(res, 500, { ok: false, error: "宿主能力探测失败" });
+          } catch {
+            /* the client went away while capabilities were probed */
+          }
+        });
         return;
       }
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       res.end("doc-ledger: not found");
     },
-  }, (adaptation) => {
-    // The retry without `auth` is a real downgrade (the host then applies its own default), so it
-    // must not be silent: it is exactly the kind of "the fix did nothing" report this repo keeps
-    // paying for. Recorded once per process and mirrored into /api/config.reportedAt below is not
-    // needed — the log line plus the next /api/config read are enough.
-    routeAdaptation = adaptation.reason;
-    ctx.logger?.warn?.(new Error("dsh-doc-ledger: 宿主拒绝了路由的 auth 字段，已退回不带 auth 的注册：" + adaptation.reason));
-  }), "doc-ledger: routes");
+    }, (adaptation) => {
+      // The retry without `auth` is a real downgrade (the host then applies its own default), so it
+      // must not be silent: it is exactly the kind of "the fix did nothing" report this repo keeps
+      // paying for. Recorded once per process and mirrored into /api/config.reportedAt below is not
+      // needed — the log line plus the next /api/config read are enough.
+      routeAdaptation = adaptation.reason;
+      ctx.logger?.warn?.(new Error("dsh-doc-ledger: 宿主拒绝了路由的 auth 字段，已退回不带 auth 的注册：" + adaptation.reason));
+    });
+    return () => {
+      for (const controller of activeDesktopControllers) controller.abort();
+      activeDesktopControllers.clear();
+      if (typeof disposeRoute === "function") disposeRoute();
+    };
+  }, "doc-ledger: routes");
 }

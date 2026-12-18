@@ -22,6 +22,8 @@
     function menuItemsForFile(file, apps, options) {
       var opts = options || {};
       var list = Array.isArray(apps) ? apps : [];
+      var desktop = desktopCapabilityValue(opts.desktop);
+      var actions = desktop.actions || {};
       // A deleted file has no bytes for the host preview to read, so it keeps the modal (which
       // explains why) and the menu does not offer a dead action.
       // Only dispatch/code rows carry evidence that the file was actually used. Literal guesses
@@ -31,8 +33,11 @@
       var canHost = opts.hostPreviewReady() === true && file !== null && file !== undefined && file.exists !== false && verified === true;
       // A deleted file has no bytes for the host to render; it keeps the modal route even when
       // its extension is binary, so the menu never offers a dead action.
-      var binary = isBinaryPreviewFile(file) && file !== null && file !== undefined && file.exists !== false;
+      var binary = isBinaryPreviewFile(file, desktop.dialect || undefined) && file !== null && file !== undefined && file.exists !== false;
       var items = [];
+      var addSep = function () {
+        if (items.length > 0 && items[items.length - 1].sep !== true) items.push({ sep: true });
+      };
       if (canHost && binary === false) {
         items.push({ label: t("menu.previewInSidebar"), title: t("menu.previewInSidebarDetail"), action: { kind: "preview", file: file } });
       } else if (file !== null && file !== undefined && file.exists !== false && verified !== true) {
@@ -57,7 +62,7 @@
       // U16: the three actions introduced in 0.8.0 used to sit below a long, scrolling program
       // list. Put them immediately after the two read actions — the first two slots stay exactly
       // as the UI contract requires, and every action kind / label is preserved.
-      items.push({ sep: true });
+      addSep();
       items.push({ label: t("menu.uses"), title: t("menu.usesTitle"), action: { kind: "uses", file: file } });
       items.push({
         label: (opts.isFavourite(file.path) ? "\u2605 " : "\u2606 ") + t("menu.favourite"),
@@ -69,26 +74,47 @@
         title: t("menu.noteTitle"),
         action: { kind: "note", file: file }
       });
-      items.push({ sep: true });
-      items.push({ label: t("menu.openWith"), title: t("menu.openWithGroupTitle"), labelOnly: true });
-      if (list.length === 0) {
-        items.push({ label: t("menu.noApps"), labelOnly: true });
-      }
-      list.forEach(function (app) {
-        items.push({
-          label: app.label + (app.isDefault ? t("menu.default") : ""),
-          iconLabel: app.label,
-          iconExe: app.exe,
-          action: { kind: "open", file: file, app: app.exe }
+      // Native actions exist only when the host advertised both the backend and that action.
+      // In particular macOS/Linux never have a choose dialog and may have no applications.
+      var canOpen = actions.open === true;
+      if (actions.openWith === true) {
+        addSep();
+        items.push({ label: t("menu.openWith"), title: t("menu.openWithGroupTitle"), labelOnly: true });
+        var offeredApps = [];
+        if (canOpen) {
+          list.forEach(function (app) {
+            if (app === null || typeof app !== "object") return;
+            var appId = typeof app.id === "string" && app.id !== "" ? app.id : (typeof app.exe === "string" && app.exe !== "" ? app.exe : "");
+            if (appId === "") return;
+            offeredApps.push({ app: app, id: appId, label: typeof app.label === "string" && app.label !== "" ? app.label : appId });
+          });
+        }
+        if (offeredApps.length === 0) {
+          items.push({ label: t("menu.noApps"), labelOnly: true });
+        }
+        offeredApps.forEach(function (entry) {
+          var app = entry.app;
+          var item = {
+            label: entry.label + (app.isDefault ? t("menu.default") : ""),
+            iconLabel: entry.label,
+            iconExe: typeof app.exe === "string" && app.exe !== "" ? app.exe : entry.id,
+            action: { kind: "open", file: file, app: entry.id }
+          };
+          // Only a validated host PNG is carried into the view; Win32 keeps its /icon request.
+          if (desktop.icons.app === "host" && validHostAppIcon(app.icon) !== "") item.icon = app.icon;
+          items.push(item);
         });
-      });
+      }
       if (file.exists === false) {
-        items.push({ sep: true });
+        addSep();
         items.push({ label: t("menu.recheck"), title: t("menu.recheckDetail"), action: { kind: "restat", file: file } });
       }
-      items.push({ sep: true });
-      items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
-      items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
+      if (actions.choose === true || actions.reveal === true) {
+        addSep();
+        if (actions.choose === true) items.push({ label: t("menu.chooseOther"), action: { kind: "choose", file: file } });
+        if (actions.reveal === true) items.push({ label: t("menu.reveal"), action: { kind: "reveal", file: file } });
+      }
+      addSep();
       items.push({ label: t("menu.copyFullPath"), action: { kind: "copy", file: file } });
       return items;
     }

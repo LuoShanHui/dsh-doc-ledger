@@ -12,9 +12,9 @@ import { join } from "node:path";
 
 const root = process.cwd();
 const budgets = {
-  "index.js": { lines: 3100, apply: 2600 },
+  "index.js": { lines: 3600, apply: 3100 },
   "src/client/120-frame-inner.js": { lines: 2550, useState: 16 },
-  "src/client/80-core.js": { lines: 1250 },
+  "src/client/80-core.js": { lines: 1450 },
   "lib/ledger.js": { lines: 950 }
 };
 

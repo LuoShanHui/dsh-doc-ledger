@@ -352,8 +352,13 @@ check("版本号只在 package.json 定义，文档同步", () => {
   assert.ok(!market.includes("11-07"), "docs/market-submission.md still says the repo is too new to submit");
 });
 
-check("Windows-only / 实验性 在配置、README 与市场材料里一致", () => {
-  assert.deepEqual(Array.from(pkg.os || []), ["win32"], "package.json must declare os win32");
+check("跨平台范围 / 实验性 在配置、README 与市场材料里一致", () => {
+  // Unreleased cross-platform support is a three-dialect contract, not a promise about macOS
+  // Intel / Windows ARM64 / Linux desktop GUI. Both package declarations must agree verbatim so
+  // npm can install the bundle only on targets the code has a dialect for.
+  const supportedOs = ["win32", "darwin", "linux"];
+  assert.deepEqual(Array.from(pkg.os || []), supportedOs, "package.json os must be win32/darwin/linux");
+  assert.deepEqual(Array.from(pkg.dsh?.bundle?.platforms || []), supportedOs, "dsh.bundle.platforms must match package os");
   // The range is DERIVED from package.json, not restated here: hard-coding it is exactly how
   // this repo's "one fact, many copies" drift starts. What must hold is that the two
   // declarations agree, that the range keeps a lower bound, and that it does NOT cap the upper
@@ -366,9 +371,20 @@ check("Windows-only / 实验性 在配置、README 与市场材料里一致", ()
   assert.match(read("index.js"), /PLUGIN_DSH_RANGE/, "the host must read the range from package.json, not a copy");
   for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
     assert.ok(/experimental|实验性/i.test(text), name + " must say the plugin is experimental");
-    assert.ok(/Windows/.test(text), name + " must say Windows-only");
+    assert.match(text, /Windows x64/, name + " must name the retained Windows x64 desktop support");
+    assert.match(text, /macOS Apple Silicon/, name + " must name Apple Silicon macOS support");
+    assert.match(text, /Linux x64\/arm64/, name + " must name Linux x64/arm64 Web/CLI support (not a desktop GUI)");
+    assert.match(text, /Unreleased|未发布/, name + " must say the expanded scope is unreleased in this checkout");
   }
-  assert.ok(/only Windows|仅 Windows|Windows-only/i.test(market), "market material must repeat the platform limit");
+  assert.match(market, /实验性/, "market material must retain the experimental status");
+  assert.match(market, /Windows x64/, "market material must distinguish the published Windows x64 package");
+  assert.match(market, /macOS Apple Silicon/, "market material must name the unreleased macOS target");
+  assert.match(market, /Linux x64\/arm64/, "market material must name the unreleased Linux target");
+  assert.match(market, /Unreleased/, "market material must not present new targets as published");
+  assert.equal(/实验性\s*[·・]\s*仅\s*Windows/.test(market), false, "market material must not label the current target list Windows-only");
+  const registryText = JSON.stringify(registry);
+  assert.match(registryText, /experimental|实验性/i, "registry copy must retain the experimental status");
+  assert.match(registryText, /unreleased|尚未发布/i, "registry copy must not present cross-platform work as published");
   assert.ok(registry.icon.includes("icon-512.png"), "registry icon must be the bitmap copy");
 });
 
@@ -410,9 +426,31 @@ check("package.json 的 files 覆盖 README 引用的资源且不含 private", (
 // --- CI matrix / ghost script ----------------------------------------------
 check("CI Node 套数与 README 一致，且不再引用不存在的脚本", () => {
   const ci = read(".github/workflows/ci.yml");
-  const matrix = ci.match(/node:\s*\[([^\]]+)\]/);
-  assert.ok(matrix !== null, "ci.yml must declare the node matrix");
-  const versions = matrix[1].split(",").map((value) => value.replace(/["'\s]/g, ""));
+  // Every matrix leg must pin the same real Node floor/newer pair. Reading only the first matrix
+  // would let a new macOS/Linux job drift to an untested Node with the check still green.
+  const matrices = [...ci.matchAll(/^\s+node:\s*\[([^\]]+)\]\s*$/gm)];
+  assert.equal(matrices.length, 4, "ci.yml must declare four Node matrices (Linux x64, Windows, Linux arm64, macOS arm64)");
+  const versions = ["22", "24"];
+  for (const matrix of matrices) {
+    const got = matrix[1].split(",").map((value) => value.replace(/["'\s]/g, ""));
+    assert.deepEqual(got, versions, "each CI Node matrix must keep floor 22 and newer 24");
+  }
+  const runners = [...ci.matchAll(/^\s{4}runs-on:\s*([^\s#]+)/gm)].map((match) => match[1]).sort();
+  assert.deepEqual(runners, ["macos-15", "ubuntu-24.04-arm", "ubuntu-latest", "windows-latest"],
+    "CI must keep the Windows and Linux x64 legs and add real macOS Apple Silicon + Linux arm64 runners");
+  // These are real hosted runner labels, not architecture emulation disguised under ubuntu-latest
+  // or macos-latest. The first step on each new leg must reject the wrong uname / Rosetta before tests.
+  assert.match(ci, /test "\$\(uname -s\)" = "Linux"[\s\S]{0,160}test "\$\(uname -m\)" = "aarch64"/,
+    "the Linux arm64 leg must assert Linux/aarch64 before running tests");
+  assert.match(ci, /test "\$\(uname -s\)" = "Darwin"[\s\S]{0,220}test "\$\(uname -m\)" = "arm64"[\s\S]{0,220}sysctl\.proc_translated/,
+    "the macOS leg must assert Darwin/arm64 and reject Rosetta before running tests");
+  // R9: the pre-existing ubuntu-latest job is the Linux x64 leg. Without its own uname guard a
+  // redirected/ARM runner would silently turn it into a second arm64 run under an old label.
+  const ubuntuX64 = ci.slice(ci.indexOf("\n  check:\n"), ci.indexOf("\n  check-windows:\n"));
+  assert.ok(ubuntuX64.indexOf("assert real Linux x64 runner") >= 0 && ubuntuX64.indexOf("assert real Linux x64 runner") < ubuntuX64.indexOf("actions/checkout@v7"),
+    "the ubuntu-latest job must assert Linux/x86_64 in a step before checkout or tests");
+  assert.match(ubuntuX64, /test "\$\(uname -s\)" = "Linux"[\s\S]{0,160}test "\$\(uname -m\)" = "x86_64"/,
+    "the Linux x64 CI leg must reject non-Linux and non-x86_64 runners before running tests");
   assert.equal(ci.includes("tools/engines-check.mjs"), false, "ci.yml still references a deleted script");
   assert.ok(versions.includes("22"), "CI must test the engines floor (22)");
   assert.match(zhReadme, /两套 Node/, "README.zh.md must state the two-leg matrix");
@@ -420,7 +458,17 @@ check("CI Node 套数与 README 一致，且不再引用不存在的脚本", () 
   for (const version of versions) {
     assert.ok(zhReadme.includes(version) && enReadme.includes(version), "READMEs must name CI Node " + version);
   }
-  assert.ok(ci.includes("windows-latest"), "O02: a Windows CI leg must exist");
+  for (const [name, text] of [["README.md", enReadme], ["README.zh.md", zhReadme]]) {
+    for (const runner of runners) {
+      assert.ok(text.includes(runner), name + " must name every real CI runner label (" + runner + ")");
+    }
+    assert.match(text, /不.*(?:等于|代表).*已.*(?:运行|通过)|不是.*(?:已.*运行|运行.*证据)|未.*运行|not.*(?:evidence|run)|unexecuted|pending/i,
+      name + " must not present configured but unrun CI jobs as executed evidence");
+    // The hard-gate wording changes from two legs to the real four-leg scope: only the Windows
+    // leg requires a browser (DOC_LEDGER_REQUIRE_UI=1); a new arm64 leg must not claim that power.
+    assert.equal(/hard gate in both CI legs|两条.*(?:硬门禁|门禁).*均.*硬/i.test(text), false,
+      name + " still describes the old two-leg hard-gate scope");
+  }
   assert.ok(ci.includes("check:ui"), "O07: the headless UI regression must run in CI");
 });
 
@@ -439,7 +487,8 @@ check("CI 的 UI 回归是硬门禁（advisory 观察期已过，不得悄悄回
   assert.ok(ci.includes("check:ui"), "CI must run the headless UI regression");
   // The Windows leg is the hard gate (Edge is always present there); `REQUIRE_UI=1` turns a
   // missing browser into a failure instead of the script's default silent skip.
-  assert.match(ci, /DOC_LEDGER_REQUIRE_UI:\s*"1"/, "the Windows leg must require a browser (no silent skip)");
+  assert.equal((ci.match(/DOC_LEDGER_REQUIRE_UI:\s*"1"/g) || []).length, 1,
+    "exactly the Windows leg must require a browser (no silent skip on the unverified arm64 images)");
   assert.match(ci, /retrying once/, "a transient browser failure must be retried once, not tolerated forever");
 });
 

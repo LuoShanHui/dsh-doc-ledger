@@ -20,8 +20,9 @@ import { gzipSync } from "node:zlib";
 import {
   apply, recordOriginSample, LEDGER_VERSION, ENGINE_FINGERPRINT, Config, withStandardSchema,
   ledgerExtensions, batchItems, ORIGIN_SAMPLE_SEEN_MAX, statRevOf, previewIntParam,
-  ROUTE_AUTH
+  ROUTE_AUTH, LEDGER_IDENTITY_VERSION
 } from "../index.js";
+import { dialectOf } from "../lib/path-dialect.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const PNG = join(root, "docs", "overview.png");
@@ -95,7 +96,7 @@ async function call(path, init = {}) {
   } catch {
     json = null;
   }
-  return { status: response.status, json, body };
+  return { status: response.status, json, body, headers: response.headers };
 }
 
 /**
@@ -139,24 +140,24 @@ function check(name, body) {
 /**
  * A temporary host with a REAL ledger projection on disk.
  *
- * `DOC_LEDGER_CACHE_FILE` redirects the projection per call and USERPROFILE/HOME redirect the
- * session-log index, so these cases exercise the actual handlers (not a stubbed predicate) while
- * leaving the developer's `~/.dsh` untouched. The fixture contains one ordinary local document,
- * one UNC document with exact evidence, one literal-only guess and one unknown-channel row.
+ * DOC_LEDGER_CACHE_FILE redirects the projection per call and DSH_HOME (plus USERPROFILE/HOME
+ * host fallbacks) redirects the session-log index, so these cases exercise actual handlers
+ * while leaving the developer's real .dsh directory untouched. The fixture has one native
+ * local document, one UNC document with exact evidence, one literal-only guess and one
+ * unknown-channel row.
  */
 const FIXTURE_SESSION = "s-fixture";
 /**
- * Does this HOST filesystem produce paths that `isLocalPath()` accepts?
+ * Path semantics follow the HOST dialect (win32 / darwin / linux), not one OS assumption.
  *
- * `isLocalPath()` is Windows semantics on purpose (a drive-letter absolute path), because the plugin
- * declares `os: ["win32"]` and a UNC share must never be stat'ed synchronously. On a POSIX runner
- * `join(tmpdir(), ...)` yields `/tmp/...`, which is correctly "not a local Windows path" — so any
- * assertion that expects a fixture file to be PREVIEWABLE can only hold on Windows.
+ * Win32 accepts drive-letter and UNC absolute paths; a UNC row must never be stat'ed synchronously.
+ * POSIX accepts only slash-rooted absolute paths (a backslash is an ordinary filename character),
+ * so a Windows UNC spelling is not previewable there. Native join(tmpdir(), ...) fixture files
+ * are previewable on every host. Platform assertions below pin each accepted path and each
+ * fail-closed Windows-only spelling without deleting Windows regression or weakening security.
  *
- * The Linux CI legs still run this suite (they are valuable for the platform-independent handlers),
- * so those specific assertions are skipped there instead of being weakened into something that
- * passes for the wrong reason. The UNC / literal / unknown assertions stay: they are exactly the
- * "not a drive-letter path" branch and therefore platform-independent.
+ * Full suite runs on Windows plus macOS Apple Silicon and Linux x64/arm64 CI legs;
+ * route-platform-check.mjs adds injected-dialect/fake-host contract coverage.
  */
 const HOST_IS_WINDOWS = process.platform === "win32";
 
@@ -182,7 +183,9 @@ async function withLedgerFixture(body, makeQuery) {
     firstUsedAt: 1000, lastUsedAt: 1001, created: null
   });
   const fixture = {
-    version: LEDGER_VERSION, engine: ENGINE_FINGERPRINT, savedAt: Date.now(),
+    version: LEDGER_VERSION, engine: ENGINE_FINGERPRINT,
+    dialect: dialectOf(process.platform), identityVersion: LEDGER_IDENTITY_VERSION,
+    savedAt: Date.now(),
     entries: {
       [FIXTURE_SESSION]: {
         stamp, engine: ENGINE_FINGERPRINT, fingerprint: "fixture",
@@ -201,10 +204,11 @@ async function withLedgerFixture(body, makeQuery) {
   };
   writeFileSync(cacheFile, gzipSync(Buffer.from(JSON.stringify(fixture), "utf8")));
   const previous = {
-    user: process.env.USERPROFILE, home: process.env.HOME, cache: process.env.DOC_LEDGER_CACHE_FILE
+    user: process.env.USERPROFILE, home: process.env.HOME, dsh: process.env.DSH_HOME, cache: process.env.DOC_LEDGER_CACHE_FILE
   };
   process.env.USERPROFILE = scratch;
   process.env.HOME = scratch;
+  process.env.DSH_HOME = join(scratch, ".dsh");
   process.env.DOC_LEDGER_CACHE_FILE = cacheFile;
   const registrations = [];
   const ctx = {
@@ -225,14 +229,14 @@ async function withLedgerFixture(body, makeQuery) {
     const body = await response.text();
     let json = null;
     try { json = JSON.parse(body); } catch { json = null; }
-    return { status: response.status, json, body };
+    return { status: response.status, json, body, headers: response.headers };
   };
   try {
     return await body({ scratch, cacheFile, localFile, literalFile, unknownFile, uncPath, content, stamp, call: callFixture });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     for (const [key, value] of Object.entries({
-      USERPROFILE: previous.user, HOME: previous.home, DOC_LEDGER_CACHE_FILE: previous.cache
+      USERPROFILE: previous.user, HOME: previous.home, DSH_HOME: previous.dsh, DOC_LEDGER_CACHE_FILE: previous.cache
     })) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -621,7 +625,7 @@ check("/api/config 报告版本 / 平台 / 能力 / 降级原因", async () => {
   assert.ok(["schemastery+standard", "standard", "none"].includes(data.configContract),
     "configContract 必须是三态枚举，实际 " + data.configContract);
   assert.equal(data.compatibility.dsh, pkg.dsh.compatibility.dsh, "兼容区间必须来自 package.json");
-  assert.deepEqual(Array.from(data.compatibility.os), ["win32"]);
+  assert.deepEqual(Array.from(data.compatibility.os), ["win32", "darwin", "linux"]);
   assert.ok(Array.isArray(data.degraded), "degraded 必须始终是数组");
   // The fake ctx has no sessionQuery, so the capability must be reported absent and named as a
   // degraded reason — that is what the panel turns into a visible banner instead of empty data.
@@ -719,12 +723,26 @@ check("/api/open 缺 path 回 400", async () => {
 
 check("/icon 只接受可执行文件（png 回 404）", async () => {
   const r = await call("/icon?path=" + encodeURIComponent(PNG));
-  assert.equal(r.status, 404);
+  if (HOST_IS_WINDOWS) {
+    assert.equal(r.status, 404);
+  } else {
+    assert.equal(r.status, 204, "POSIX has no Windows icon extraction; the route is an empty no-store 204");
+    assert.equal(r.body, "");
+    assert.equal(r.headers.get("cache-control"), "no-store");
+  }
 });
 
 check("/icon 只接受「打开方式」枚举过的程序（不认系统里任意 exe）", async () => {
   // 提取图标会启动 PowerShell，所以这条路由不能对任意 .exe 开放：
   // rebinding 页面实测用它拉起过 powershell.exe。只允许 openwith 枚举的结果。
+  // POSIX hosts never enumerate/launch Windows executables for icons: arbitrary paths get 204.
+  if (!HOST_IS_WINDOWS) {
+    const r = await call("/icon?path=" + encodeURIComponent(join(root, "index.js")));
+    assert.equal(r.status, 204);
+    assert.equal(r.body, "");
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    return;
+  }
   const foreign = process.env.SystemRoot ? join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe") : "";
   if (foreign === "") return; // 非 Windows 环境跳过
   const r = await call("/icon?path=" + encodeURIComponent(foreign));
@@ -793,8 +811,10 @@ check("/api/all?scope=current 不再全量列举会话（§4.1 短路）", async
   writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), Buffer.alloc(0));
   const previousHome = process.env.USERPROFILE;
   const previousHomeUnix = process.env.HOME;
+  const previousDshHome = process.env.DSH_HOME;
   process.env.USERPROFILE = scratch;
   process.env.HOME = scratch;
+  process.env.DSH_HOME = join(scratch, ".dsh");
   const mounts = [];
   const fakeQuery = {
     async listSessions() {
@@ -836,6 +856,7 @@ check("/api/all?scope=current 不再全量列举会话（§4.1 短路）", async
     for (const dispose of mounts) { try { if (typeof dispose === "function") dispose(); } catch { /* ignore */ } }
     if (previousHome === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousHome;
     if (previousHomeUnix === undefined) delete process.env.HOME; else process.env.HOME = previousHomeUnix;
+    if (previousDshHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousDshHome;
     rmSync(scratch, { recursive: true, force: true });
   }
 });
@@ -868,54 +889,43 @@ check("/api/all 复用序列化后的响应体（gzip / 明文各编码一次）
 });
 
 // --- contract v1.1 / P1-01 / P2-01~04 / P3-02~03 ------------------------------
-check("P1-01：台账里的 UNC 行在预览 / 打开两条路由都返回统一的「未验证」错误体", async () => {
+check("P1-01：台账里的 UNC 行在预览 / 打开两条路由都拒绝且不触网", async () => {
   await withLedgerFixture(async ({ uncPath, localFile, call }) => {
     const preview = await call("/api/file?path=" + encodeURIComponent(uncPath) + "&offset=0");
-    assert.equal(preview.status, 400, "UNC 预览不得触发同步 statSync（历史实测 20 s 冻宿主）");
-    assert.equal(preview.json.ok, false);
-    assert.equal(preview.json.code, "UNVERIFIED_PATH");
-    assert.match(preview.json.error, /未验证/);
     const open = await call("/api/open?mode=open&path=" + encodeURIComponent(uncPath), { method: "POST" });
-    // On Windows the UNC path IS absolute (node:path), so both routes reach the same non-local
-    // guard and must answer with the identical body. On POSIX \\\\nas\\share\\doc.md is not an
-    // absolute path at all, so /api/open stops one step earlier with 400 "路径必须是绝对路径" —
-    // still a 400 that never touches the filesystem, which is the security property this pins.
-    assert.equal(open.status, 400, "UNC 打开不得触发 existsSync");
+    // Win32 treats UNC as absolute: both routes reach the same non-local guard and return the
+    // identical error body. On POSIX a backslash UNC spelling is not canonical local absolute:
+    // preview is outside the preview allowlist (403), while open fails path validation (400).
+    // Neither route may stat or touch the SMB share before rejecting the spelling.
+    assert.equal(preview.status, HOST_IS_WINDOWS ? 400 : 403, "UNC preview must stop before any stat/SMB access");
+    assert.equal(preview.json.ok, false);
+    if (HOST_IS_WINDOWS) {
+      assert.equal(preview.json.code, "UNVERIFIED_PATH");
+      assert.match(preview.json.error, /未验证/);
+    } else {
+      assert.match(preview.json.error, /只能预览台账里出现过的文件/);
+    }
+    assert.equal(open.status, 400, "UNC open must stop in path validation before any existsSync");
     assert.equal(open.json.ok, false);
     if (HOST_IS_WINDOWS) {
       assert.equal(open.json.code, preview.json.code, "两条路由必须是同一个错误码");
       assert.equal(open.json.error, preview.json.error, "两条路由必须是同一句可渲染文案");
     } else {
-      // Platform-independent core: neither route may reach the SMB share.
-      assert.equal(preview.status, 400);
-      assert.match(open.json.error, /绝对路径|未验证/, "非 Windows 上也要在触碰文件系统前就拒绝：" + open.json.error);
+      assert.equal(open.json.code, "INVALID_PATH");
+      assert.match(open.json.error, /绝对路径/);
     }
-    // A local row from the same ledger still previews: the guard is targeted, not a blanket deny.
-    // Windows-only: on POSIX `isLocalPath()` is correctly false for /tmp/..., so the "previewable"
-    // half of this contract has no meaning there (the plugin declares os: win32).
-    if (HOST_IS_WINDOWS) {
-      const local = await call("/api/file?path=" + encodeURIComponent(localFile));
-      assert.equal(local.status, 200, "本地台账行必须仍可预览");
-      assert.ok(local.json.data.text.startsWith("line-00"));
-    }
+    // A native local row from the same ledger still previews on all three hosts.
+    const local = await call("/api/file?path=" + encodeURIComponent(localFile));
+    assert.equal(local.status, 200, "本地台账行必须仍可预览（win32/darwin/linux）");
+    assert.ok(local.json.data.text.startsWith("line-00"));
   });
 });
 
 check("P2-09：/api/file 的 offset/limit 真实续读，每段重新过白名单且默认行为不变", async () => {
   await withLedgerFixture(async ({ localFile, literalFile, unknownFile, uncPath, content, call }) => {
-    // The "continuation works" half needs a PREVIEWABLE file, which on POSIX cannot exist because
-    // `isLocalPath()` is Windows semantics (see HOST_IS_WINDOWS). The guard-re-entry half below
-    // stays unconditional — that is the security core of this contract.
-    if (HOST_IS_WINDOWS === false) {
-      const literalOnly = await call("/api/file?path=" + encodeURIComponent(literalFile) + "&offset=1&limit=8");
-      assert.equal(literalOnly.status, 403, "literal 猜测路径的续读段仍须被台账白名单拒绝");
-      const unknownOnly = await call("/api/file?path=" + encodeURIComponent(unknownFile) + "&offset=1&limit=8");
-      assert.equal(unknownOnly.status, 403, "unknown 通道的续读段也须被台账白名单拒绝");
-      const uncOnly = await call("/api/file?path=" + encodeURIComponent(uncPath) + "&offset=1&limit=8");
-      assert.equal(uncOnly.status, 400);
-      assert.equal(uncOnly.json.code, "UNVERIFIED_PATH");
-      return;
-    }
+    // Every segment re-enters the guarded handler; non-previewable channels stay rejected.
+    // Real continuation runs on every host: fixture rows are native absolute paths and the cache
+    // dialect matches this runtime, so POSIX must cover the same byte-window/guard-re-entry path.
     // 0.8.0 default: whole small file, no nextOffset field at all.
     const whole = await call("/api/file?path=" + encodeURIComponent(localFile));
     assert.equal(whole.status, 200);
@@ -951,8 +961,15 @@ check("P2-09：/api/file 的 offset/limit 真实续读，每段重新过白名�
     assert.equal(unknown.status, 403, "unknown 通道的续读段也须被台账白名单拒绝");
     assert.match(unknown.json.error, /缺少可验证的读取证据/);
     const unc = await call("/api/file?path=" + encodeURIComponent(uncPath) + "&offset=1&limit=8");
-    assert.equal(unc.status, 400);
-    assert.equal(unc.json.code, "UNVERIFIED_PATH");
+    if (HOST_IS_WINDOWS) {
+      assert.equal(unc.status, 400);
+      assert.equal(unc.json.code, "UNVERIFIED_PATH");
+    } else {
+      // POSIX: UNC spelling is not previewable, so every continuation segment is rejected by
+      // the allowlist (403) before any local stat or SMB access.
+      assert.equal(unc.status, 403, "POSIX UNC continuation must be refused as non-previewable");
+      assert.match(unc.json.error, /只能预览台账里出现过的文件/);
+    }
     // Invalid parameters must not become a negative offset / unbounded allocation.
     const invalid = await call("/api/file?path=" + encodeURIComponent(localFile) + "&offset=-5&limit=abc");
     assert.equal(invalid.status, 200);
@@ -972,7 +989,7 @@ check("P2-03：外部改写文件大小后 statRev 变化，而 rev 不因字节
       statRevOf([{ files: [{ path: "C:\\a.md", bytes: 2 }] }]),
       "statRevOf 必须把字节大小差异哈希进去"
     );
-    if (HOST_IS_WINDOWS === false) return; // real disk size needs a Windows-local path
+    // Real disk stats use the fixture native absolute path, so they run on every OS.
     const first = await call("/api/all?scope=current&session=" + FIXTURE_SESSION + "&force=1");
     assert.equal(first.status, 200);
     const before = first.json.data;
@@ -1011,24 +1028,30 @@ check("P2-02：回放失败写入 warnings[sessionId,reason]，降级响应字�
   assert.match(payload.warnings[0].reason, /sessionQuery/);
 
   const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-warning-"));
+  // The successful session must contain a host-local path so it is not folded away as empty
+  // on POSIX; the failed session still throws before any path matters.
+  const hostCwd = HOST_IS_WINDOWS ? "C:\\fixture" : scratch;
+  const okFile = HOST_IS_WINDOWS ? "C:\\fixture\\ok.md" : join(scratch, "ok.md");
   const previousHome = process.env.USERPROFILE;
+  const previousDshHome = process.env.DSH_HOME;
   const previousCache = process.env.DOC_LEDGER_CACHE_FILE;
   process.env.USERPROFILE = scratch;
   process.env.HOME = scratch;
+  process.env.DSH_HOME = join(scratch, ".dsh");
   process.env.DOC_LEDGER_CACHE_FILE = join(scratch, "empty-cache.json.gz");
   const registrations = [];
   const query = {
     async listSessions() {
       return [
-        { header: { id: "s-broken", createdAt: 2000, cwd: "C:\\fixture" }, live: false },
-        { header: { id: "s-ok", createdAt: 1000, cwd: "C:\\fixture" } , live: false }
+        { header: { id: "s-broken", createdAt: 2000, cwd: hostCwd }, live: false },
+        { header: { id: "s-ok", createdAt: 1000, cwd: hostCwd } , live: false }
       ];
     },
     async readSession(id) {
       if (id === "s-broken") throw new Error("upstream zstd decode failed");
       return [
-        { type: "session", time: 1000, seq: 0, data: { cwd: "C:\\fixture" } },
-        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: "C:\\fixture\\ok.md" }), callId: "c1", turn: 1 } }
+        { type: "session", time: 1000, seq: 0, data: { cwd: hostCwd } },
+        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: okFile }), callId: "c1", turn: 1 } }
       ];
     }
   };
@@ -1057,6 +1080,7 @@ check("P2-02：回放失败写入 warnings[sessionId,reason]，降级响应字�
     }
   } finally {
     if (previousHome === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousHome;
+    if (previousDshHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousDshHome;
     if (previousCache === undefined) delete process.env.DOC_LEDGER_CACHE_FILE; else process.env.DOC_LEDGER_CACHE_FILE = previousCache;
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -1064,6 +1088,9 @@ check("P2-02：回放失败写入 warnings[sessionId,reason]，降级响应字�
 
 check("P2-01：落盘失败后脏标记保留并经 /api/config.degraded 暴露，成功后自动清除", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "doc-ledger-persist-"));
+  // Replay a host-local path so the session remains non-empty on POSIX and reaches the cache save.
+  const hostCwd = HOST_IS_WINDOWS ? "C:\\fixture" : scratch;
+  const dirtyFile = HOST_IS_WINDOWS ? "C:\\fixture\\dirty.md" : join(scratch, "dirty.md");
   const badTarget = join(scratch, "as-a-directory");
   mkdirSync(badTarget, { recursive: true }); // renameSync(tmp, dir) must fail on Windows
   const goodTarget = join(scratch, "ledgers.json.gz");
@@ -1074,16 +1101,18 @@ check("P2-01：落盘失败后脏标记保留并经 /api/config.degraded 暴露�
   const previousCache = process.env.DOC_LEDGER_CACHE_FILE;
   const previousHome = process.env.USERPROFILE;
   const previousHomeUnix = process.env.HOME;
+  const previousDshHome = process.env.DSH_HOME;
   process.env.DOC_LEDGER_CACHE_FILE = badTarget;
   process.env.USERPROFILE = scratch;
   process.env.HOME = scratch;
+  process.env.DSH_HOME = join(scratch, ".dsh");
   const registrations = [];
   const query = {
-    async listSessions() { return [{ header: { id: FIXTURE_SESSION, createdAt: 1000, cwd: "C:\\fixture" }, live: false }]; },
+    async listSessions() { return [{ header: { id: FIXTURE_SESSION, createdAt: 1000, cwd: hostCwd }, live: false }]; },
     async readSession() {
       return [
-        { type: "session", time: 1000, seq: 0, data: { cwd: "C:\\fixture" } },
-        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: "C:\\fixture\\dirty.md" }), callId: "c1", turn: 1 } }
+        { type: "session", time: 1000, seq: 0, data: { cwd: hostCwd } },
+        { type: "tool/call", time: 1001, seq: 1, data: { name: "read", arguments: JSON.stringify({ file_path: dirtyFile }), callId: "c1", turn: 1 } }
       ];
     }
   };
@@ -1118,6 +1147,7 @@ check("P2-01：落盘失败后脏标记保留并经 /api/config.degraded 暴露�
     else process.env.DOC_LEDGER_CACHE_FILE = previousCache;
     if (previousHome === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = previousHome;
     if (previousHomeUnix === undefined) delete process.env.HOME; else process.env.HOME = previousHomeUnix;
+    if (previousDshHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousDshHome;
     rmSync(scratch, { recursive: true, force: true });
   }
 });
@@ -1125,10 +1155,20 @@ check("P2-01：落盘失败后脏标记保留并经 /api/config.degraded 暴露�
 check("P3-02：/fileicon 只接受台账中出现过的扩展名，批次受上限约束", async () => {
   await withLedgerFixture(async ({ call }) => {
     const foreign = await call("/fileicon?ext=zzznotalledger");
-    assert.equal(foreign.status, 400, "台账里没有的扩展名不得启动 PowerShell");
-    assert.match(foreign.json.error, /ext/, "必须明确告诉客户端这个扩展名不被接受");
     const malformed = await call("/fileicon?ext=" + encodeURIComponent("../evil"));
-    assert.equal(malformed.status, 400);
+    if (HOST_IS_WINDOWS) {
+      assert.equal(foreign.status, 400, "台账里没有的扩展名不得启动 PowerShell");
+      assert.match(foreign.json.error, /ext/, "必须明确告诉客户端这个扩展名不被接受");
+      assert.equal(malformed.status, 400);
+    } else {
+      // POSIX has no shell icon extraction. The dialect gate returns before extension validation
+      // or ledger reads: both responses are empty no-store 204 for every ext.
+      for (const r of [foreign, malformed]) {
+        assert.equal(r.status, 204);
+        assert.equal(r.body, "");
+        assert.equal(r.headers.get("cache-control"), "no-store");
+      }
+    }
   });
   const exts = ledgerExtensions([
     "C:\\work\\a.MD", "C:\\work\\b.txt", "C:\\work\\dockerfile", "C:\\work\\archive.tar.gz", "C:\\work\\noext", null

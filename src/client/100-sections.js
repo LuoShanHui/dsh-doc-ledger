@@ -152,6 +152,7 @@
       };
 
       var rowsOf = function (prefix, list, open, rendered) {
+        var rowDialect = props.desktop ? props.desktop.dialect : undefined;
         // The three decisions live in 80-core so they are testable without React: whether a
         // section joins the roving order, which sort drives it, and which timestamp its rows
         // show. Both reachability conditions have caused real bugs (collapsed sections build
@@ -180,10 +181,11 @@
             onFocusIndex: setActiveRow,
             onMove: moveRow,
             onEdge: edgeRow,
+            desktop: props.desktop,
             // The reader's own annotations (#13). They come from props, not from the row object:
             // they live in localStorage, so the row stays a pure projection of the session log.
-            favourite: isFavourite(props.favourites, file.path),
-            note: noteOf(props.notes, file.path)
+            favourite: isFavourite(props.favourites, file.path, rowDialect),
+            note: noteOf(props.notes, file.path, rowDialect)
           });
         });
         if (sorted.length > limit) {
@@ -448,7 +450,7 @@
           // the key. act() closes the menu and the Menu effect returns focus to the trigger.
           onKeyDown: onActivate(function () { props.onPick(entry.action); })
         },
-          entry.iconLabel ? h(AppIcon, { label: entry.iconLabel, exe: entry.iconExe }) : null,
+          entry.iconLabel ? h(AppIcon, { label: entry.iconLabel, exe: entry.iconExe, icon: entry.icon, desktop: props.desktop }) : null,
           h("span", { style: { flex: 1 } }, entry.label),
           entry.current === true ? h("span", { style: { color: S.checkMark } }, "✓") : null
         );
@@ -536,4 +538,3 @@
       }
       return spec.key;
     }
-

@@ -22,6 +22,23 @@
       // `narrow` is the panel's own responsive flag (its state, not the modal's) — the split button
       // hides its label below ~640 px. Passed in rather than duplicated so both stay in step.
       var narrow = options.narrow === true;
+      var runtimeConfig = typeof runtimeConfigInfo === "function" ? runtimeConfigInfo() : null;
+      var desktopNow = function () {
+        return typeof options.getDesktop === "function" ? desktopCapabilityValue(options.getDesktop()) : currentDesktopCapabilities();
+      };
+      var normalizeApps = function (list, caps) {
+        var out = [];
+        if (!caps || !caps.actions || caps.actions.openWith !== true || caps.actions.open !== true) return out;
+        var source = Array.isArray(list) ? list : [];
+        for (var index = 0; index < source.length; index += 1) {
+          var app = source[index];
+          if (app === null || typeof app !== "object") continue;
+          var id = typeof app.id === "string" && app.id !== "" ? app.id : (typeof app.exe === "string" && app.exe !== "" ? app.exe : "");
+          if (id === "") continue;
+          out.push({ app: app, id: id, exe: typeof app.exe === "string" && app.exe !== "" ? app.exe : id });
+        }
+        return out;
+      };
 
       var previewState = react.useState(null);
       var preview = previewState[0];
@@ -43,6 +60,23 @@
 
       // Focus moves into the dialog when it opens and back to the row that opened it.
       var modalOpen = preview !== null;
+      // A late capability change withdraws menu choices that are no longer advertised.
+      react.useEffect(function () {
+        if (preview === null) return;
+        var caps = desktopNow();
+        if (!caps.actions || caps.actions.openWith !== true || caps.actions.open !== true) {
+          setPreviewApps([]);
+          setPreviewMenu(false);
+          return;
+        }
+        setPreviewApps(function (list) { return normalizeApps(list, caps); });
+      }, [runtimeConfig, preview]);
+      react.useEffect(function () {
+        if (previewMenu !== true) return;
+        var caps = desktopNow();
+        var actions = caps.actions || {};
+        if (actions.choose !== true && actions.reveal !== true && !(actions.open === true && actions.openWith === true)) setPreviewMenu(false);
+      }, [runtimeConfig, previewMenu]);
       react.useEffect(function () {
         if (modalOpen !== true) return undefined;
         var previous = document.activeElement;
@@ -148,15 +182,23 @@
         setPreview({ file: file, path: file.path, name: file.name, status: "loading" });
         setPreviewMenu(false);
         setPreviewApps([]);
-        // The host caches this per extension for 10 minutes, so the split button keeps its program
-        // name and icon without a registry walk on every preview.
-        getJson("/api/openwith?path=" + encodeURIComponent(file.path)).then(function (payload) {
-          if (previewToken.current !== token) return;
-          setPreviewApps(payload.apps || []);
-        }).catch(function () {
-          if (previewToken.current !== token) return;
-          setPreviewApps([]);
-        });
+        var caps = desktopNow();
+        // The host caches this per extension for 10 minutes. Do not probe an application list
+        // when this runtime has no native open/open-with capability.
+        if (caps.actions && caps.actions.openWith === true && caps.actions.open === true) {
+          getJson("/api/openwith?path=" + encodeURIComponent(file.path)).then(function (payload) {
+            if (previewToken.current !== token) return;
+            var currentCaps = desktopNow();
+            if (!currentCaps.actions || currentCaps.actions.openWith !== true || currentCaps.actions.open !== true) {
+              setPreviewApps([]);
+              return;
+            }
+            setPreviewApps(normalizeApps(payload && payload.apps, currentCaps));
+          }).catch(function () {
+            if (previewToken.current !== token) return;
+            setPreviewApps([]);
+          });
+        }
         loadPreviewBody(file, token);
       };
 
@@ -184,14 +226,22 @@
       var renderModal = function () {
         if (preview === null) return null;
         var h = react.createElement;
+        var caps = desktopNow();
+        var actions = caps.actions || {};
+        var canOpen = actions.open === true;
+        var canOpenWith = canOpen && actions.openWith === true;
+        var offeredApps = canOpenWith ? normalizeApps(previewApps, caps) : [];
         var defaultApp = null;
-        for (var appIndex = 0; appIndex < previewApps.length; appIndex++) {
-          if (previewApps[appIndex].isDefault) { defaultApp = previewApps[appIndex]; break; }
+        for (var appIndex = 0; appIndex < offeredApps.length; appIndex++) {
+          if (offeredApps[appIndex].app.isDefault) { defaultApp = offeredApps[appIndex]; break; }
         }
-        var defaultLabel = defaultApp !== null ? defaultApp.label : t("preview.defaultApp");
+        var defaultLabel = defaultApp !== null
+          ? (typeof defaultApp.app.label === "string" && defaultApp.app.label !== "" ? defaultApp.app.label : defaultApp.id)
+          : t("preview.defaultApp");
+        var showNativeMenu = canOpenWith || actions.choose === true || actions.reveal === true;
         // The host's `binary` flag is authoritative once the body has loaded; the path-based
         // classifier covers the loading state and the row menu, before that response arrives.
-        var binary = preview.binary === true || isBinaryPreviewFile(preview.file || {});
+        var binary = preview.binary === true || isBinaryPreviewFile(preview.file || {}, caps.dialect || undefined);
         var binaryFamily = preview.file && preview.file.category
           ? categoryLabel(preview.file.category) : t("category.binary");
 
@@ -291,46 +341,46 @@
             h("div", { style: S.modalHead },
               h("span", { style: S.cardTitle, title: preview.path }, preview.name),
               h("div", { style: S.headActions },
-                h("div", { style: S.split },
-                  h("button", {
+                showNativeMenu ? h("div", { style: S.split },
+                  canOpen ? h("button", {
                     style: S.splitMain,
                     title: t("preview.openWith", { app: defaultLabel }),
                     "aria-label": t("preview.openWith", { app: defaultLabel }),
                     onClick: function () { act({ kind: "open", file: preview, app: "" }); }
                   },
-                    defaultApp !== null ? h(AppIcon, { label: defaultApp.label, exe: defaultApp.exe }) : null,
+                    defaultApp !== null ? h(AppIcon, { label: defaultLabel, exe: defaultApp.exe, icon: defaultApp.app.icon, desktop: caps }) : null,
                     narrow === true ? null : h("span", null, t("preview.openWith", { app: defaultLabel }))
-                  ),
-                  h("button", {
+                  ) : null,
+                  showNativeMenu ? h("button", {
                     style: S.splitArrow,
-                    title: t("preview.chooseOther"),
-                    // P2-07: "▾" alone is not an accessible name, and the open/closed state was
-                    // invisible to a screen reader. Same three attributes the sort button has.
-                    "aria-label": t("preview.chooseOther"),
+                    title: actions.choose === true ? t("preview.chooseOther") : t("preview.moreActions"),
+                    "aria-label": actions.choose === true ? t("preview.chooseOther") : t("preview.moreActions"),
                     "aria-haspopup": "menu",
                     "aria-expanded": previewMenu === true,
                     onClick: function (event) { event.stopPropagation(); setPreviewMenu(!previewMenu); }
-                  }, "\u25be"),
-                  previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
-                    previewApps.length === 0 ? h("div", { style: S.menuLabel }, t("menu.noApps")) : null,
-                    previewApps.map(function (app) {
+                  }, "\u25be") : null,
+                  showNativeMenu && previewMenu === true ? h("div", { style: S.dropdown, "data-dl-scroll": "1" },
+                    canOpenWith && offeredApps.length === 0 ? h("div", { style: S.menuLabel }, t("menu.noApps")) : null,
+                    canOpenWith ? offeredApps.map(function (entry) {
+                      var app = entry.app;
+                      var appLabel = typeof app.label === "string" && app.label !== "" ? app.label : entry.id;
                       return h("div", {
-                        key: app.exe,
+                        key: entry.id,
                         style: S.menuItem,
-                        title: app.exe,
+                        title: entry.exe,
                         role: "menuitem",
                         tabIndex: 0,
                         onFocus: ringOnEphemeral,
                         onBlur: ringOff,
-                        onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }),
-                        onClick: function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: app.exe }); }
+                        onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: entry.id }); }),
+                        onClick: function () { setPreviewMenu(false); act({ kind: "open", file: preview, app: entry.id }); }
                       },
-                        h(AppIcon, { label: app.label, exe: app.exe }),
-                        h("span", { style: { flex: 1 } }, app.label + (app.isDefault ? t("menu.default") : ""))
+                        h(AppIcon, { label: appLabel, exe: entry.exe, icon: app.icon, desktop: caps }),
+                        h("span", { style: { flex: 1 } }, appLabel + (app.isDefault ? t("menu.default") : ""))
                       );
-                    }),
-                    h("div", { style: S.menuSep }),
-                    h("div", {
+                    }) : null,
+                    canOpenWith && (actions.choose === true || actions.reveal === true) ? h("div", { style: S.menuSep }) : null,
+                    actions.choose === true ? h("div", {
                       style: S.menuItem,
                       role: "menuitem",
                       tabIndex: 0,
@@ -338,8 +388,8 @@
                       onBlur: ringOff,
                       onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }),
                       onClick: function () { setPreviewMenu(false); act({ kind: "choose", file: preview }); }
-                    }, t("menu.chooseOther")),
-                    h("div", {
+                    }, t("menu.chooseOther")) : null,
+                    actions.reveal === true ? h("div", {
                       style: S.menuItem,
                       role: "menuitem",
                       tabIndex: 0,
@@ -347,9 +397,9 @@
                       onBlur: ringOff,
                       onKeyDown: onActivate(function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }),
                       onClick: function () { setPreviewMenu(false); act({ kind: "reveal", file: preview }); }
-                    }, t("menu.reveal"))
+                    }, t("menu.reveal")) : null
                   ) : null
-                ),
+                ) : null,
                 // Escape hatch from the modal into the host's full preview (images, PDFs, Office,
                 // rendered markdown) — never offered for a deleted file.
                 hostPreviewReady() && preview.file !== null && preview.file !== undefined && preview.file.exists !== false ? h("button", {

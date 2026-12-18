@@ -4,7 +4,17 @@
 
 `dsh-doc-ledger` 是 DSH 的本地插件：宿主半侧在**回环端口**上注册一组 `/doc-ledger/*` 路由
 （读会话日志、读预览文件、读单个文件的逐次操作记录、启动本机程序、抽程序图标），客户端半侧在右侧 Sidebar 渲染一个面板。
-它不联网、不上报、不写用户目录以外的文件（缓存文件只有 `~/.dsh/doc-ledger-*` 几个）。
+它不联网、不上报、不写用户目录以外的文件（缓存为本机派生物；非空 `DSH_HOME` 时位于 `$DSH_HOME/doc-ledger-*`，否则沿用宿主目录下的旧路径）。
+
+## 跨平台边界（0.9.2 发布候选 · Unreleased，历史 Windows 发行说明的补充）
+
+> 0.9.2 发布候选把支持扩展到 Windows x64 Desktop、macOS Apple Silicon Desktop、Linux x64/arm64 Web/CLI；`package.json` 已升到 `0.9.2`，改动在分支 `feat/cross-platform-macos-linux`，尚未发布（tag / npm / GitHub Release 未执行）。GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，真实 Linux x64/arm64 与 macOS arm64 runner 执行了原生 POSIX 分支；真实安装态宿主桌面/Finder/TCC/默认 APFS 真卷/SSH 端到端/旧 DSH 0.2.x 验收尚未运行。历史条目保留原文。
+
+- **访问边界不变：** 只允许宿主回环与既有同源规则；Linux 只服务本机回环或用户自行建立并终结于回环的 SSH 隧道。新增平台不引入远程浏览器信任列表、`trusted-host`、代理转发或放宽 `Origin: null`。
+- **原生动作不是任意命令执行：** macOS/Linux 仅当可选宿主服务 `desktopFiles` 存在且报告可用时，委托有界的打开、reveal、以指定已列举应用打开；应用 ID/图标来自宿主，不拼接 shell 命令、不读取注册表。服务缺失/拒绝/取消明确降级或报错，不切换到 Win32 fallback。`choose` 在非 Windows 不支持（501）；POSIX `/icon`、`/fileicon` 恒为 204 `no-store`，不触碰文件或 PowerShell。客户端菜单按运行时能力门控，原生调用仍由宿主侧服务校验，前端隐藏不是安全边界。
+- **文件授权：** Windows 保留大小写不敏感身份；macOS 按默认大小写不敏感 APFS 的折叠与 Unicode 规范化等价处理（大小写敏感卷不在目标内）；Linux 区分大小写。仅当前台账允许列表中的已解析目标可读；POSIX 路径方言、`file://` 解码和词法 `..` 归一后仍须通过 `realpath` 授权，符号链接不可逃出允许列表。POSIX 授权必须使用内核解析语义（Node 的 `fs.realpathSync.native`）；JS `fs.realpathSync` 会先按词法折叠 `..`，与内核打开路径可能不同，不能作为授权依据。缓存 schema v6 按平台方言/身份隔离，不得复用旧身份派生数据；不新增远程端点，也不因扩展名把任意路径加入允许列表。
+- **数据本地性：** 跨平台改造不改变既有不上报模型；静态报告仍是离线快照，可能包含本机绝对路径，分享前按原安全说明脱敏。
+
 
 ## 威胁模型
 
@@ -22,7 +32,7 @@
    另外宿主私有协议 `dsh-app://app`（桌面 renderer 的 origin）做**精确白名单**：只认 `protocol === "dsh-app:"`
    且 `host === "app"` 这一个字面量，`dsh-app://evil` / `dsh-app://app:8080` 仍 403。
 3. **只认台账里的文件，且不暴露「路径是否存在」**：`/api/file`、`/api/open`、`/api/openwith` 只接受
-   当前缓存台账中出现过的文件，`C:\Windows\win.ini` 这类路径返回 403。先 stat 会让路由变成
+   当前缓存台账中出现过的文件，`C:\Windows\win.ini` 这类 Windows 例子返回 403；POSIX 同样按各自方言与真实路径授权。先 stat 会让路由变成
    「路径是否存在」的探针（403 不在台账 / 404 不存在 / 400 是目录），所以白名单必须先行。
    **预览（`/api/file`）用的是更窄的一档白名单**（2026-12-04 第三方实测后的收紧）：台账里约 29% 的行来自
    `literal` 通道，那只是「这段程序 / 会话文本看起来像路径」的启发式猜测，不是实证；此前放行条件仅为

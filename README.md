@@ -8,13 +8,14 @@
 
 A DSH sidebar plugin that keeps a **per-session document ledger** — which documents a session read, created
 or modified — with time ordering, type grouping, search, two preview modes and a cross-session view.
-Windows only, UI in Chinese and English.
+Supports Windows x64 Desktop, macOS Apple Silicon Desktop, and Linux x64/arm64 through Web/CLI; UI in Chinese and English. Cross-platform support ships in the **0.9.2 release candidate (Unreleased: version bumped, tag and npm publish pending)**.
 
 ![overview](docs/en-overview.png)
 
 <details>
 <summary><b>Contents</b></summary>
 
+- [Platforms and compatibility](#platforms-and-compatibility-unreleased)
 - [Quick setup (four steps)](#quick-setup-four-steps)
 - [What it does](#what-it-does)
 - [Screenshots](#screenshots)
@@ -41,6 +42,30 @@ Windows only, UI in Chinese and English.
 
 </details>
 
+## Platforms and compatibility (unreleased)
+
+> **Delivery scope (0.9.2 release candidate, Unreleased).** The cross-platform work is committed on branch `feat/cross-platform-macos-linux` and `package.json` is bumped to `0.9.2`; tag, npm publish and GitHub Release have not run yet. The published npm `0.9.1` remains the historical Windows release. Automated suites passed on local Windows and on the Linux x64, Linux arm64 and macOS arm64 GitHub Actions runners (run `50218247700`); installed-host desktop acceptance on macOS/Linux remains pending. See [Verified / not verified](#verified--not-verified).
+
+| Platform | Form | Status | Desktop actions and icons |
+|---|---|---|---|
+| Windows x64 (`win32`) | DSH Desktop | Supported; existing backend retained | Existing `explorer`/Shell/registry fallback, `choose`, searchable program list and real icons |
+| macOS Apple Silicon (`darwin`) | DSH Desktop | Supported target; automated suites passed on the real `macos-15` arm64 runner (Node 22/24, native POSIX checks); installed-host Finder/TCC/APFS acceptance pending | Optional host `desktopFiles`: open, reveal, openWith; host application icons when supplied; no choose dialog or file icon by extension |
+| Linux x64 / arm64 (`linux`) | Web/CLI, local loopback or SSH tunnel | Supported target; automated suites passed on the real `ubuntu-latest` and `ubuntu-24.04-arm` runners (Node 22/24, native POSIX checks); installed-host and SSH-tunnel acceptance pending | Same optional `desktopFiles` capability; without a usable host service it is headless read-only for native actions |
+
+**Not formally supported:** macOS Intel, Windows ARM64, Linux desktop GUI, HarmonyOS. Unknown platforms fail fast rather than promising degraded operation. Supporting Web/CLI on Linux does not add a hosted Linux GUI or remote access service.
+
+**Linux access boundary.** Web/CLI is for the local host loopback (`127.0.0.1` / `localhost` / `::1`) or an SSH tunnel that terminates on that loopback. There is no new `trusted-host` setting, environment variable, CLI opt-in or remote-browser allowlist. Existing origin and loopback checks remain in force; a remote browser hostname is not made trusted by installing this plugin.
+
+**DSH compatibility and fallback.** DSH `0.2.x` retains the existing Windows path and core read/statistics/preview behavior; `desktopFiles` is optional and never a required Cordis injection. Missing or unusable service, `canOpen() !== true`, and old POSIX hosts degrade native actions without killing the ledger. Win32 fallback runs only on `win32`; it is not generalized to POSIX. The installed rc.3 baseline was exercised with this checkout's local gates and fake-host tests, not a package-by-package rc.3 diff; POSIX on an actual old 0.2.x host is unverified.
+
+**Runtime capability shape.** Read `GET /doc-ledger/api/config`: `runtime.platform`, `runtime.dialect`, `runtime.node`, `runtime.electron`, `capabilities`, `desktop` and `degraded`. `capabilities.desktopFiles` only reports usable host methods; `desktop.available` and `desktop.actions`/`desktop.icons` are the action authority. Windows reports backend `win32`. On macOS/Linux a usable service reports `desktopFiles`, `open/reveal/openWith: true`, `choose: false`, app icon `host`, file icon `none`; otherwise backend `none`, all actions false, icons `none`, with a degradation entry. Client menus, icons and preview actions are gated by these fields, not by guessing from a version or platform alone.
+
+**Accepted native gaps.** macOS/Linux have no custom choose-application dialog (`choose` is unsupported; the API returns `501 UNSUPPORTED_CAPABILITY`). There is no fabricated picker, explorer or registry fallback. Without a host-provided real application image, application icons use the plugin's Tier C drawing or are hidden; documents never receive fake per-extension system icons. POSIX `/icon` and `/fileicon` return `204 no-store` without reading a file or invoking PowerShell. With `desktopFiles`, a missing service/inability to open returns `503 DESKTOP_UNAVAILABLE`, action failure `502 DESKTOP_ACTION_FAILED`, cancellation `499 DESKTOP_CANCELLED`, and success `backend: desktopFiles` with no invented shell command. Success means the host accepted the action, not proof that a window visibly changed. Only validated bounded PNG data URLs from the host are shown (bad/missing images fall back to letter badges).
+
+**Paths and stored data.** Windows keeps its existing case-insensitive identity and fallbacks. Linux paths and favorites/annotation keys are case-sensitive. macOS path identity is case-folded plus Unicode-normalized for the default case-insensitive APFS; case-sensitive APFS volumes are outside the target. POSIX uses `/`, supports strict local `file://` and cwd-relative paths with lexical `..` normalization; backslashes are ordinary filename characters and are percent-encoded when used in file URLs. Lexical normalization does not replace `realpath`: `/api/file` authorizes the real target under the current allowlist, rejecting unlisted symlink escapes, and POSIX authorization resolves with kernel semantics through `fs.realpathSync.native` (the JS `realpathSync` pre-folds `..` lexically before resolving symlinks, so it is not used for authorization). The native POSIX symlink + `..` regression ran on the Linux x64/arm64 and macOS arm64 CI runners. `DSH_HOME` (non-empty) is honored for plugin state and standalone report input instead of assuming `~/.dsh`. Plugin caches are local derived data, cache schema v6 includes dialect and identity version; old or cross-dialect caches are not reused. Existing user data formats remain readable; Windows tests and behavior must keep passing.
+
+**Static report and tests.** The static report stays frozen as an offline data-plus-template snapshot with no native open actions, regardless of platform; its tests inject `--platform` for all three dialects. Automated suites cover three dialects with pure/injected fixtures, API capability matrices and client gates. GitHub Actions run `50218247700` on commit `a8b7bd0` passed all eight jobs across four runners × Node 22/24: Linux x64, Linux arm64 and macOS arm64 executed the native POSIX filesystem route checks, and the Windows jobs kept the Win32 regression and required browser gate. CI runs on plain Node and does not install or operate a real DSH host; installed-host macOS/Linux, Finder/TCC, real APFS-volume, SSH-tunnel and old DSH 0.2.x acceptance remain unverified. See [Verified / not verified](#verified--not-verified).
+
 ## Quick setup (four steps)
 
 This is a four-step manual install (dependency → pnpm install → patch → reload), not a download-and-run app; if you only want to see the data, skip the plugin and generate the static report below.
@@ -48,34 +73,26 @@ This is a four-step manual install (dependency → pnpm install → patch → re
 ```jsonc
 // ~/.dsh/profiles/<profile>/package.json
 "dependencies": {
-  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
+  "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
 }
 ```
 
-> **Release status:** `0.9.1` was published on 2026-12-15 (`v0.9.1` tag, npm `latest = 0.9.1`).
+> **Release status:** `0.9.2` is not published yet (2026-12-18 release candidate; the version is bumped, but the `v0.9.2` tag, npm publish and GitHub Release have not run). `0.9.1` (2026-12-15, `v0.9.1` tag, npm `latest = 0.9.1`) is still what npm `latest` resolves to.
 > The npm package ships the runtime and static-report CLI only; `npm test`, the harness and the
 > build checks are source-checkout tools.
 
-1. Add the dependency line above (`#v0.9.1` pins the version; drop the tag to track the latest commit).
-   It can also be installed from npm as `"dsh-doc-ledger": "0.9.1"`.
+1. Add the dependency line above (`#v0.9.2` pins the version; drop the tag to track the latest commit).
+   It can also be installed from npm as `"dsh-doc-ledger": "0.9.2"` once published.
 2. Install with the pnpm bundled in your DSH runtime, reusing an existing store — the full command is under
    [Installation](#installation-as-a-plugin).
 3. Append one `doc-ledger` row to `cordis.patch.yml` (same section), reload the page, and the **Doc ledger**
-   tab appears in the right sidebar.
+Requires DSH `>=0.2.0-rc.1` (no upper bound: a missing call is reported at runtime instead of the host refusing the whole package over a version string), Node `>=22.15`, and one of the declared platforms. See [Platforms and compatibility](#platforms-and-compatibility-unreleased) before installing. If installation fails, or you want to modify the code, see the local-directory option under [Installation](#installation-as-a-plugin); for behaviour boundaries see [Known limitations](#known-limitations).
 
-Requires DSH `>=0.2.0-rc.1` (no upper bound: an upgrade that removes a call this plugin makes is reported
-at runtime instead of the host refusing the whole package over a version string) and **Windows only**
-(`package.json` declares `"os": ["win32"]`, and the
-panel's toolbar says so). If the install fails, or you want to modify the code, see the local-directory option
-under [Installation](#installation-as-a-plugin); for behaviour boundaries see
-[Known limitations](#known-limitations).
-
-> Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch
-> injection) and has only been verified on DSH `>=0.2.0-rc.1` (verified up to `0.3.0-rc.2`). When the host changes those
-> interfaces, this plugin has to follow. The real-machine acceptance checklist —
-> [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) — is the 0.9.1 release gate.
-> [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — what the optimization review asked for, what shipped, and what is deliberately deferred (with the reason).
-> [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md) — what DSH 0.3.0 changed, why the version range moved, and how this plugin stays compatible with both 0.2.x and 0.3.x from one source tree.
+> Experimental: it depends on host internals (`sessionQuery`, `webServer` prefix routes, bundle-patch injection). Supported range: DSH `>=0.2.0-rc.1`. The host installed on this machine is `0.3.0-rc.3`; the documentation baseline is `VERIFIED_AGAINST = 0.3.0-rc.3`, while historical full checks ran through rc.2. The compatibility gate now passes 6/6 against that documentation baseline; this records the local installed-state gate, Windows regression and fake-host evidence. GitHub Actions run `50218247700` passed the repository suites on the real Linux x64, Linux arm64 and macOS arm64 runners (8/8 jobs), but those jobs do not install a DSH host; installed-host macOS/Linux acceptance, Finder/TCC, real APFS volumes, SSH-tunnel end-to-end checks and old DSH 0.2.x hosts remain unverified and are not evidence of installed-host acceptance. When the host changes those interfaces, this plugin has to follow. The real-machine acceptance checklist —
+> [`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md) — is the 0.9.2 release-candidate acceptance gate (unreleased); [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) is the historical 0.9.1 gate.
+> [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md) — optimization review status and the current cross-platform handoff.
+> [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md) — DSH 0.3.0 history, optional host capabilities, and §8's rc.3 baseline update.
+> [`docs/cross-platform-contract.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/cross-platform-contract.md) — frozen cross-platform contract and implementation/handoff checklist.
 
 ## What it does
 
@@ -140,10 +157,10 @@ start.
 
 1. Add one GitHub-hosted dependency to the `dependencies` of
    `~/.dsh/profiles/<profile>/package.json` (pnpm clones the repo itself, **no local clone needed**;
-   `#v0.9.1` pins the version, dropping the tag tracks the development head):
+   `#v0.9.2` pins the version, dropping the tag tracks the development head):
 
    ```json
-   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.1"
+   "dsh-doc-ledger": "github:LuoShanHui/dsh-doc-ledger#v0.9.2"
    ```
 
    To modify the code or work offline, point it at a local directory instead:
@@ -156,7 +173,7 @@ start.
    tag, without cloning — a private mirror may lag behind):
 
    ```json
-   "dsh-doc-ledger": "0.9.1"
+   "dsh-doc-ledger": "0.9.2"
    ```
 
 2. Install with the pnpm bundled in your runtime (`<runtime>` is your runtime directory; **reuse an existing
@@ -225,7 +242,7 @@ exactly four rules, in this order:
    disk, never what the process accepted.
 
 The plugin's routes do **not** go through the GUI's login state (the host only protects `/`), so those four
-rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**59 assertions**, including
+rules are its entire defence. All four are pinned by `tools/route-check.mjs` (**61 assertions**, including
 the rebinding matrix and a request-header missing/malformed matrix) in CI, so a refactor cannot silently drop
 one of them. That assertion count is derived from the script's real output by
 `tools/docs-consistency-check.mjs`, so the number cannot drift on its own.
@@ -233,8 +250,8 @@ one of them. That assertion count is derived from the script's real output by
 ## Known limitations
 
 - **The session directory layout is an implicit contract**: the fingerprint comes from
-  `~/.dsh/sessions/<project>/<session id>/session.v4.jsonl.zstd`. If that structure is missing (different
-  `DSH_HOME`, changed runtime layout) it falls back to the old TTL invalidation — still correct, just slower.
+  `$DSH_HOME/sessions/<project>/<session id>/session.v4.jsonl.zstd` (default `~/.dsh/...`). If that structure is missing
+  (for example a changed runtime layout) it falls back to the old TTL invalidation — still correct, just slower.
 - **Lazy card mounting**: cards far from the viewport show only a title, and rows are built once you scroll or
   focus them. Dragging the scrollbar to the far end shows a few frames of titles before the rows fill in; that
   is the price of "build on demand" against a full first frame for 43 expanded cards.
@@ -252,7 +269,7 @@ one of them. That assertion count is derived from the script's real output by
   snapshot reuse; QA measured 24 s back to 16 s, at the cost of the CPU / `statSync` savings).
   "Re-check existence" in the
   row menu sends `force=1`, which **also clears that stat cache** (the 0.7.0 consistency fix).
-- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (420 keys) and
+- **UI is bilingual (zh / en)**: the `locale` dictionary covers every string in the panel (425 keys) and
   follows the host's UI language. A language we do not ship (Japanese, Korean, …) shows **English**, because
   every host `addLanguage` fallback chain ends at English. Data itself (session titles, file names, paths,
   program names) is shown as-is and not translated. See [`docs/i18n.md`](docs/i18n.md).
@@ -271,8 +288,7 @@ one of them. That assertion count is derived from the script's real output by
 - **Quick look reads at most 200 KB per window**: the host supports `offset`/`limit` continuation (contract v1.1 `nextOffset`/`truncated`, re-guarded on every segment) so the panel can load further windows; use "Sidebar" or "Open with" for the host-rendered original. The dialog
   header says "raw text view · not host-rendered · first 200 KB only" — the two preview entries are no longer
   distinguishable only by guesswork.
-- **Windows only**: registry enumeration, `explorer.exe` and the PowerShell icon extraction are all Windows
-  implementations.
+- **Native integration is capability-gated (0.9.2 release candidate, Unreleased)**: the legacy registry enumeration, `explorer.exe`, `choose` dialog and PowerShell icon extraction remain Win32-only. On macOS Apple Silicon and Linux x64/arm64 Web/CLI, optional host `desktopFiles` supplies opening, reveal, Open With and application icons when available; choosing an application is unsupported and extension-based file icons are not fabricated. See [Platforms and compatibility](#platforms-and-compatibility-unreleased) for accepted gaps and unverified real-machine scope.
 - **Two host capabilities are optional** and degrade silently when missing: `uiWorkspace.openSession` (no jump
   entry) and `sidebarRight.openResource` (falls back to this plugin's own dialog).
 
@@ -365,7 +381,7 @@ to replay to rebuild it). 0.8.0 gave that data two outputs:
   build that stops seeding the primitives package.
   **C** is a drawn badge with the extension on a per-type tint — always available, and it sits
   under the tier-B image so it doubles as the loading placeholder and the 404 fallback. Icons are
-  cached per extension in `~/.dsh/doc-ledger-fileicons/`, so one extraction covers every `.md`.
+  cached per extension in `$DSH_HOME/doc-ledger-fileicons/` on Windows (default `~/.dsh/...`), so one extraction covers every `.md`. POSIX hosts use the native path below instead of extracting extension icons.
 - **Two visual themes** (density is the only axis): a "Theme" dropdown in the toolbar switches between
   **Card** (the default: a tinted backdrop under white cards, each with a 3px accent rail) and **Compact**
   (VS Code density: 22px rows, hairline separators). They differ in *structure*, not tint. The active one is
@@ -630,16 +646,18 @@ an arbitrary program launcher by a web page.
 
 ### Real program icons
 
-The icons in the list are **extracted from the executable** (what Explorer shows), not initial-letter blocks:
+On Windows, the legacy backend's icons in the list are **extracted from the executable** (what Explorer shows), not initial-letter blocks:
 
 - the host adds `GET /doc-ledger/icon?path=<exe>`, using .NET's
   `[System.Drawing.Icon]::ExtractAssociatedIcon` to pull a 32×32 icon and save it as PNG;
-- cache directory `~/.dsh/doc-ledger-icons/`, file name `sha1(exe + mtime)`, so upgrading a program refreshes
+- cache directory `$DSH_HOME/doc-ledger-icons/` (default `~/.dsh/...`), file name `sha1(exe + mtime)`, so upgrading a program refreshes
   its icon automatically; an in-process Map cache makes the second request roughly 10 ms;
 - extraction failure (or a missing file) returns 404 and the client falls back to the letter block, never a
   broken image.
 
-Every item from `/api/openwith` carries an `icon` field that the client loads with `<img>`.
+Every Windows item from `/api/openwith` carries an `icon` field that the client loads with `<img>`.
+
+On macOS and Linux the host's `desktopFiles` service supplies application names, IDs and optional PNG data-URL icons; `lib/desktop-files.js` accepts only a bounded canonical base64 PNG data URL. The panel draws those host app icons, and uses its drawn Tier C badge or hides the file glyph; it does not invent per-extension file icons. `GET /icon` and `GET /fileicon` immediately return **204 `cache-control: no-store`** on these platforms without reading a path or starting PowerShell. Without a usable host service, native actions and icons are unavailable (`desktop.available: false`, `backend: "none"`), with the capability notice instead of a simulated desktop.
 
 ### Sort menu
 
@@ -671,10 +689,11 @@ list's scroll position is likewise preserved across polls.
 |---|---|---|
 | `/api/all?scope=all\|current&session=<id>&limit=<n>&timing=1&force=1` | GET | The ledger payload; `scope=current` folds only one session, `timing=1` adds timings and bypasses caches, `force=1` forces a replay. Contract v1.1 adds `warnings[{sessionId,reason}]` for failed replays and `statRev` for external size changes; degraded responses carry the same fields |
 | `/api/file?path=<absolute>[&offset=<n>&limit=<n>]` | GET | Quick-look bytes (≤200 KB per window); optional real file offset and window size, response carries `nextOffset` only while `truncated`, with `ETag` / `If-None-Match` → 304. Every segment re-runs the ledger / literal / UNC guards |
-| `/api/openwith?path=<absolute>` | GET | Programs registered for the extension, with icons and the default marker |
-| `/api/open?mode=open\|reveal&path=<absolute>[&app=<id>]` | **POST** | Launch or reveal; GET returns 405 |
-| `/icon?path=<exe>` | GET | Real 32×32 PNG icon, only for executables the "open with" enumeration listed |
-| `/api/config` | GET | `{ ok, data: { debug, maxSessions, replayConcurrency, snapshotTtlMs, observed:{host,hasOrigin,origin,hasReferer,referer,secFetchSite,hasAuthCookie}, plugin:{version}, runtime:{platform,node,electron}, compatibility:{dsh,os}, configContract, capabilities:{sessionQuery,webServer,logger}, degraded[] } }`; the host's `{ ok, data }` envelope means every field above lives on `data` (the same shape `/api/all`, `/api/file` and `/api/openwith` use). `observed` is what the plugin actually saw on that request (host / origin / referer / sec-fetch-site / auth cookie; `null` only when the payload is built without a request), and `configContract` is one of `"schemastery+standard"` / `"standard"` / `"none"` — the config contracts this process can actually honour. Drives the experimental / platform / missing-capability notice. The host DSH version is not available (no API), so the panel never promises a version check |
+| `/api/openwith?path=<absolute>` | GET | `{ ok, data: { ext, apps, default } }`; checks the ledger allowlist and real target first. Windows returns the legacy program rows; POSIX adapts host `desktopFiles.applications({ path })` to `{id, exe, label, isDefault, icon?}` (the sanitized host PNG, when supplied), with no Windows icon extraction |
+| `/api/open?mode=open\|reveal&path=<absolute>[&app=<id>]` | **POST** | Windows: legacy launch or reveal. POSIX: host `desktopFiles.open` after authorization; `choose` is advertised false and returns **501** `UNSUPPORTED_CAPABILITY`, missing/unusable service returns **503** `DESKTOP_UNAVAILABLE`; only host `{opened:true}` is HTTP 200 success, otherwise **502** `DESKTOP_ACTION_FAILED` or user cancel **499** `DESKTOP_CANCELLED`. `app` must be one of the host applications just listed for this real target (400 `APPLICATION_NOT_LISTED` otherwise). GET is always 405 |
+| `/icon?path=<exe>` | GET | Windows: real 32×32 PNG icon, only for enumerated executables. macOS/Linux: always **204 `no-store`**, without reading `path` or launching anything |
+| `/fileicon?ext=<ext>` | GET | Windows: the real shell association icon for an extension present in the ledger; missing/invalid `ext` is 400 and extraction failure is 404. macOS/Linux: always **204 `no-store`**, with no path or extension access; no per-extension file icon is claimed |
+| `/api/config` | GET | `{ ok, data: { debug, maxSessions, replayConcurrency, snapshotTtlMs, observed:{host,hasOrigin,origin,hasReferer,referer,secFetchSite,hasAuthCookie}, plugin:{version,hostBuild}, runtime:{platform,dialect,node,electron}, compatibility:{dsh,os}, host:{verdict,surfaces,admission}, routeAuth, routeAdaptation, desktop, configContract, capabilities:{sessionQuery,webServer,logger,desktopFiles}, degraded[] } }`; the host's `{ ok, data }` envelope means every field lives on `data`. `runtime.dialect` is `win32`, `darwin` or `linux`. `capabilities.desktopFiles` reports whether the optional host service methods exist; use `desktop.available`, `desktop.actions` and `desktop.icons` for actual availability. `desktop.actions.choose` is always false on macOS/Linux; `desktop.icons.file` is `none` there, while app icons are `host` or `none`. `degraded` entries carry `{code,detail}` for missing optional capability inside a supported platform, not an unknown-platform fallback. `observed` is what the request actually presented (`null` only when built without a request); `configContract` is `"schemastery+standard"` / `"standard"` / `"none"`. The host DSH version is not available (no API), so no version check is promised |
 | `/api/_clienterror` | POST | Opt-in client diagnostics, ignored unless `debug: true` |
 
 ### Requests and caching (performance)
@@ -691,9 +710,7 @@ list's scroll position is likewise preserved across polls.
 | 200 KB preview cap + `ETag` | big files cannot blow up memory; unchanged files answer 304 |
 | 15-second replay floor for live sessions | a silent poll of a busy session reuses the last fold |
 
-Ledger caching lives in `~/.dsh/doc-ledger-ledgers.json.gz`, keyed by the log's `size:mtime` stamp. The cache
-format and the ledger engine each carry a version (`LEDGER_VERSION`, `LEDGER_ENGINE`), so a change to either
-invalidates every entry rather than producing a wrong answer, and at most 250 sessions are kept.
+Plugin state is rooted at the non-empty `DSH_HOME`, or `~/.dsh` when unset; an empty or unusable value falls back to that default. Title cache: `$DSH_HOME/doc-ledger-titles.json`; Windows open-with cache: `$DSH_HOME/doc-ledger-openwith.json`; client diagnostics: `$DSH_HOME/doc-ledger-client.log`. Ledger caching is keyed by the log's `size:mtime` stamp and uses dialect-specific default files: Windows `$DSH_HOME/doc-ledger-ledgers.json.gz`, macOS `$DSH_HOME/doc-ledger-ledgers-darwin.json.gz`, Linux `$DSH_HOME/doc-ledger-ledgers-linux.json.gz`. Envelope schema **v6** records `version`, `dialect` and `identityVersion` (1); old-schema or cross-dialect caches are not reused, so a change cannot produce a wrong answer. At most 250 sessions are kept. `DOC_LEDGER_CACHE_FILE` explicitly overrides the ledger path; a single file shared across dialects is not concurrently safe and can miss/rebuild instead of mixing identities.
 
 ## Traps we hit
 
@@ -854,7 +871,9 @@ rather than being scattered through the reference above.
 
 ## Verified / not verified
 
-Verified on this machine (Windows, DSH `0.3.0-rc.1`, 64 sessions on disk, 1 953 ledger rows):
+**Current 0.9.2 release-candidate gate evidence (2026-12-18):** On Windows local (Node v24.22.1, DSH `0.3.0-rc.3`), `npm test` runs all twenty-two scripts and declares **437 checks**, of which **436 pass** and **1 native-POSIX check is explicitly skipped** by `route-platform-check` (which prints `ok - 11 route platform checks (10 executed, 1 skipped on this host)`); the skipped check is neither executed nor a pass. Current per-suite figures include client-core 120, report 10, docs-consistency 20, release-notes 49 and i18n 425 keys / 369 referenced. The Windows legs of GitHub Actions run `50218247700` (commit `a8b7bd0`) passed Node 22 and 24, including the required browser gate. On the same run, the Linux x64 (`ubuntu-latest`, x86_64), Linux arm64 (`ubuntu-24.04-arm`, aarch64) and macOS Apple Silicon (`macos-15`, arm64) jobs executed all 11 route-platform checks, including the native POSIX symlink + `..`, allowlist and `realpath` regressions (`ok - 11 route platform checks`), and all eight jobs passed. The Linux arm64 leg reported the explicit headless-UI skip because no Chrome/Edge was present; Linux x64 and macOS arm64 ran 23 headless UI checks. These jobs run plain Node and do not install a real DSH host, so installed-host macOS/Linux desktop/Finder/TCC, default APFS volume equivalence, SSH-tunnel end-to-end checks and old DSH 0.2.x hosts remain unverified.
+
+Earlier measurements on this machine (Windows, DSH `0.3.0-rc.1`, 64 sessions on disk, 1 953 ledger rows):
 
 - the ledger engine: 16 PTC scenarios (`write`/`edit` tools, in-program `fs.writeFileSync`, absolute-path
   literals, one-use-per-fs-call, concatenated directory prefixes, stat/readdir containers, failed-program
@@ -866,15 +885,15 @@ Verified on this machine (Windows, DSH `0.3.0-rc.1`, 64 sessions on disk, 1 953 
 - cache decisions: 20 assertions (exact stamp, TTL fallback, live replay floor, engine fingerprint);
 - the operation-history route: 16 assertions against the real handler on a real HTTP server (session
   ownership, cross-session aggregation order, the per-use field allowlist, ETag 304, cold-process 404);
-- client pure functions: 115 assertions (AND search, sorting, cross-session merge, missing-timestamp handling,
+- client pure functions: 120 assertions (AND search, sorting, cross-session merge, missing-timestamp handling, cross-platform path and note identity helpers,
   formatting across years, highlight range merging, plurals, host locale snapshot, `dsh-resource://` addresses,
   inferred-only counting, freshness thresholds, favourites / notes normalisation);
-- i18n: 420 keys with matching zh/en sets, references and placeholders;
+- i18n: 425 keys with matching zh/en sets, references and placeholders;
 - the UI, in a browser via `npm run harness` in both languages;
 - the static report generator (it has its own suite now, on the real code path).
 
-Not verified (the 0.9.1 release gate; see the itemised checklist in
-[`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md)):
+Not verified (the 0.9.2 release-candidate gate; see the itemised checklist in
+[`docs/acceptance-0.9.2.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.2.md)):
 
 - real GUI slots and the aria tree of the actual window (the GUI answers 401 to automation, so the harness
   stands in; it uses the real `client.js` against a fake cordis context);
@@ -884,7 +903,7 @@ Not verified (the 0.9.1 release gate; see the itemised checklist in
   that privileged origin exactly — see `docs/file-origin-sample.md`), and `Origin: null` stays rejected:
   a local `file://` page cannot reach loopback at all (three fetch shapes failed inside the browser
   stack), so allowing it would only widen the surface;
-- Linux and macOS (the launch and icon code is Windows-only by construction);
+- Linux and macOS real-machine native integration (at 0.9.1 the launch and icon code was Windows-only; the 0.9.2 cross-platform work still lacks real-machine acceptance and does not claim native parity);
 - very large ledgers (thousands of files in one session).
 - **Replay cost, measured and accepted**: a 16.7 MB session costs 446–1 800 ms per replay, of which the
   plugin's own fold is 17 ms — the rest is the host's `readSession` decoding the log. Moving the fold to a
@@ -937,13 +956,15 @@ tools/pack-smoke.mjs        installs the real npm tarball in a disposable consum
 tools/i18n-check.mjs        i18n integrity: key sets, references, placeholders, plural coverage
 tools/i18n-extract.mjs      extracts remaining hard-coded Chinese strings into docs/i18n-strings.md
 tools/report.mjs     static report generator (reuses the same engine)
-tools/ledger-scan-check.mjs    engine regression: 21 assertions (PTC scenarios, file:// URI expansion, Windows case identity, shell writes)
+tools/ledger-scan-check.mjs    engine regression: 22 assertions (PTC scenarios, file:// URI expansion, dialect-aware path identity, shell writes)
 tools/preview-decode-check.mjs decoder regression: 13 encoding scenarios
 tools/harness/                 UI verification: real client.js + fake ctx + synthetic ledger (npm run harness)
-tools/route-check.mjs          host route and security regression: 59 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist, UNC guard and paged preview)
+tools/route-check.mjs          host route and security regression: 61 assertions (incl. DNS rebinding + header matrix, the POST-only diagnostics sink and its body cap, the preview allowlist, UNC guard and paged preview)
+tools/path-dialect-check.mjs    path dialect regression: 12 assertions (win32/darwin/linux parsing, local file://, identity, allowlist/cache isolation, DSH_HOME)
+tools/route-platform-check.mjs   route platform contract regression: 11 assertions (10 executed + 1 native-POSIX skip on Windows) (runtime capabilities, desktopFiles fallback, origin/loopback and platform-gated HTTP shapes)
 tools/file-uses-check.mjs      operation-history route: 16 assertions (session ownership, cross-session aggregation, field allowlist, ETag 304, cold-session 404, the preview-evidence boundary)
 tools/cache-check.mjs          cache decisions, engine fingerprint, page-slice guard, the invalidation graph (O05), the rev/channelRev split and the network-path stat guard: 20 assertions
-tools/perf-check.mjs           runtime performance invariants: stat TTL / LRU, snapshot TTL + data version, memo dependencies, concurrency and page clamps, session-list reuse, single-encode body cache, slimmed rows, bounded tab snapshots without payload cloning: 9 assertions
+tools/perf-check.mjs           runtime performance invariants: stat TTL / LRU, snapshot TTL + data version, memo dependencies, concurrency and page clamps, session-list reuse, single-encode body cache, slimmed rows, bounded tab snapshots without payload cloning: 8 assertions
 tools/verify.mjs                single serial verification gate (npm run verify); isolates DOC_LEDGER_UI_PORT 8897 / 8898 between check:ui and acceptance:auto
 tools/release-gate.mjs         release-state gate: tag / npm / GitHub Release / npm README / repository READMEs; --self-test runs in npm test
 tools/structure-check.mjs      structural budgets for line counts, useState and apply() length
@@ -958,21 +979,21 @@ tools/compat-check.mjs        DSH version-range gate: the declared range covers 
                                 declarations agree, and no active document still states an old range (6 assertions)
 tools/client-minify-check.mjs client-bundle minification proof: the shipped bundle and the fragment concatenation have
                                 the same token stream, so minification changed comments and whitespace only (5 assertions)
-tools/client-core-check.mjs    client pure functions: 115 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, bounded UI memory, dead-code guard)
+tools/client-core-check.mjs    client pure functions: 120 assertions (search, sort, merge, timestamps, format, plurals, locale, sections, glyph URLs, filter state, inferred-only, freshness, bounded UI memory, dead-code guard, cross-platform client helpers)
 tools/theme-check.mjs          theme factory: 15 assertions (two themes, dead-preset removal, key parity, distinct palettes, N1 / N3 / N4 and color-mix fallback)
 tools/row-time-check.mjs       one timestamp per row and the size suffix: 6 assertions
 tools/readme-check.mjs         bilingual README parity: sections, links, anchors, image files, language prefixes, npm `files`
 tools/release-notes-check.mjs  release-note parity: English twin, structure, tag-pinned images
 tools/registry-check.mjs       marketplace entry: icon path exists, bitmap icon for awesome-lint
-tools/report-check.mjs         static report generation, incremental zstd tail decoding, engines contract and O11 parity: 7 assertions
+tools/report-check.mjs         static report generation, explicit-path-dialect payloads, incremental zstd tail decoding, engines contract and O11 parity: 10 assertions
 tools/acceptance-auto.mjs      release-gate layer A: runs the four gates and prints a tickable PASS table (npm run acceptance:auto)
 tools/docs-consistency-check.mjs docs ↔ code consistency: totals, i18n keys, CI matrix, defences, version / os / themes from single sources
 tools/harness/headless-check.mjs headless UI regression: 23 user-visible contracts (cold-boot late services, race, tab-remount, responsive and accessibility checks included; hard CI gate)
 ```
 
-**Total gate assertions**: 402
+**Total gate assertions**: 437
 
-`npm test` runs twenty check scripts in order (engine 22 + decoder 13 + routes/security 61 + operation history 16 + cache 20 + perf 8 + client 115 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 45 + registry 4 + report 7 + release-gate self-test 9 + structural budgets 4 + client-minify proof 5 + roadmap 14 + compatibility 6 + docs consistency 20 = **402 checks**, no external dependencies), and CI runs them on **two Node versions (22 / 24)**, plus a `windows-latest` leg running the same suite. The i18n suite is one case covering 420 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and `npm run check:ui` (headless UI regression, a hard gate in both CI legs).
+`npm test` runs twenty-two check scripts in order (engine 22 + decoder 13 + routes/security 61 + path dialect 12 + route platform contract 11 + operation history 16 + cache 20 + perf 8 + client pure functions 120 + theme 15 + row time 6 + i18n 1 + README parity 11 + release notes 49 + registry 4 + report 10 + release-gate self-test 9 + structural budgets 4 + client-minify proof 5 + roadmap 14 + compatibility 6 + docs consistency 20 = **437 checks**, no external dependencies). CI is configured for **two Node versions (22 / 24)** with four jobs on real runner labels: `ubuntu-latest` (Linux x64), `windows-latest` (Windows x64), `ubuntu-24.04-arm` (Linux arm64) and `macos-15` (macOS Apple Silicon arm64). The i18n suite is one case covering 425 keys. CI also runs `npm run check:client` to prove that the committed `client.js` matches `src/client/*.js` byte for byte, and runs `npm run check:ui` with one retry: the Windows job requires a browser through `DOC_LEDGER_REQUIRE_UI=1`, while a POSIX job can report the harness's explicit skip when Chromium is unavailable. GitHub Actions run `50218247700` (commit `a8b7bd0`) passed all eight jobs; it runs plain Node suites without installing a DSH host, so installed-host acceptance remains pending.
 
 `npm run verify` is the single local gate: it executes `npm run check` (the whole `node --check` syntax sweep) → `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs` **strictly one after another**, stopping at the first failure. The order is mandatory because `check:ui` binds `127.0.0.1:8897` and `acceptance:auto` spawns its own headless run; a parallel invocation used to produce a false `EADDRINUSE` red. As a second defence the gate gives those two steps separate ports through `DOC_LEDGER_UI_PORT` (8897 / 8898), and `acceptance:auto` defaults its inner run to 8898 too. See `tools/verify.mjs`.
 
