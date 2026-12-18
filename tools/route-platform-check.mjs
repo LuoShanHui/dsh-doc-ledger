@@ -18,6 +18,9 @@ import { apply, LEDGER_VERSION, ENGINE_FINGERPRINT, LEDGER_IDENTITY_VERSION } fr
 const HOST_PLATFORM = process.platform;
 const cases = [];
 function check(name, fn) { cases.push([name, fn]); }
+// Node's JS realpathSync normalizes `..` lexically before walking symlinks; the contract's Rraw/Rc
+// must match the kernel's symlink-then-`..` resolution, so expected real paths use the native API.
+const nativeRealpathSync = (value) => realpathSync.native(value);
 
 function seedCache(file, platform, paths) {
   const row = (path) => ({ name: path.split("/").pop(), rel: path.split("/").pop(), category: "doc", reads: 1, writes: 0, via: "dispatch", createdAt: null, updatedAt: null, firstUsedAt: 1000, lastUsedAt: 1001, created: null, path });
@@ -128,12 +131,18 @@ const waitFor = async (predicate, message, timeoutMs = 1500) => {
 // every other path still goes to the real filesystem, and the wrappers are restored afterwards.
 async function withVirtualPaths(paths, body) {
   const originalRealpath = fs.realpathSync;
+  const originalRealpathNative = fs.realpathSync.native;
   const originalStat = fs.statSync;
   const virtual = new Set(paths);
-  fs.realpathSync = function (value, ...rest) {
+  const virtualRealpath = function (value, ...rest) {
     if (typeof value === "string" && virtual.has(value)) return value;
     return originalRealpath.call(this, value, ...rest);
   };
+  virtualRealpath.native = function (value, ...rest) {
+    if (typeof value === "string" && virtual.has(value)) return value;
+    return originalRealpathNative.call(this, value, ...rest);
+  };
+  fs.realpathSync = virtualRealpath;
   fs.statSync = function (value, ...rest) {
     if (typeof value === "string" && virtual.has(value)) return { isFile: () => true, isDirectory: () => false };
     return originalStat.call(this, value, ...rest);
@@ -142,6 +151,7 @@ async function withVirtualPaths(paths, body) {
   try { return await body(); }
   finally {
     fs.realpathSync = originalRealpath;
+    fs.realpathSync.native = originalRealpathNative;
     fs.statSync = originalStat;
     syncBuiltinESMExports();
   }
@@ -274,7 +284,7 @@ check("native POSIX: host desktopFiles open/reveal/openwith, symlink target allo
     await withRoute(HOST_PLATFORM, { desktop, prepare: ({ scratch }) => {
       // Resolve the scratch root first: macOS /var is itself a symlink to /private/var. Building
       // every fixture under its real location keeps the expected realpath independent of the alias.
-      const base = realpathSync(scratch);
+      const base = nativeRealpathSync(scratch);
       const file = join(base, "listed.txt");
       const cancelFile = join(base, "cancel-me.txt");
       const dir = join(base, "listed-dir");
@@ -315,40 +325,42 @@ check("native POSIX: host desktopFiles open/reveal/openwith, symlink target allo
       assert.equal(result.json.data.ext, ".txt");
       assert.equal(result.json.data.default.id, "org.example.Editor.desktop");
       assert.equal(result.json.data.default.label, "Example Editor");
-      assert.ok(calls.some((entry) => entry.applications === realpathSync(fixture.file)));
+      assert.ok(calls.some((entry) => entry.applications === nativeRealpathSync(fixture.file)));
 
       result = await call("/api/open?path=" + encode(fixture.file), { method: "POST" });
       assert.equal(result.status, 200, result.text);
       assert.equal(result.json.data.mode, "open"); assert.equal(result.json.data.backend, "desktopFiles"); assert.equal(result.json.data.command, null);
-      assert.equal(calls.at(-1).path, realpathSync(fixture.file));
+      assert.equal(calls.at(-1).path, nativeRealpathSync(fixture.file));
       result = await call("/api/open?mode=reveal&path=" + encode(fixture.dir), { method: "POST" });
       assert.equal(result.status, 200, result.text); assert.equal(result.json.data.mode, "reveal");
-      assert.deepEqual(calls.at(-1), { path: realpathSync(fixture.dir), action: "reveal" });
+      assert.deepEqual(calls.at(-1), { path: nativeRealpathSync(fixture.dir), action: "reveal" });
 
       const beforeChoose = calls.length;
       result = await call("/api/open?mode=choose&path=" + encode(fixture.file), { method: "POST" });
       assert.equal(result.status, 501); assert.equal(result.json.code, "UNSUPPORTED_CAPABILITY");
       assert.equal(calls.length, beforeChoose, "choose is rejected without calling the host");
       result = await call("/api/open?mode=reveal&path=" + encode(fixture.file) + "&app=x", { method: "POST" });
-      assert.equal(result.status, 200); assert.deepEqual(calls.at(-1), { path: realpathSync(fixture.file), action: "reveal" });
+      assert.equal(result.status, 200); assert.deepEqual(calls.at(-1), { path: nativeRealpathSync(fixture.file), action: "reveal" });
 
       result = await call("/api/open?path=" + encode(fixture.linkInside), { method: "POST" });
-      assert.equal(result.status, 200, result.text); assert.equal(calls.at(-1).path, realpathSync(fixture.file));
+      assert.equal(result.status, 200, result.text); assert.equal(calls.at(-1).path, nativeRealpathSync(fixture.file));
 
       // R1: the allowlist entry is the listed symlink itself. Its real target need not be listed;
       // the host receives the verified realpath, never the symlink spelling.
       result = await call("/api/open?path=" + encode(fixture.linkOutside), { method: "POST" });
       assert.equal(result.status, 200, result.text);
-      assert.equal(result.json.data.path, realpathSync(fixture.outsider));
-      assert.deepEqual(calls.at(-1), { path: realpathSync(fixture.outsider) });
+      assert.equal(result.json.data.path, nativeRealpathSync(fixture.outsider));
+      assert.deepEqual(calls.at(-1), { path: nativeRealpathSync(fixture.outsider) });
 
       const beforeEscape = calls.length;
       // R2: listed lexical decoy, but symlink + ".." resolves to an unlisted secret. Both routes
       // must reject without calling the host or leaking the target's content.
-      const rawReal = realpathSync(fixture.rawEscape);
-      const decoyReal = realpathSync(fixture.decoyEscape);
+      const rawReal = nativeRealpathSync(fixture.rawEscape);
+      const decoyReal = nativeRealpathSync(fixture.decoyEscape);
+      assert.notEqual(rawReal, decoyReal, "fixture must resolve the symlink before applying ..");
+      assert.equal(rawReal, nativeRealpathSync(fixture.secretEscape));
       result = await call("/api/open?path=" + encode(fixture.rawEscape), { method: "POST" });
-      assert.equal(result.status, 403, JSON.stringify({ status: result.status, json: result.json, rawReal, decoyReal, secret: realpathSync(fixture.secretEscape) }));
+      assert.equal(result.status, 403, JSON.stringify({ status: result.status, json: result.json, rawReal, decoyReal }));
       assert.equal(result.json.code, "PATH_NOT_IN_LEDGER");
       assert.equal(result.text.includes("SECRET_NOT_IN_LEDGER"), false);
       result = await call("/api/openwith?path=" + encode(fixture.rawEscape));

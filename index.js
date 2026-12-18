@@ -2314,6 +2314,9 @@ export function apply(ctx, config = {}) {
    *
    * The original candidate C must already be in the ledger allowlist. Let Rraw be
    * realpath(C), and Rc be the realpath of C's lexically normalized spelling.
+    * Real paths use the OS-native resolver: Node's JS realpathSync normalizes `..`
+    * lexically before walking symlinks, which would mismatch the kernel when `..`
+    * follows a symlink.
    * When Rc exists and identity(Rraw) equals identity(Rc), the target is authorized; this
    * includes a listed symlink itself. When those identities differ (for example, a symlink
    * followed by ".." resolves to a different target), or Rc cannot be obtained, authorization
@@ -2342,14 +2345,14 @@ export function apply(ctx, config = {}) {
     }
     let realPath;
     try {
-      realPath = realpathSync(target);
+      realPath = realpathSync.native(target);
     } catch {
       rejectDesktop(res, 404, "NOT_FOUND", "文件已不存在或无法访问");
       return "";
     }
     let lexicalReal = "";
     try {
-      lexicalReal = realpathSync(lexical);
+      lexicalReal = realpathSync.native(lexical);
     } catch {
       lexicalReal = "";
     }
@@ -2888,14 +2891,14 @@ export function apply(ctx, config = {}) {
       const lexical = canonicalLocalPath(path, runtimeDialect);
       let rawReal;
       try {
-        rawReal = realpathSync(path);
+        rawReal = realpathSync.native(path);
       } catch {
         sendJson(res, 404, { ok: false, error: "文件已不存在：" + path });
         return;
       }
       let canonicalReal = "";
       try {
-        canonicalReal = realpathSync(lexical);
+        canonicalReal = realpathSync.native(lexical);
       } catch {
         /* Rc may be absent only when the lexical spelling itself does not exist. */
       }
