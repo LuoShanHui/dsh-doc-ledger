@@ -13,8 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  # Linux x64. The arm64 and macOS Apple Silicon legs below run the same suite on real hosts;
-  # adding them to this file is not evidence that they have executed yet (see compatibility §8).
+  # Linux x64. The arm64 and macOS Apple Silicon legs below run the same suite on real hosts.
+  # GitHub Actions run 50218247700 (commit a8b7bd0) passed all eight jobs across the four runners;
+  # CI still runs plain Node and does not install or operate a DSH host (see compatibility §8).
   check:
     runs-on: ubuntu-latest
     strategy:
@@ -54,7 +55,8 @@ jobs:
       # O07: the headless harness drives its user-visible contracts through a real Chromium.
       # The script skips (exit 0) when no Chromium-family binary is found. The Windows leg below
       # asserts browser presence as a hard gate; this leg retries a real failure once and otherwise
-      # preserves the skip, never claiming that a missing browser ran the UI checks.
+      # preserves the skip, never claiming that a missing browser ran the UI checks. In run
+      # 50218247700 the Linux x64 leg ran all 23 headless UI checks.
       - name: UI regression (headless harness, retry once)
         shell: bash
         run: |
@@ -82,8 +84,8 @@ jobs:
       - name: regression tests
         run: npm test
       # The hard browser gate lives on this retained Win32 leg: Edge is present on Windows images,
-      # so a missing browser is a runner regression rather than an optional dependency. The
-      # macOS/Linux arm64 legs do not assert that unverified browser availability.
+      # so a missing browser is a runner regression rather than an optional dependency. Run
+      # 50218247700 passed both Node legs here; the macOS/Linux arm64 legs do not require a browser.
       - name: UI regression (headless harness, hard gate)
         shell: pwsh
         env:
@@ -135,7 +137,8 @@ jobs:
             exit 1
           }
       # Advisory on this new leg: the harness prints its own skip when Chromium is unavailable on
-      # the arm64 image. A real harness assertion failure still fails the job after one retry.
+      # the arm64 image (observed in run 50218247700). A real harness assertion failure still fails
+      # the job after one retry.
       - name: UI regression (headless harness, retry once where Chromium exists)
         shell: bash
         run: |
@@ -176,8 +179,9 @@ jobs:
             echo "::error title=npm test failed (macos-arm64 Node ${{ matrix.node }})::$msg"
             exit 1
           }
-      # Chrome is preinstalled on GitHub macOS images; if a future image omits it the harness
-      # reports its skip honestly. Do not set DOC_LEDGER_REQUIRE_UI on an unverified runner image.
+      # Chrome is preinstalled on GitHub macOS images; run 50218247700 ran all 23 headless UI
+      # checks here. If a future image omits Chrome the harness reports its skip honestly; do not
+      # set DOC_LEDGER_REQUIRE_UI on an unverified runner image.
       - name: UI regression (headless harness, retry once)
         shell: bash
         run: |

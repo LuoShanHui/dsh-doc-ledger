@@ -1,6 +1,6 @@
 # dsh-doc-ledger 跨平台实现契约（t1 冻结稿）
 
-> 状态：**冻结契约 + 实现、独立复验 PASS 与本机最终集成记录；跨平台真机/CI 验收未完成**。日期：2026-12-17。§1–§12 保留 t1 目标/保留契约，实施后裁决与历史报告见 §13，独立复验、修复及最终本机证据见 §14 和 [跨平台验收记录](acceptance-cross-platform.md)。当前安装宿主为 **0.3.0-rc.3**；`tools/compat-check.mjs` 的 `VERIFIED_AGAINST = 0.3.0-rc.3`，t5 时曾因常量未同步而失败（历史），t6 已同步、t8 最终重跑 `ok - 6 compat checks`。这些证据来自 Windows 本机或注入测试，不是 macOS/Linux/旧宿主真机或 GitHub Actions 已运行；版本仍为未发布的 0.9.1 工作树。
+> 状态：**冻结契约 + 实现、独立复验 PASS、真机 CI 通过与本机最终集成记录；真实安装态宿主验收未完成**。日期：2026-12-17，2026-12-18 增补真机 CI 与 native realpath 修复。§1–§12 保留 t1 目标/保留契约，实施后裁决与历史报告见 §13，独立复验、修复、本机证据与 GitHub Actions 实跑见 §14 和 [跨平台验收记录](acceptance-cross-platform.md)。当前安装宿主为 **0.3.0-rc.3**；`tools/compat-check.mjs` 的 `VERIFIED_AGAINST = 0.3.0-rc.3`，t5 时曾因常量未同步而失败（历史），t6 已同步、t8 最终重跑 `ok - 6 compat checks`。扩展已提交并推送分支 `feat/cross-platform-macos-linux`；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，Linux x64/arm64 与 macOS arm64 runner 实际执行原生 POSIX 分支。该 CI 只跑纯 Node 自动套件，不安装/运行真实 DSH 宿主；真实安装态 macOS/Linux 宿主、Finder/TCC、默认 APFS 真卷、SSH 端到端与旧 DSH 0.2.x 宿主仍未验收。版本仍为未发布的 0.9.1，分支未合并、未发布。
 
 ## 1. 用户决策与不可回退边界
 
@@ -68,7 +68,7 @@ function darwinIdentityKey(canonicalAbsolutePath) {
 ### 3.5 symlink、realpath 与 allowlist（安全边界）
 
 1. origin/loopback 检查最先执行；随后输入必须能解析为绝对本地路径，并在台账 allowlist 中有身份匹配。未知/仅大小写相似但 Linux 身份不同的路径仍是 403；不存在是 404。
-2. 对已有目标求 `realpath`（Windows 解析 junction，macOS/Linux 解析 symlink），要求成功、绝对、本地方言合法且为普通文件（reveal 可针对已列出的文件/受支持目录情形）。FIFO、socket、设备、目录内容读取不得进入预览/普通打开。解析后的路径若落向 Windows UNC/远程 file URL 一律拒绝；POSIX 上操作系统正常挂载可见的绝对路径按本地文件系统处理。
+2. 对已有目标求 `realpath`（Windows 解析 junction，macOS/Linux 解析 symlink），要求成功、绝对、本地方言合法且为普通文件（reveal 可针对已列出的文件/受支持目录情形）。POSIX 授权解析必须取得内核语义：Node 中经 `fs.realpathSync.native` 解析；JS `fs.realpathSync` 会先做词法 `..` 折叠，与内核实际打开路径可能不同，不用于授权。FIFO、socket、设备、目录内容读取不得进入预览/普通打开。解析后的路径若落向 Windows UNC/远程 file URL 一律拒绝；POSIX 上操作系统正常挂载可见的绝对路径按本地文件系统处理。
 3. 授权令牌是**身份**不是字符串前缀：`C` 为请求的词法规范化候选，`Rraw` 为原候选的 realpath，`Rc` 为 `C` 的 realpath。若 `identity(Rraw)==identity(Rc)`（含大小写/规范别名和列出的 symlink 自身），允许 `C` 已列入 allowlist；若二者不同（例如 symlink 后的 `..` 产生不同目标），仅当 `identity(Rraw)` 本身也已在 allowlist 中才允许。未列出的 symlink 路径不能因为其目标已列出而自动成为已知；反向也不能借已列出的普通路径通过 symlink+`..` 指向未列出的目标。
 4. 实际传给 `fs`/宿主桌面的路径使用已验证的实际路径（`Rraw`），台账展示仍保存词法展示路径与 aliases。不能把 `realpath` 结果回写覆盖原有大小写/别名。宿主 `desktopFiles` 自己还会再次验证 Host path；插件不绕过它。
 5. 校验到使用之间同用户替换 symlink 的竞态无法由纯字符串消除：尽量缩短窗口、在操作前解析后使用解析结果；宿主服务是最后校验边界。不得为此递归遍历或自动打开目录内容。Windows 旧 fallback 同样在启动外部程序前过这一步；不新增 shell 字符串拼接。
@@ -214,6 +214,8 @@ function darwinIdentityKey(canonicalAbsolutePath) {
 
 ## 12. 验收矩阵（目标；所有“待验证”完成后须有命令/日志证据；t6/t7 填实际运行结果）
 
+> 下表保留 t1 冻结时的目标/计划口径（其中“待执行/未新增、未执行”等是当时状态，不是当前结论）；实际执行结果见 §14 与 [跨平台验收记录](acceptance-cross-platform.md)。
+
 | 验收项 | Windows x64 本机测试 | 纯函数/注入方言（三平台可跑） | CI/真机 |
 |---|---|---|---|
 | 方言解析、POSIX file://、..、分隔符/扩展名 | 保留并跑原 Windows fixtures | win32 回归 + darwin/linux POSIX fixtures，含反斜杠文件名/Unicode/无效 URL | Linux x64/mac arm64/Linux arm64 job；结果待执行 |
@@ -257,7 +259,7 @@ function darwinIdentityKey(canonicalAbsolutePath) {
 
 ## 14. t7 审查后的修复、独立复验与最终集成记录（2026-12-17）
 
-> 本节记录 t7 审查之后的修复与本轮实际执行证据。t7 首轮总体结论为 **FAIL / needs_revision**（R1 high、R2–R4 medium、R5–R9 low）；修复后 reviewer 对 t7 的第二次独立只读复验为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。t8 最终集成已完成文档/验收归档和 Windows 本机门禁重跑；独立复验 PASS 不等于外部平台验收。版本保持 0.9.1，改动是未发布工作树，不提交、不发布。
+> 本节记录 t7 审查之后的修复与实跑证据。t7 首轮总体结论为 **FAIL / needs_revision**（R1 high、R2–R4 medium、R5–R9 low）；修复后 reviewer 对 t7 的第二次独立只读复验为 **PASS**：R1–R9 全部关闭，无未解决 blocker/high，新增 findings 0。t8 最终集成完成文档/验收归档和 Windows 本机门禁重跑。随后改动提交并推送分支 `feat/cross-platform-macos-linux`；GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，`posix-delta-reviewer` 对 native realpath 修复与计数同步提交的独立只读审查为 **PASS**（无 blocker/high/medium）。独立复验 PASS 与纯 Node CI 绿灯不等于真实安装态宿主验收。版本保持 0.9.1，分支未合并、未发布。
 
 ### 14.1 实现与测试修复（成员报告及本轮实跑）
 
@@ -265,11 +267,12 @@ function darwinIdentityKey(canonicalAbsolutePath) {
 - **R1/R2/R5 原生 POSIX 测试：** t12 更正已列与未列 symlink 的契约预期，并为 `/api/open`、`/api/openwith`、`/api/file` 增加真实文件系统分支，覆盖 symlink + `..` 拒绝、合法真实目标及不借用已列目标授权；desktopFiles 的 deferred fake 覆盖延迟成功、宿主挂起时路由释放或客户端断开触发 abort signal、499 及抑制晚到 200。上述原生分支在 Windows 只显式跳过，不能由本机注入测试推断真 POSIX 已通过。
 - **R6 allowlist 注释口径：** t10 按实现重写 `index.js` 注释，明确请求候选先过 allowlist，原始真实路径 `Rraw = realpath(C)`、词法路径的真实路径 `Rc = realpath(lexical(C))`；双方 identity 相等（包括已列出的 symlink 本身）允许，不同或 `Rc` 缺失时必须另有 `Rraw` identity 的 allowlist 依据；宿主与文件系统只接收 `Rraw`。此项只改注释，不弱化既有先校验后调用边界。
 - **R4 报告 DSH_HOME：** t14 让 `tools/report.mjs` 复用 `lib/dsh-home.js` 的 `dshHome()`，不再用 `??` 把空串当根；空/无效值与未设置按同一回退，显式 `--root` 优先。`report-check` 新增回归包含 `DSH_HOME=''` 与未设置一致、隔离 HOME 回退、`--root` 优先级。
-- **R9 Linux x64 CI 断言：** t12 在 `.github/workflows/ci.yml` 的 `ubuntu-latest` job 首步加入 Linux / x86_64 的 fail-closed `uname` 检查，与 Linux arm64、macOS 真架构断言并列。四个 job 各配置 Node 22/24 matrix，但这只是配置，不是已运行证据。
+- **R9 Linux x64 CI 断言：** t12 在 `.github/workflows/ci.yml` 的 `ubuntu-latest` job 首步加入 Linux / x86_64 的 fail-closed `uname` 检查，与 Linux arm64、macOS 真架构断言并列。四个 job 各配置 Node 22/24 matrix；GitHub Actions run `50218247700` 已实际执行这些断言并通过（见 §14.5）。
+- **POSIX native realpath（真机 CI 后续修复，2026-12-18）：** 首轮 POSIX CI 暴露 Node 的 JS `fs.realpathSync` 会先按词法 `path.resolve` 折叠 symlink 后的 `..`，与内核实际打开路径不一致。commit `345e9c6` 将 `index.js` 的 `verifyPosixDesktopTarget`（`/api/open`、`/api/openwith`）与 `handleFile`（`/api/file`）共四处 POSIX 授权解析改为 `fs.realpathSync.native`，并在 `tools/route-platform-check.mjs` 用 `nativeRealpathSync` 计算期望、增加 `rawReal !== decoyReal` 与 `rawReal === nativeRealpathSync(secretEscape)` 断言，同时让 `withVirtualPaths` 包装/恢复 `realpathSync` 与 `realpathSync.native`。commit `a8b7bd0` 同步行数与路线图。Windows 分支、allowlist 先行与安全错误语义未改。
 
 ### 14.2 文档纠偏（t13）
 
-- **R7 HTTP 与缓存形状：** 中英 README 已把旧 Windows-only 表更新为当前兼容形状：`/api/config.runtime` 含 `platform/dialect/node/electron`，`desktop.actions/icons` 与 `capabilities.degraded` 按平台、宿主服务可用性门控；POSIX `/api/open` 只接受 `open/reveal/choose`，`choose` 固定 501，宿主不可用 503，失败/取消 502/499，仅宿主确认 `opened === true` 才 200；`/api/openwith` 返回宿主 `applications` 白名单适配结果，PNG 图标有界校验；POSIX `/icon` 与 `/fileicon` 恒 204 `no-store`，真实扩展名文件图标和 choose 对话框是已接受缺口，Tier C 仅绘制/隐藏而不伪造原生能力。缓存说明更新为 `DSH_HOME` 下三方言独立 ledger 缓存 v6、标题/图标/应用映射/客户端日志路径及 `DOC_LEDGER_CACHE_FILE` 单文件覆盖警告。
+- **R7 HTTP 与缓存形状：** 中英 README 已把旧 Windows-only 表更新为当前兼容形状：`/api/config.runtime` 含 `platform/dialect/node/electron`，`desktop.actions/icons` 与 `capabilities.degraded` 按平台、宿主服务可用性门控；POSIX `/api/open` 只接受 `open/reveal`，`choose` 固定 501，宿主不可用 503，失败/取消 502/499，仅宿主确认 `opened === true` 才 200；`/api/openwith` 返回宿主 `applications` 白名单适配结果，PNG 图标有界校验；POSIX `/icon` 与 `/fileicon` 恒 204 `no-store`，真实扩展名文件图标和 choose 对话框是已接受缺口，Tier C 仅绘制/隐藏而不伪造原生能力。缓存说明更新为 `DSH_HOME` 下三方言独立 ledger 缓存 v6、标题/图标/应用映射/客户端日志路径及 `DOC_LEDGER_CACHE_FILE` 单文件覆盖警告。
 - **R8 数量与跳过披露：** 两版 README 已改为 22 支声明合计 433 项；客户端纯函数 120、route-platform 声明 11、report 10；明确 route-platform 在本机为 10 executed + 1 native POSIX skipped，npm test 的 433 个声明计数含 1 个跳过和 20 个 docs-consistency 检查，实际执行为 432 通过 + 1 跳过，不得写成 433 项全部执行通过。
 - **审查归档：** [review-status.md](review-status.md) 的 Unreleased 段和 R1–R9 修复表已记录 t7 首轮 FAIL、修复去向及第二次独立只读复验 PASS（全部关闭、无未解决 blocker/high、新增 findings 0）；历史版本记录保留当时事实，不冒充当前总数。
 
@@ -288,8 +291,25 @@ function darwinIdentityKey(canonicalAbsolutePath) {
 
 ### 14.4 仍未验证（外部环境）
 
-- **审查与集成状态：** t7 第二次独立只读复验结论为 PASS，R1–R9 全部关闭，无未解决 blocker/high、新增 findings 0；这是独立 reviewer 对不同实现尝试的结论，文档 owner 未自评通过。t8 最终集成已完成本地文档归档、门禁重跑与状态记录；它不把审查 PASS 扩写为外部平台验收，也没有提交、打 tag 或发布。
-- **CI：** 四个 GitHub Actions job（`ubuntu-latest`、`windows-latest`、`ubuntu-24.04-arm`、`macos-15`，各 Node 22/24）只是仓库配置，本轮未触发或观察真实运行；Linux x64/arm64、macOS arm64 runner 的真实 uname、浏览器可用性、依赖与通过结果未验证。
-- **真机桌面/文件系统：** 真实 macOS Apple Silicon 宿主 `desktopFiles` 枚举/打开/reveal/取消/拒绝与通知、宿主应用图标真实 PNG、TCC 权限、默认大小写不敏感 APFS 真卷、大小写折叠加 Unicode 规范化的实际文件系统等价、symlink 与真实 POSIX `/api/file` 授权、GDK/文件管理器行为都未执行；Windows 本机的 route-platform 原生 POSIX 分支明确 skip。
-- **Linux 与旧宿主：** Linux x64/arm64 的 Web/CLI 真机、headless 降级、SSH 隧道本地端口转发后的浏览器同源/回环边界未验证；DSH 0.2.x 旧宿主仅保留既有 Win32 兼容承诺与静态/假宿主证据，未做旧宿主或旧 POSIX 真机验证；没有逐包 diff。rc.3 仅是本机安装运行版本与本地探测基线，不扩大历史验收记录。
+- **审查与集成状态：** t7 第二次独立只读复验结论为 PASS，R1–R9 全部关闭，无未解决 blocker/high、新增 findings 0；这是独立 reviewer 对不同实现尝试的结论，文档 owner 未自评通过。t8 最终集成已完成本地文档归档、门禁重跑与状态记录；其后改动提交并推送分支 `feat/cross-platform-macos-linux`（未合并、未打 tag、未发布）。`posix-delta-reviewer` 对 `345e9c6`+`a8b7bd0` 的独立只读审查为 PASS（无 blocker/high/medium；1 条 low 与 1 条 nit 见 §14.5）。审查 PASS 不扩写为真实安装态外部平台验收。
+- **CI：** GitHub Actions run `50218247700`（commit `a8b7bd0`）四个 job、Node 22/24 共 8/8 全部通过；Linux x64/arm64 与 macOS arm64 runner 的架构断言、原生 POSIX 分支与无头 UI/显式跳过均已观察，见 §14.5。CI 只跑纯 Node 自动套件，不安装 DSH 宿主，不能替代真实安装态宿主验收。
+- **真机桌面/文件系统：** 真实安装态 macOS Apple Silicon 宿主 `desktopFiles` 枚举/打开/reveal/取消/拒绝与通知、宿主应用图标真实 PNG、TCC 权限、默认大小写不敏感 APFS 真卷、大小写折叠加 Unicode 规范化的实际文件系统等价、真实安装态宿主中的 POSIX `/api/file` 授权、GDK/文件管理器行为都未执行。route-platform 原生 POSIX 分支在 Windows 本机明确 skip，但已在 GitHub Actions 的真实 Linux x64/arm64 与 macOS arm64 文件系统上执行通过（§14.5）；这不等于真实安装态宿主验收。
+- **Linux 与旧宿主：** 真实安装态 Linux x64/arm64 的 Web/CLI 宿主、headless 降级、SSH 隧道本地端口转发后的浏览器同源/回环边界未验证；DSH 0.2.x 旧宿主仅保留既有 Win32 兼容承诺与静态/假宿主证据，未做旧宿主或旧 POSIX 真机验证；没有逐包 diff。rc.3 仅是本机安装运行版本与本地探测基线，不扩大历史验收记录。
 - **支持边界：** Linux 仍仅本机回环或 SSH 隧道，不新增 trusted-host 或远程浏览器放行；macOS 大小写敏感 APFS、macOS Intel、Windows ARM64、Linux 桌面 GUI、鸿蒙均非正式目标；未知平台 fail-fast；无 choose 对话框、无按扩展名真实文件图标与 Tier C 图形是接受的原生缺口，不因文档补齐而变成已实现能力。
+
+### 14.5 GitHub Actions 真机 CI 实跑与后续独立审查（2026-12-18）
+
+分支 `feat/cross-platform-macos-linux` 提交并推送后，以 GitHub REST `workflow_dispatch` 触发 CI。**run `50218247700`**（head commit `a8b7bd0`，URL：https://github.com/LuoShanHui/dsh-doc-ledger/actions/runs/50218247700 ）结论 **success**，8/8 jobs 通过：
+
+| job | runner | Node 22/24 | 观察到的关键输出 |
+|---|---|---|---|
+| `check` | `ubuntu-latest`（Linux x86_64） | success / success | `runner=Linux x86_64`；`ok - 11 route platform checks`（原生 POSIX 分支实际执行，无 skip）；`ok - 23 headless UI checks` |
+| `check-windows` | `windows-latest`（Windows x64） | success / success | `ok - 11 route platform checks (10 executed, 1 skipped on this host)`；`ok - 23 headless UI checks`；唯一 `DOC_LEDGER_REQUIRE_UI=1` 硬门禁 |
+| `check-linux-arm64` | `ubuntu-24.04-arm`（Linux aarch64） | success / success | `runner=Linux aarch64`；`ok - 11 route platform checks`（原生 POSIX 分支实际执行，无 skip）；无 Chrome/Edge 时无头 UI 显式跳过 |
+| `check-macos-arm64` | `macos-15`（Darwin arm64） | success / success | `runner=Darwin arm64` 且非 Rosetta；`ok - 11 route platform checks`（原生 POSIX 分支实际执行，无 skip）；`ok - 23 headless UI checks` |
+
+首轮真机 CI 依次暴露并修复的 POSIX 测试/实现问题（提交记录）：Windows 路径 fixture 需显式注入 `win32`（`ac1cbde`）；回放/持久化 fixture 的 cwd/路径需 host-native（`53efa83`）；fixture 路由 helper 需返回 `headers`（`7377c10`）；假宿主应用字段应对齐 `NativeFileApplication.default`（`6b1f675`）；随后加入 symlink 逃逸诊断（`0ecd164`），定位到 Node JS `fs.realpathSync` 的词法预折叠与内核语义差异，改用 `fs.realpathSync.native`（`345e9c6`）；行数/路线图同步（`a8b7bd0`）。
+
+**delta 独立只读审查（`posix-delta-reviewer`，未改仓库）：PASS。** 核验内容：生产 POSIX 解析仅四处且全部为 `realpathSync.native`，Windows 分支未动；测试能区分 JS 与 native 语义（旧 JS 语义下 `rawEscape` 会指向已列 decoy，secondary 预览会 404）；allowlist 先行、identity 比较、错误脱敏与宿主仅接收 `Rraw` 均未回退；`a8b7bd0` 仅改文档且行数/文档一致。非阻断备注：1 条 low（正向 secondary 目标只在 `/api/file` 覆盖，open/openwith 共享 `verifyPosixDesktopTarget` 且 rawEscape 三路由均覆盖）；1 条 nit（`index.js` 注释缩进、`docs/roadmap.md` 审查日期仍写 12-17，数字正确；路线图日期随后在文档同步中改为 12-18）。
+
+**仍未由 CI 验证：** 真实安装态 macOS/Linux DSH 宿主与桌面会话（Finder/应用枚举/TCC/通知）、默认 APFS 真卷上的等价性、SSH 隧道端到端、旧 DSH 0.2.x 宿主、Linux arm64 浏览器 UI（因无 Chromium 显式跳过），以及 `/api/open`/`/api/openwith` 的正向 secondary 目标路径（仅由共享实现与 `/api/file` 正向用例间接覆盖）。这些保持待验证，不因 8/8 job 通过而改写为已验收。

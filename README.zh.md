@@ -42,13 +42,13 @@
 
 ## 平台与兼容性（未发布）
 
-> **交付范围：** 这是 `0.9.1` 检出上的 **Unreleased** 工作，不升版本、不发布、不打 tag、不提交。npm 已发布的 `0.9.1` 仍是历史 Windows 版本。自动测试与 fake-host 证据不等于真机验收。
+> **交付范围：** 这是已提交并推送至分支 `feat/cross-platform-macos-linux` 的 **Unreleased** 工作，未合并、不升版本、不发布、不打 tag。npm 已发布的 `0.9.1` 仍是历史 Windows 版本。自动套件已在本机 Windows 以及 GitHub Actions 的 Linux x64、Linux arm64、macOS arm64 runner 通过（run `50218247700`）；macOS/Linux 真实安装态宿主验收尚未运行，仍是待验项。真实安装态验收与自动/fake-host 证据不能互相替代。
 
 | 平台 | 形态 | 状态 | 原生动作与图标 |
 |---|---|---|---|
 | Windows x64（`win32`） | DSH Desktop | 正式支持，保留既有后端 | 既有 `explorer`/Shell/registry fallback、`choose`、可搜索程序列表与真实图标 |
-| macOS Apple Silicon（`darwin`） | DSH Desktop | 正式支持目标；目前仅自动/fake-host 检查，尚无 Apple Silicon 真机验收 | 可选宿主 `desktopFiles`：打开、reveal、打开方式；宿主提供时显示应用图标；无 choose 对话框、无按扩展名的文件图标 |
-| Linux x64 / arm64（`linux`） | Web/CLI，仅本机回环或 SSH 隧道 | 正式支持目标；目前仅自动/fake-host 检查，尚无 Linux 真机验收 | 同样委托可选 `desktopFiles`；无可用宿主服务时为只读降级，不伪造原生动作 |
+| macOS Apple Silicon（`darwin`） | DSH Desktop | 正式支持目标；自动套件已在真实 `macos-15` arm64 runner 通过（Node 22/24，含原生 POSIX 检查）；真实安装态 Finder/TCC/APFS 验收待完成 | 可选宿主 `desktopFiles`：打开、reveal、打开方式；宿主提供时显示应用图标；无 choose 对话框、无按扩展名的文件图标 |
+| Linux x64 / arm64（`linux`） | Web/CLI，仅本机回环或 SSH 隧道 | 正式支持目标；自动套件已在真实 `ubuntu-latest` 与 `ubuntu-24.04-arm` runner 通过（Node 22/24，含原生 POSIX 检查）；真实安装态宿主与 SSH 隧道验收待完成 | 同样委托可选 `desktopFiles`；无可用宿主服务时为只读降级，不伪造原生动作 |
 
 **不在正式支持清单：** macOS Intel、Windows ARM64、Linux 桌面 GUI、鸿蒙。未知平台 fail-fast，不承诺降级可用。Linux Web/CLI 不等于提供 Linux 桌面 GUI 或远程访问服务。
 
@@ -60,9 +60,9 @@
 
 **接受的原生缺口：** macOS/Linux 不提供选择其他应用对话框（`choose` 不支持，API 返回 `501 UNSUPPORTED_CAPABILITY`），不伪造选择器、explorer 或注册表 fallback。没有宿主提供的真实应用图像时，应用图标采用本插件 Tier C 绘制或隐藏；文档绝不伪造按扩展名的系统图标。POSIX 的 `/icon`、`/fileicon` 恒为 `204 no-store`，不读取文件、不调用 PowerShell。走 `desktopFiles` 时，服务缺失或不能打开返回 `503 DESKTOP_UNAVAILABLE`，动作失败 `502 DESKTOP_ACTION_FAILED`，取消 `499 DESKTOP_CANCELLED`；成功返回 `backend: desktopFiles`，不编造 shell 命令。成功只表示宿主接受了动作，不证明桌面窗口可见变化。宿主应用图标只接受经白名单校验的有界 PNG data URL；坏图或缺失时回退字母徽标。
 
-**路径与数据：** Windows 保持既有大小写不敏感身份与 fallback；Linux 路径及收藏/备注键区分大小写；macOS 按默认大小写不敏感 APFS 做大小写折叠与 Unicode 规范化，大小写敏感 APFS 卷不是目标。POSIX 使用 `/`，支持严格的本机 `file://` 与相对 cwd 的路径及词法 `..` 归一；反斜杠是合法文件名字符，进入文件 URL 时用百分号编码。词法规范化不替代 `realpath`：`/api/file` 对当前 allowlist 下的真实目标授权，拒绝未列出的 symlink 逃逸。非空 `DSH_HOME` 用于插件状态和独立报告输入，不再硬编码 `~/.dsh`。缓存是本机派生物；schema v6 包含方言与身份版本，不混用旧缓存或跨方言缓存。既有用户数据格式保持可读，Windows 行为与测试须持续通过。
+**路径与数据：** Windows 保持既有大小写不敏感身份与 fallback；Linux 路径及收藏/备注键区分大小写；macOS 按默认大小写不敏感 APFS 做大小写折叠与 Unicode 规范化，大小写敏感 APFS 卷不是目标。POSIX 使用 `/`，支持严格的本机 `file://` 与相对 cwd 的路径及词法 `..` 归一；反斜杠是合法文件名字符，进入文件 URL 时用百分号编码。词法规范化不替代 `realpath`：`/api/file` 对当前 allowlist 下的真实目标授权，拒绝未列出的 symlink 逃逸；POSIX 授权以内核语义经 `fs.realpathSync.native` 解析真实路径（JS 的 `realpathSync` 会先词法折叠 `..` 再解析 symlink，与内核打开语义不一致，不用于授权），原生 POSIX 的 symlink + `..` 回归已在 Linux x64/arm64 与 macOS arm64 CI runner 执行。非空 `DSH_HOME` 用于插件状态和独立报告输入，不再硬编码 `~/.dsh`。缓存是本机派生物；schema v6 包含方言与身份版本，不混用旧缓存或跨方言缓存。既有用户数据格式保持可读，Windows 行为与测试须持续通过。
 
-**静态报告与测试：** 静态报告仍是冻结的离线“取数据 + 套模板”快照，不移植原生打开动作，也不因平台而启用原生能力。自动测试以三方言纯函数/注入 fixture、API 能力矩阵与客户端门控为主；本轮真实机器只有 Windows。CI 配置可能新增 macOS/Linux job，但提交配置不等于它已运行通过。当前确证命令与仍待真机验收的清单见[已验证 / 未验证](#已验证--未验证)。
+**静态报告与测试：** 静态报告仍是冻结的离线“取数据 + 套模板”快照，不移植原生打开动作，也不因平台而启用原生能力，其测试以显式 `--platform` 注入覆盖三方言。自动测试以三方言纯函数/注入 fixture、API 能力矩阵与客户端门控为主。GitHub Actions run `50218247700`（commit `a8b7bd0`）在四类 runner × Node 22/24 上 8/8 job 通过：Linux x64、Linux arm64、macOS arm64 执行了原生 POSIX 文件系统路由检查，Windows job 保留 Win32 回归与必需浏览器门禁。CI 只跑纯 Node 自动套件，不安装或运行真实 DSH 宿主；真实安装态 macOS/Linux、Finder/TCC、默认 APFS 真卷、SSH 隧道端到端与旧 DSH 0.2.x 验收仍未验证。当前确证命令与仍待真机验收的清单见[已验证 / 未验证](#已验证--未验证)。
 
 ## 快速上手（四步）
 
@@ -84,7 +84,7 @@
 3. 在 `cordis.patch.yml` 末尾 insert 一行 `doc-ledger`（同样在那一节），刷新页面 → 右侧栏出现「文档台账」。
 要求：DSH `>=0.2.0-rc.1`（**不设上界**：升级后若宿主缺少本插件调用的接口，会在运行时报告缺哪个接口，而不是按版本号整包拒绝）、Node `>=22.15`，且属于声明的平台。安装前请读[平台与兼容性](#平台与兼容性未发布)。装不上或想改代码时看「安装（插件形态）」里的本地目录方式，行为边界看「已知限制」。
 
-> 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入）。支持范围为 DSH `>=0.2.0-rc.1`；本机实际安装宿主为 `0.3.0-rc.3`，文档基线为 `VERIFIED_AGAINST = 0.3.0-rc.3`，历史完整复核到 rc.2。兼容性门禁现在 6/6 通过，记录的是该文档基线下的本机安装态、Windows 门禁与 fake-host 证据，不等于 macOS/Linux 真机验收，也不代表新增 CI 已运行；真机验收与新增 CI job 的运行仍待完成。宿主改接口时这个插件需要跟着改。
+> 实验性：依赖宿主内部 API（`sessionQuery`、`webServer` 前缀路由、bundle patch 注入）。支持范围为 DSH `>=0.2.0-rc.1`；本机实际安装宿主为 `0.3.0-rc.3`，文档基线为 `VERIFIED_AGAINST = 0.3.0-rc.3`，历史完整复核到 rc.2。兼容性门禁现在 6/6 通过，记录的是该文档基线下的本机安装态门禁、Windows 回归与 fake-host 证据。GitHub Actions run `50218247700` 已在真实 Linux x64、Linux arm64、macOS arm64 runner 上跑通仓库套件（8/8 job），但这些 job 不安装 DSH 宿主；真实安装态 macOS/Linux 宿主验收、Finder/TCC、默认 APFS 真卷、SSH 隧道端到端与旧 DSH 0.2.x 宿主仍未验证，不构成真实安装态验收证据。宿主改接口时这个插件需要跟着改。
 > 安装验收清单 [`docs/acceptance-0.9.1.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/acceptance-0.9.1.md) 是 0.9.1 的历史发布门禁，不是未发布跨平台工作的签收。
 > 评审逐项落地情况与当前跨平台交接（做了什么、怎么验、明确未验什么）见 [`docs/review-status.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/review-status.md)。
 > DSH 0.3.0 兼容性说明（宿主改了什么、版本范围为何调整、§八 rc.3 基线更新）见 [`docs/compatibility-0.3.0.md`](https://github.com/LuoShanHui/dsh-doc-ledger/blob/main/docs/compatibility-0.3.0.md)。
@@ -748,7 +748,7 @@ limit=300 全量 **20.3 s → 0.3 s**。教训是「同步 IO 的耗时不能按
 
 ## 已验证 / 未验证
 
-**当前未发布跨平台门禁证据（2026-12-17，仅 Windows 本机，Node v24.22.1）：** `npm test` 跑全二十二支脚本：共声明 **433 项**，其中 Windows 本机实际通过 **432 项**，另有 **1 项原生 POSIX 契约在 `route-platform-check` 显式跳过**，不能算作已执行或通过。该脚本实际输出 `ok - 11 route platform checks (10 executed, 1 skipped on this host)`；当前各支数字为 client-core 120、report 10、docs-consistency 20，i18n 为 425 keys / 369 referenced。`compat-check` 以本机实际安装的 DSH `0.3.0-rc.3` 为基线。macOS Apple Silicon、Linux arm64 与 CI 配置的四个 runner job 未在本机执行；macOS/Linux 真机原生桌面、旧 DSH 宿主和真实浏览器验收仍未验证。
+**当前未发布跨平台门禁证据（2026-12-18）：** Windows 本机（Node v24.22.1，DSH `0.3.0-rc.3`）`npm test` 跑全二十二支脚本：共声明 **433 项**，其中本机实际通过 **432 项**，另有 **1 项原生 POSIX 契约在 `route-platform-check` 显式跳过**，不能算作已执行或通过；该脚本实际输出 `ok - 11 route platform checks (10 executed, 1 skipped on this host)`。当前各支数字含 client-core 120、report 10、docs-consistency 20，i18n 为 425 keys / 369 referenced。GitHub Actions run `50218247700`（commit `a8b7bd0`）的 Windows 两腿（Node 22/24）通过并保留必需浏览器门禁；同轮 Linux x64（`ubuntu-latest`，x86_64）、Linux arm64（`ubuntu-24.04-arm`，aarch64）与 macOS Apple Silicon（`macos-15`，arm64）job 完整执行全部 11 项 route-platform checks，包括原生 POSIX 的 symlink + `..`、allowlist 与 `realpath` 回归（`ok - 11 route platform checks`），8/8 job 全部通过。Linux arm64 因无 Chrome/Edge 报告显式无头 UI 跳过；Linux x64 与 macOS arm64 运行 23 条无头 UI 契约。这些 job 只跑纯 Node、不安装真实 DSH 宿主，因此真实安装态 macOS/Linux 桌面宿主/Finder/TCC、默认 APFS 真卷等价、SSH 隧道端到端与旧 DSH 0.2.x 宿主仍未验证。
 
 以下为较早的本机测量（Windows，DSH `0.3.0-rc.1` 等当时环境）：
 
@@ -910,7 +910,7 @@ tools/report-check.mjs         静态报告生成 + 显式路径方言的载荷�
 **门禁总数**：433（`npm test` 二十二支检查的声明数之和；Windows 本机实际通过 432 项、另有 1 项原生 POSIX 跳过）
 
 `npm test` 依次跑二十二支检查（引擎 22 + 解码 13 + 路由/安全 61 + 路径方言 12 + 路由平台契约 11 + 操作记录 16 + 缓存 20 + 性能 8 + 客户端纯函数 120 + 主题 15 + 行时间 6 + i18n 1 + 双语 README 一致性 11 + Release notes 一致性 45 + 市场条目 4 + 报告 10 + 发布门禁自测 9 + 结构预算 4 + 压缩等价证明 5 + 路线图体检 14 + 兼容性 6 + 文档一致性 20 = **433 项**，无外部依赖）。CI 使用真实 runner 标签配置四个 job：`ubuntu-latest`（Linux x64）、`windows-latest`（Windows x64）、`ubuntu-24.04-arm`（Linux arm64）与 `macos-15`（macOS Apple Silicon arm64），均为 **两套 Node（22 / 24）**。i18n 这一支是一整个用例，覆盖 425 个 key。
-CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归，一次重试）：Windows job 通过 `DOC_LEDGER_REQUIRE_UI=1` 要求真实浏览器；POSIX job 在 Chromium 不可用时可以报告 harness 的显式跳过。这些 job 是为本轮未发布跨平台工作新增的配置，尚未在各 runner 上观测到实际运行结果。
+CI 还会执行 `npm run check:client`（提交产物与源码逐字节一致）和 `npm run check:ui`（无头 UI 回归，一次重试）：Windows job 通过 `DOC_LEDGER_REQUIRE_UI=1` 要求真实浏览器；POSIX job 在 Chromium 不可用时可以报告 harness 的显式跳过。GitHub Actions run `50218247700`（commit `a8b7bd0`）已通过全部 8 个 job；它运行纯 Node 套件、不安装 DSH 宿主，真实安装态宿主验收仍待完成。
 
 `npm run verify` 是本地的**单一验证门禁**：严格按 `npm run check`（全量 `node --check` 语法扫描）→
 `npm test` → `npm run check:client` → `npm run check:ui` → `npm run acceptance:auto` → `npm run check:docs`

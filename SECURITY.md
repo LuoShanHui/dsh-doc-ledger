@@ -8,11 +8,11 @@
 
 ## 跨平台边界（Unreleased，历史 Windows 发行说明的补充）
 
-> 当前检出把支持扩展到 Windows x64 Desktop、macOS Apple Silicon Desktop、Linux x64/arm64 Web/CLI，未升版、未发布；真机/CI 验收状态以最终验收记录为准，历史条目保留原文。
+> 当前未发布扩展把支持扩展到 Windows x64 Desktop、macOS Apple Silicon Desktop、Linux x64/arm64 Web/CLI；已提交并推送分支 `feat/cross-platform-macos-linux`，未合并、未升版、未发布。GitHub Actions run `50218247700`（commit `a8b7bd0`）8/8 jobs 通过，真实 Linux x64/arm64 与 macOS arm64 runner 执行了原生 POSIX 分支；真实安装态宿主桌面/Finder/TCC/默认 APFS 真卷/SSH 端到端/旧 DSH 0.2.x 验收尚未运行。历史条目保留原文。
 
 - **访问边界不变：** 只允许宿主回环与既有同源规则；Linux 只服务本机回环或用户自行建立并终结于回环的 SSH 隧道。新增平台不引入远程浏览器信任列表、`trusted-host`、代理转发或放宽 `Origin: null`。
 - **原生动作不是任意命令执行：** macOS/Linux 仅当可选宿主服务 `desktopFiles` 存在且报告可用时，委托有界的打开、reveal、以指定已列举应用打开；应用 ID/图标来自宿主，不拼接 shell 命令、不读取注册表。服务缺失/拒绝/取消明确降级或报错，不切换到 Win32 fallback。`choose` 在非 Windows 不支持（501）；POSIX `/icon`、`/fileicon` 恒为 204 `no-store`，不触碰文件或 PowerShell。客户端菜单按运行时能力门控，原生调用仍由宿主侧服务校验，前端隐藏不是安全边界。
-- **文件授权：** Windows 保留大小写不敏感身份；macOS 按默认大小写不敏感 APFS 的折叠与 Unicode 规范化等价处理（大小写敏感卷不在目标内）；Linux 区分大小写。仅当前台账允许列表中的已解析目标可读；POSIX 路径方言、`file://` 解码和词法 `..` 归一后仍须通过 `realpath` 授权，符号链接不可逃出允许列表。缓存 schema v6 按平台方言/身份隔离，不得复用旧身份派生数据；不新增远程端点，也不因扩展名把任意路径加入允许列表。
+- **文件授权：** Windows 保留大小写不敏感身份；macOS 按默认大小写不敏感 APFS 的折叠与 Unicode 规范化等价处理（大小写敏感卷不在目标内）；Linux 区分大小写。仅当前台账允许列表中的已解析目标可读；POSIX 路径方言、`file://` 解码和词法 `..` 归一后仍须通过 `realpath` 授权，符号链接不可逃出允许列表。POSIX 授权必须使用内核解析语义（Node 的 `fs.realpathSync.native`）；JS `fs.realpathSync` 会先按词法折叠 `..`，与内核打开路径可能不同，不能作为授权依据。缓存 schema v6 按平台方言/身份隔离，不得复用旧身份派生数据；不新增远程端点，也不因扩展名把任意路径加入允许列表。
 - **数据本地性：** 跨平台改造不改变既有不上报模型；静态报告仍是离线快照，可能包含本机绝对路径，分享前按原安全说明脱敏。
 
 
