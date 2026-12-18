@@ -110,7 +110,7 @@ async function withRoute(platform, options, body) {
 
 const fakeDesktop = (overrides = {}) => ({
   canOpen: () => true,
-  applications: async () => [{ id: "org.example.Editor.desktop", name: "Example Editor", isDefault: true }],
+  applications: async () => [{ id: "org.example.Editor.desktop", name: "Example Editor", default: true }],
   open: async () => ({ opened: true }),
   ...overrides
 });
@@ -268,7 +268,7 @@ check("native POSIX: host desktopFiles open/reveal/openwith, symlink target allo
         if (String(args.path).endsWith("cancel-me.txt")) { const error = new Error("cancelled"); error.name = "AbortError"; throw error; }
         return { opened: true };
       },
-      applications: async (args) => { calls.push({ applications: args.path }); return [{ id: "org.example.Editor.desktop", name: "Example Editor", isDefault: true }]; }
+      applications: async (args) => { calls.push({ applications: args.path }); return [{ id: "org.example.Editor.desktop", name: "Example Editor", default: true }]; }
     });
     let fixture;
     await withRoute(HOST_PLATFORM, { desktop, prepare: ({ scratch }) => {
