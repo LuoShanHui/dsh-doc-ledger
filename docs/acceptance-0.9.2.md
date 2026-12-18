@@ -1,6 +1,6 @@
 # dsh-doc-ledger 0.9.2 验收清单
 
-> **状态：0.9.2 尚未发布（unreleased，2026-12-18 发布候选）。** `package.json` 已升到 `0.9.2`，跨平台扩展已提交在分支 `feat/cross-platform-macos-linux`；tag、npm publish 与 GitHub Release 均未执行（发布动作待用户授权）。本清单覆盖 0.9.2 增量（跨平台扩展、POSIX 能力委托与降级、路径身份与缓存 v6、门禁与本机验证）；0.9.1 的完整分层验收按史实保留在 `docs/acceptance-0.9.1.md`。
+> **状态：0.9.2 已发布（released，2026-12-18）。** `v0.9.2` tag、npm `dsh-doc-ledger@0.9.2`（`latest = 0.9.2`）与 GitHub Release 均已发布；本清单记录 0.9.2 跨平台首发的验收证据与遗留未验项（下方未勾选项如实保留：0.9.3 仅修复发布包内文档口径，功能代码与 0.9.2 相同）。0.9.3 的发布门禁见 `docs/acceptance-0.9.3.md`；0.9.1 的完整分层验收按史实保留在 `docs/acceptance-0.9.1.md`。
 >
 > 发布顺序固定：`npm test` + `check:ui` + `check:client` 全绿 → 提交并合并到 `main` → 打 `v0.9.2` tag → `npm publish --registry https://registry.npmjs.org` → 创建 GitHub Release → 最后把六份文档（本清单、`CHANGELOG.md`、`docs/review-status.md`、`docs/market-submission.md`、两版 README）一起改成「已发布」。
 
@@ -42,10 +42,10 @@
 ## 发布收尾
 
 - [ ] A / B / C 全部完成
-- [ ] 用户明确授权 commit、tag、push、GitHub Release 与 npm publish
-- [ ] 发布后把 CHANGELOG / review-status / market-submission / 两版 README 切到「已发布（released，含日期）」终态并重跑 `node tools/release-gate.mjs`
-- [ ] `docs/plugin-registry-entry.json` 追加 0.9.2（真实 commit 与 publishTimestamp）
-- [ ] `docs/awesome-plugin-entry.yml` 与 registry 描述去掉「current npm 0.9.1 is Windows x64」的旧口径，改为 0.9.2 实际平台声明
+- [x] 用户明确授权 commit、tag、push、GitHub Release 与 npm publish
+- [x] 发布后把 CHANGELOG / review-status / market-submission / 两版 README 切到「已发布（released，含日期）」终态并重跑 `node tools/release-gate.mjs`（由 0.9.3 文档补丁完成）
+- [x] `docs/plugin-registry-entry.json` 追加 0.9.2（commit `3c0e8459`，publishTimestamp `1797584724`）
+- [x] `docs/awesome-plugin-entry.yml` 与 registry 描述去掉「current npm 0.9.1 is Windows x64」的旧口径，改为 0.9.2 实际平台声明（由 0.9.3 文档补丁完成）
 
 ## 已知边界
 

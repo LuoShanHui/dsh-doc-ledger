@@ -1,6 +1,6 @@
-# dsh-doc-ledger 0.9.2 · 发布候选（尚未发布）
+# dsh-doc-ledger 0.9.2 · 已发布
 
-> 发布状态：尚未发布（2026-12-18）。`package.json` 已升到 `0.9.2`，改动已提交在分支 `feat/cross-platform-macos-linux`；tag、npm publish 与 GitHub Release 尚未执行（发布动作待用户授权）。
+> 发布状态：已发布（2026-12-18）。`v0.9.2` tag 与 npm `dsh-doc-ledger@0.9.2`（`latest = 0.9.2`）已发布，GitHub Release `v0.9.2` 同步创建；首个带跨平台支持的正式版。0.9.3 是随后的文档口径补丁版（修复本发布包内 README / CHANGELOG 仍写未发布的问题），功能代码与 0.9.2 一致。
 
 ## 主要改动
 
@@ -27,7 +27,7 @@
 
 - `src/client/` 与重建后的 `client.js` 按运行时能力门控；新增跨平台 i18n 文案（425 keys）。
 - 新增 `tools/path-dialect-check.mjs` 与 `tools/route-platform-check.mjs`；报告、缓存、客户端、兼容性、文档一致性与结构预算门禁同步更新。
-- 双语 README、SECURITY、CHANGELOG、兼容性说明、跨平台契约、路线图、市场候选与验收记录同步到 0.9.2 未发布口径。
+- 双语 README、SECURITY、CHANGELOG、兼容性说明、跨平台契约、路线图、市场候选与验收记录同步到 0.9.2 口径（发布时由 0.9.3 补齐 released 终态）。
 
 ### 门禁与本机验证
 
@@ -41,4 +41,4 @@
 - 真实安装态 macOS Apple Silicon / Linux 宿主、Finder / 宿主应用枚举 / TCC、默认 APFS 真卷等价、SSH 隧道端到端与旧 DSH 0.2.x 宿主均未验收；纯 Node CI 绿灯不等于真实安装态宿主验收。
 - 大小写敏感 APFS 非目标；无 `choose` 对话框与无真实按扩展名文件图标是已接受缺口。
 
-安装目标版本：`dsh-doc-ledger@0.9.2` / `#v0.9.2`（尚未发布；发布后可用）。
+安装目标版本：`dsh-doc-ledger@0.9.2` / `#v0.9.2`（已发布；最新补丁版为 `0.9.3` / `#v0.9.3`）。

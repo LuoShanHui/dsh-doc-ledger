@@ -1,6 +1,6 @@
-# dsh-doc-ledger 0.9.2 · release candidate (not published yet)
+# dsh-doc-ledger 0.9.2 · released
 
-> Release status: not published yet (2026-12-18). `package.json` has been bumped to `0.9.2` and the changes are committed on branch `feat/cross-platform-macos-linux`; the tag, npm publish and GitHub Release have not run (publication awaits explicit user authorization).
+> Release status: released (2026-12-18). The `v0.9.2` tag and npm `dsh-doc-ledger@0.9.2` (`latest = 0.9.2`) are published, and GitHub Release `v0.9.2` was created; this is the first stable release with cross-platform support. `0.9.3` is the follow-up documentation-only patch (fixing the README / CHANGELOG inside this package that still said unreleased); its functional code is identical to 0.9.2.
 
 ## What changed
 
@@ -27,7 +27,7 @@
 
 - `src/client/` and the rebuilt `client.js` gate actions by runtime capabilities; new cross-platform i18n strings bring the dictionary to 425 keys.
 - New `tools/path-dialect-check.mjs` and `tools/route-platform-check.mjs`; report, cache, client, compatibility, docs-consistency and structural budget gates are updated together.
-- Both README editions, SECURITY, CHANGELOG, compatibility notes, the cross-platform contract, roadmap, marketplace candidates and acceptance records now state the 0.9.2 unreleased status.
+- Both README editions, SECURITY, CHANGELOG, compatibility notes, the cross-platform contract, roadmap, marketplace candidates and acceptance records state the 0.9.2 release status (the released terminal state was completed by the 0.9.3 documentation patch).
 
 ### Gates and local verification
 
@@ -41,4 +41,4 @@
 - Installed-host acceptance on real macOS Apple Silicon / Linux hosts, Finder / host application enumeration / TCC, default APFS volume equivalence, SSH-tunnel end-to-end checks and old DSH 0.2.x hosts are not done; plain-Node CI green is not installed-host acceptance.
 - Case-sensitive APFS is outside the target; the absence of a `choose` dialog and of real extension-based file icons are accepted gaps.
 
-Install target: `dsh-doc-ledger@0.9.2` / `#v0.9.2` (not yet published; available after release).
+Install target: `dsh-doc-ledger@0.9.2` / `#v0.9.2` (published; the latest patch is `0.9.3` / `#v0.9.3`).
