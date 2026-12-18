@@ -74,7 +74,15 @@ function mount(sessionQueryValue) {
     webServer: { register: (spec) => { registrations.push(spec); return () => {}; } },
     logger: { info() {}, warn() {}, error() {} },
   };
-  apply(ctx, { debug: false });
+  // This suite pins Windows path identity (drive paths, case folding). Pick win32 explicitly
+  // rather than inheriting process.platform, so the same assertions run on POSIX CI runners.
+  const savedPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  try {
+    Object.defineProperty(process, "platform", { ...savedPlatform, value: "win32", configurable: true });
+    apply(ctx, { debug: false });
+  } finally {
+    Object.defineProperty(process, "platform", savedPlatform);
+  }
   assert.equal(registrations.length, 1, "each mount registers exactly one prefix route");
   const route = registrations[0];
   const server = createServer((req, res) => route.handler(req, res));
@@ -312,7 +320,7 @@ check("预览白名单只收有实证的通道：literal / unknown / 缺失都�
       ]
     }
   ];
-  const gate = ledgerPathGate(ledgers);
+  const gate = ledgerPathGate(ledgers, "win32");
   assert.ok(gate.known.has("c:\\windows\\win.ini"), "「提到过」这一档仍要收录（打开方式要用）");
   assert.equal(gate.previewable.has("c:\\windows\\win.ini"), false, "literal 猜测不得进入预览白名单");
   assert.ok(gate.previewable.has("c:\\work\\exact.md"), "dispatch 精确行可预览");
@@ -326,9 +334,9 @@ check("预览白名单只收有实证的通道：literal / unknown / 缺失都�
   // Paths are folded like the rest of the host: Windows compares case-insensitively.
   assert.ok(gate.known.has("c:\\windows\\win.ini"));
   // Degenerate inputs must not throw (the gate runs on every cache rebuild).
-  assert.deepEqual([...ledgerPathGate([]).known], []);
-  assert.deepEqual([...ledgerPathGate(undefined).previewable], []);
-  assert.deepEqual([...ledgerPathGate([{ files: [{ path: "" }, null, { path: 5, via: "literal" }] }]).known], []);
+  assert.deepEqual([...ledgerPathGate([], "win32").known], []);
+  assert.deepEqual([...ledgerPathGate(undefined, "win32").previewable], []);
+  assert.deepEqual([...ledgerPathGate([{ files: [{ path: "" }, null, { path: 5, via: "literal" }] }], "win32").known], []);
 });
 
 let failed = 0;

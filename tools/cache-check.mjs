@@ -18,12 +18,10 @@ import { CACHE_GRAPH, ENGINE_FINGERPRINT, ENGINE_RULES, ENGINE_SOURCE_HASH, LEDG
 import { categoryOf } from "../lib/ledger.js";
 
 const NOW = 1_000_000;
-// `isLocalPath()` is Windows semantics on purpose (drive-letter absolute path): the plugin is
-// `os: ["win32"]` and a UNC share must never be stat'ed synchronously. On a POSIX runner the
-// temp dir is /tmp/..., which is correctly "not a local Windows path" — so the positive stat
-// assertions only hold on Windows. The Linux CI legs still assert the guard itself (unknown
-// instead of a stat), the same convention tools/route-check.mjs uses for previewable fixtures.
-const HOST_IS_WINDOWS = process.platform === "win32";
+// Path identity is dialect-specific: Windows drive paths fold case, whereas POSIX paths are
+// slash-rooted and case-sensitive (APFS identity is pinned in path-dialect-check). The Windows
+// path assertions below pass `"win32"` explicitly; the native temp-dir assertions use the host
+// dialect, so both Windows and POSIX CI runners exercise real local stats.
 const hit = (extra = {}) => Object.assign({ at: NOW - 2000, live: true, ttl: 5000, stamp: "10:20" }, extra);
 
 const cases = [];
@@ -195,11 +193,15 @@ check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循
   // panel's own HTTP server stalled with it (the "load all sessions" view looked hung; even
   // /api/config took >2 s mid-replay). Only drive-letter paths may be stat'ed.
   for (const local of ["C:\\a\\b.md", "E:\\x\\y.java", "D:/a/b.md", "c:\\lower\\case.txt"]) {
-    assert.equal(isLocalPath(local), true, "must be treated as local: " + local);
+    assert.equal(isLocalPath(local, "win32"), true, "win32 must treat as local: " + local);
   }
   for (const remote of ["\\\\server\\share\\x.md", "relative.md", "", "https://x/y.md", "//server/share/x.md"]) {
-    assert.equal(isLocalPath(remote), false, "must NOT be stat'ed: " + remote);
+    assert.equal(isLocalPath(remote, "win32"), false, "win32 must NOT stat: " + remote);
   }
+  assert.equal(isLocalPath("/tmp/a.md", "linux"), true, "linux absolute slash path is local");
+  assert.equal(isLocalPath("/tmp/a.md", "darwin"), true, "darwin absolute slash path is local");
+  assert.equal(isLocalPath("C:\\a\\b.md", "linux"), false, "a Windows drive path is not local on linux");
+  assert.equal(isLocalPath("\\\\server\\share\\x.md", "linux"), false, "a UNC path is not local on linux");
   // The guard is pointless if statOf ignores it.
   //
   // This used to be asserted by MATCHING THE SOURCE TEXT of index.js ("function statOf(",
@@ -214,20 +216,13 @@ check("网络路径不做同步 stat（一个死 UNC 路径曾把宿主事件循
     const present = join(temp, "here.md");
     writeFileSync(present, "hello");
     const hit = cache.statOf(present);
-    if (HOST_IS_WINDOWS) {
-      assert.equal(isLocalPath(present), true, "Windows 上临时目录必须是本地路径");
-      assert.equal(hit.exists, true, "存在的本地文件必须 exists=true");
-      assert.equal(hit.bytes, 5, "存在的本地文件必须报出字节数");
+    assert.equal(isLocalPath(present), true, "宿主临时目录在宿主方言下必须是本地路径");
+    assert.equal(hit.exists, true, "存在的本地文件必须 exists=true");
+    assert.equal(hit.bytes, 5, "存在的本地文件必须报出字节数");
 
-      const missing = cache.statOf(join(temp, "gone.md"));
-      assert.equal(missing.exists, false, "不存在的本地文件必须 exists=false");
-      assert.equal(missing.bytes, null, "不存在的本地文件没有字节数");
-    } else {
-      assert.equal(isLocalPath(present), false, "POSIX 的 /tmp 路径不是 Windows 本地路径（isLocalPath 按平台语义）");
-      assert.equal(hit.exists, null, "非本地路径的存在性必须是 unknown(null)");
-      assert.equal(hit.bytes, null, "非本地路径没有字节数");
-      assert.equal(cache.statOf(join(temp, "gone.md")).exists, null, "非本地路径一律 unknown(null)");
-    }
+    const missing = cache.statOf(join(temp, "gone.md"));
+    assert.equal(missing.exists, false, "不存在的本地文件必须 exists=false");
+    assert.equal(missing.bytes, null, "不存在的本地文件没有字节数");
 
     // The UNC guard: a remote path must never be stat_ed (it would block for the SMB timeout).
     const remote = cache.statOf("\\\\server\\share\\x.md");
@@ -309,7 +304,7 @@ check("开一个不在首页切片里的会话能找到", () => {
 });
 
 for (const [name, body] of cases) {
-  body();
+  await body();
   console.log("  · " + name);
 }
 console.log("ok - " + cases.length + " cache checks");

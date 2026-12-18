@@ -7,13 +7,30 @@
  *   node tools/ledger-scan-check.mjs
  */
 import assert from "node:assert/strict";
-import { buildLedger, createLedger, displayTitleOf, finalize, resolvePath, scanProgram } from "../lib/ledger.js";
+import {
+  buildLedger as buildLedgerForPlatform,
+  createLedger as createLedgerForPlatform,
+  displayTitleOf,
+  finalize,
+  resolvePath as resolvePathForPlatform,
+  scanProgram as scanProgramForPlatform
+} from "../lib/ledger.js";
 
+// These cases pin the Windows scanner/path rules. Exercise win32 explicitly so the same
+// regressions run on macOS/Linux CI runners instead of silently using the host dialect.
+const WIN = "win32";
+const resolvePath = (raw, base) => resolvePathForPlatform(raw, base, WIN);
+const scanProgram = (code) => scanProgramForPlatform(code, WIN);
+const buildLedger = (events, options = {}) => buildLedgerForPlatform(events, { ...options, platform: WIN });
+const createLedger = (header, options = {}) => createLedgerForPlatform(header, { ...options, platform: WIN });
 const cwd = "E:\\work";
 const session = { type: "session", id: "s1", cwd, createdAt: 1_700_000_000_000 };
 
 /** Declared before the first case so a new block can push its label right where it asserts. */
 const cases = [];
+
+function resolve(input, base) { return resolvePath(input, base); }
+function scanned(code) { return scanProgram(code); }
 
 function program(code, time) {
   return { type: "tool/call", seq: 1, time, data: { name: "run_code", callId: "c1", arguments: JSON.stringify({ code }) } };
@@ -41,21 +58,21 @@ function ledgerOf(events) {
     [".\\a\\b.md", "D:\\work\\proj\\a\\b.md", "点前缀被吃掉"]
   ];
   for (const [input, want, why] of shapes) {
-    assert.equal(resolvePath(input, cwd), want, why + "：" + input);
+    assert.equal(resolve(input, cwd), want, why + "：" + input);
   }
   // ".." must not walk past the anchor: a drive is one segment, a UNC share is two.
-  assert.equal(resolvePath("..\\..\\escape.md", cwd), "D:\\escape.md", "不能越过盘符");
+  assert.equal(resolve("..\\..\\escape.md", cwd), "D:\\escape.md", "不能越过盘符");
   assert.equal(
-    resolvePath("\\\\server\\share\\a\\..\\..\\..\\escape.md", cwd),
+    resolve("\\\\server\\share\\a\\..\\..\\..\\escape.md", cwd),
     "\\\\server\\share\\escape.md",
     "不能越过 UNC 的 host\\share"
   );
   // A rooted path under a UNC cwd inherits the share, and the prefix has to survive the join.
-  assert.equal(resolvePath("/abs/x.md", "\\\\nas\\team"), "\\\\nas\\team\\abs\\x.md");
-  assert.equal(resolvePath("rel/a.md", "\\\\nas\\team"), "\\\\nas\\team\\rel\\a.md");
+  assert.equal(resolve("/abs/x.md", "\\\\nas\\team"), "\\\\nas\\team\\abs\\x.md");
+  assert.equal(resolve("rel/a.md", "\\\\nas\\team"), "\\\\nas\\team\\rel\\a.md");
   // No cwd at all must stay harmless rather than throwing.
-  assert.equal(resolvePath("", cwd), "");
-  assert.equal(resolvePath("docs/a.md", ""), "docs\\a.md");
+  assert.equal(resolve("", cwd), "");
+  assert.equal(resolve("docs/a.md", ""), "docs\\a.md");
 }
 
 // --- file:// URIs -----------------------------------------------------------
@@ -75,7 +92,7 @@ function ledgerOf(events) {
     ["file:///E:/work/100%zz.md", "E:\\work\\100%zz.md", "坏转义不丢整行"]
   ];
   for (const [input, want, why] of uris) {
-    assert.equal(resolvePath(input, cwd), want, why + "：" + input);
+    assert.equal(resolve(input, cwd), want, why + "：" + input);
   }
   cases.push("file:// URI 解出真实盘符 / UNC，不再产生 C:\\C:\\ 幽灵路径");
 }

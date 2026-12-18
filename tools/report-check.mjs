@@ -34,7 +34,7 @@ check("report 生成器能把一份日志折成 HTML 报告", async () => {
   writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(lines));
   const out = join(work, "report.html");
   const { buildReport } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
-  const result = buildReport({ root: home, out, limit: 5 });
+  const result = buildReport({ root: home, out, limit: 5, platform: "win32" });
   assert.ok(existsSync(out), "报告文件必须写出来");
   const html = readFileSync(out, "utf8");
   assert.match(html, /<!doctype html>/i);
@@ -67,7 +67,7 @@ check("report --uses 导出逐次操作明细（零引擎改动）", async () =>
   writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(lines));
   const usesOut = join(work, "uses.json");
   const { buildReport } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
-  const result = buildReport({ root: home, out: join(work, "uses-report.html"), limit: 5, usesOut });
+  const result = buildReport({ root: home, out: join(work, "uses-report.html"), limit: 5, usesOut, platform: "win32" });
   assert.ok(existsSync(usesOut), "--uses 必须写出操作明细文件");
   const payload = JSON.parse(readFileSync(usesOut, "utf8"));
   assert.ok(typeof payload.generatedAt === "number");
@@ -98,12 +98,12 @@ check("O11 对拍：静态报告与插件引擎对同一份日志给出同样的
   const { buildReport } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
   const { decodeLog } = await import(pathToFileURL(join(root, "lib", "session-log.js")).href);
   const { buildLedger } = await import(pathToFileURL(join(root, "lib", "ledger.js")).href);
-  const result = buildReport({ root: home, out: join(work, "parity.html"), limit: 5 });
+  const result = buildReport({ root: home, out: join(work, "parity.html"), limit: 5, platform: "win32" });
   assert.equal(result.data.sessions.length, 1);
 
   // The plugin's half: exactly what index.js does — read the log, seed the header from the record.
   const decoded = decodeLog(join(sessionDir, "session.v4.jsonl.zstd"));
-  const pluginLedger = buildLedger(decoded, { header: { data: { id: "session-parity", cwd: "C:\\work", createdAt: 1, agentPreset: "PTC" } } });
+  const pluginLedger = buildLedger(decoded, { header: { data: { id: "session-parity", cwd: "C:\\work", createdAt: 1, agentPreset: "PTC" } }, platform: "win32" });
   const reportSession = result.data.sessions[0];
   const reportRows = reportSession.files.map((file) => [file.path, file.category, file.reads, file.writes, file.created]);
   const pluginRows = pluginLedger.files.map((file) => [file.path, file.category, file.reads, file.writes, file.created]);
@@ -127,7 +127,7 @@ check("O11：日志里没有 session 事件时，报告用 projcache 播种 head
   ];
   writeFileSync(join(sessionDir, "session.v4.jsonl.zstd"), zstdCompressSync(Buffer.from(events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8")));
   const { buildReport } = await import(pathToFileURL(join(root, "tools", "report.mjs")).href);
-  const result = buildReport({ root: home, out: join(work, "noheader.html"), limit: 5 });
+  const result = buildReport({ root: home, out: join(work, "noheader.html"), limit: 5, platform: "win32" });
   const session = result.data.sessions[0];
   assert.equal(session.cwd, "C:\\work", "cwd 必须来自 projcache");
   assert.equal(session.title, "无头会话");
